@@ -1,0 +1,153 @@
+# Credly Web
+
+Frontend React do Credly, com landing page responsiva, telas de autenticação e integração com a API oficial `credly-server`.
+
+## Stack
+
+- React 19 + TypeScript
+- React Router
+- Vite
+- CSS responsivo sem framework visual
+- Vitest + Testing Library
+- React Native 0.86 + Expo 57 em `mobile/`
+- Expo SecureStore para Keychain/Keystore
+
+## Requisitos
+
+- Node.js 22 ou superior
+- npm
+- para autenticação real: `credly-server` executando em `http://127.0.0.1:8000`
+
+## Instalação e execução
+
+```bash
+cd /home/pedro/Documents/IDP/Producao-em-Computacao/credly-web
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+O Vite abre o frontend em `http://127.0.0.1:5173` e encaminha `/api/*` para o backend local, removendo o prefixo `/api`. Isso evita depender de CORS durante o desenvolvimento.
+
+Em produção, o proxy reverso deve encaminhar `/api` ao `credly-server`, ou o backend deverá publicar uma política CORS explícita antes de configurar uma URL em outro domínio.
+
+## Rotas
+
+| Rota | Função |
+| --- | --- |
+| `/` | Landing page completa |
+| `/login/colaborador` | Login do colaborador |
+| `/login/admin-financeiro` | Login de Admin/Financeiro |
+| `/login/superadmin` | Login do Superadmin |
+| `/recuperar-senha` | Solicitação de recuperação |
+| `/verificar-codigo` | Verificação do código de recuperação |
+| `/redefinir-senha` | Definição da nova senha |
+| `/app/colaborador` | Área protegida de colaborador |
+| `/app/admin-financeiro` | Área protegida de admin ou financeiro |
+| `/app/superadmin` | Área protegida do superadmin |
+
+As áreas protegidas atuais confirmam a sessão e o papel retornados pela API. Os módulos internos de despesas, eventos e aprovações pertencem a entregas posteriores.
+
+## Integração de autenticação
+
+O cliente usa os contratos reais do backend:
+
+- `POST /auth/login`
+- `POST /auth/refresh`
+- `POST /auth/logout`
+- `GET /auth/me`
+
+| Método e rota | Requisição | Sucesso | Erros confirmados | Autenticação/papel | Contrato no backend |
+| --- | --- | --- | --- | --- | --- |
+| `POST /auth/login` | `{ email, password, tenant_cnpj? }` | `200` com access/refresh token e expiração | `401`, `422`, `429`, `503` | Pública; recebe os tokens | `app/presentation/http/auth.py` |
+| `POST /auth/refresh` | `{ refresh_token }` | `200` com novo access token | `401`, `422`, `503` | Pública; envia refresh e recebe access | `app/presentation/http/auth.py` |
+| `POST /auth/logout` | `{ refresh_token }` | `204`, idempotente | `422`, `503` | Pública; envia refresh | `app/presentation/http/auth.py` |
+| `GET /auth/me` | Header `Authorization: Bearer` | `200` com usuário, role e tenant | `401`, `404`, `503` | Sessão autenticada; qualquer papel válido | `app/presentation/http/auth.py` |
+
+O cliente cancela requisições após 10 segundos, valida respostas JSON e trata centralmente 401, 422, 429, indisponibilidade e respostas inesperadas. O contrato foi confirmado na branch `merge` do `credly-server`, commit `9ffb54aa68f8568e61f53f7375f44dec62d22a70`.
+
+Depois do login, o frontend consulta `/auth/me` e direciona o usuário pela `role` real: `colaborador`, `admin`, `financeiro` ou `super_admin`. Um CNPJ opcional pode ser informado quando o mesmo e-mail existir em mais de uma empresa.
+
+### Sessão e segurança
+
+- access e refresh tokens ficam somente em memória;
+- `localStorage` e `sessionStorage` não recebem tokens;
+- a sessão termina ao recarregar/fechar a aplicação;
+- uma resposta 401 em rota autenticada inicia no máximo um refresh compartilhado;
+- a requisição original é repetida apenas uma vez;
+- falha no refresh limpa a sessão local;
+- a limpeza dos tokens notifica o contexto React e retira imediatamente o usuário de rotas protegidas;
+- logout limpa primeiro o estado local e solicita a revogação do refresh token;
+- erros do servidor e de rede são convertidos em mensagens seguras para a interface.
+
+A opção “Manter-me conectado” explica essa limitação na própria tela. Persistência segura no navegador exige uma decisão futura do backend, preferencialmente refresh token em cookie `httpOnly`, `Secure` e `SameSite`.
+
+## Aplicativo Mobile
+
+O app React Native/Expo está isolado em `mobile/` e usa o mesmo contrato HTTP do Web. Ele oferece login do Colaborador, validação, loading, senha visível/oculta, restauração de sessão, área autenticada provisória, refresh com retry único e logout.
+
+```bash
+cd /home/pedro/Documents/IDP/Producao-em-Computacao/credly-web/mobile
+npm install
+cp .env.example .env
+npm run start
+```
+
+No Android Emulator, a URL padrão documentada é `http://10.0.2.2:8000`. No iOS Simulator use `http://127.0.0.1:8000`; em aparelho físico, use o IP LAN da máquina de desenvolvimento.
+
+Quando “Manter-me conectado” está habilitado, access e refresh tokens ficam no Expo SecureStore, apoiado pelo Keychain no iOS e Keystore no Android. Quando desabilitado, os tokens permanecem somente em memória. Senhas nunca são persistidas.
+
+Verificações Mobile:
+
+```bash
+npm run mobile:typecheck
+npm run mobile:test
+```
+
+## Recuperação de senha e SSO
+
+As telas de recuperação, código e redefinição estão implementadas e acessíveis. Porém, a API atual não publica endpoints para essas operações. O frontend informa essa indisponibilidade de forma explícita e não simula sucesso em produção.
+
+O botão SSO também permanece desabilitado porque OAuth Microsoft/Google ainda não existe no contrato do backend.
+
+## Backend local
+
+No repositório irmão `credly-server`, siga o README oficial. Com Docker Compose:
+
+```bash
+cd /home/pedro/Documents/IDP/Producao-em-Computacao/credly-server
+docker compose up -d db redis
+docker compose run --build --rm api uv run --no-sync alembic upgrade head
+docker compose run --build --rm api uv run --no-sync python -m app.db.seed
+docker compose up --build -d api
+```
+
+Configure `JWT_SECRET_KEY` localmente conforme o README do backend; nunca versione a chave. Os usuários fictícios do seed de desenvolvimento usam a senha `123456`, incluindo:
+
+- `colaborador@empresaa.com`
+- `admin@empresaa.com`
+- `financeiro@empresaa.com`
+- `admin@credly.com` (superadmin)
+
+## Identidade e responsividade
+
+O logo oficial foi obtido do componente de marca do arquivo Figma e está em `src/assets/credly-wordmark.png`. A landing e autenticação foram construídas para 320, 375, 768, 1024 e 1440 px, com navegação por teclado, foco visível, mensagens anunciáveis e suporte a `prefers-reduced-motion`.
+
+## Qualidade
+
+```bash
+npm run lint
+npm run typecheck
+npm test -- --run
+npm run build
+```
+
+Os testes cobrem interface, validação, navegação, proteção por papel, login HTTP, Bearer token, refresh/retry único, refresh concorrente, falha de rede, limpeza de sessão e logout.
+
+O bundle Android pode ser verificado com `npx expo export --platform android --output-dir dist` dentro de `mobile/`. A auditoria npm do app Mobile pode reportar avisos moderados transitivos do Expo; não aplique o downgrade automático para Expo 46 sugerido pelo npm em um projeto Expo 57.
+
+## Limitações conhecidas
+
+- O backend ainda não configura CORS; use o proxy `/api` ou um reverse proxy no mesmo domínio.
+- Recuperação de senha e SSO não possuem endpoints.
+- Tokens em memória não sobrevivem a recarga da página.

@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Credly",
+    "slug": "credly-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.credly.mobile"
+    },
+    "android": {
+      "package": "com.credly.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#ffffff"
+      }
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-status-bar"
+    ]
+  }
+}

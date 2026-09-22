@@ -7,6 +7,7 @@ export type AuthUser = {
   role: BackendRole
   tenantId: string | null
   tenantName: string | null
+  permissions?: string[]
 }
 
 export type LoginCredentials = {

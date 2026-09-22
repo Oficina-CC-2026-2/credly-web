@@ -8,6 +8,13 @@ export type LoginCredentials = {
 
 export type BackendRole = 'super_admin' | 'admin' | 'financeiro' | 'colaborador'
 
+export type PermissionsSource = 'api' | 'demo-role-fallback'
+
+export type AuthTenant = {
+  id: string
+  name: string | null
+}
+
 export type AuthUser = {
   id: string
   name: string
@@ -15,6 +22,7 @@ export type AuthUser = {
   role: BackendRole
   tenantId: string | null
   tenantName: string | null
+  permissions?: string[]
 }
 
 export type LoginResult = {

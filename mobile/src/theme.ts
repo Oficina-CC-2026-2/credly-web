@@ -1,18 +1,18 @@
 export const theme = {
   colors: {
-    primary: '#4054db',
-    primaryPressed: '#3043c7',
-    ink: '#111827',
-    secondary: '#6b7280',
+    primary: '#394dce',
+    primaryPressed: '#3343af',
+    ink: '#101d6e',
+    secondary: '#888888',
     muted: '#8c929c',
-    border: '#c9cdd5',
+    border: '#bfbfbf',
     surface: '#ffffff',
     background: '#ffffff',
     error: '#b42318',
     errorBackground: '#fff4f2',
   },
   radius: {
-    field: 8,
-    card: 16,
+    field: 10,
+    card: 20,
   },
 } as const

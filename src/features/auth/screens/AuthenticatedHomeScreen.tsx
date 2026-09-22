@@ -1,29 +1,157 @@
-import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../../../components/auth/Button'
 import { BrandLogo } from '../../../components/auth/BrandLogo'
-import { useAuth } from '../use-auth'
+import { roleAccess } from '../access-control'
 import { roleLoginPath } from '../role-routing'
+import { useAuth } from '../use-auth'
+
+const blockedRouteProbe = {
+  colaborador: { label: 'Tentar abrir a área de Admin', path: '/app/admin' },
+  admin: { label: 'Tentar abrir a área global', path: '/app/super-admin' },
+  financeiro: { label: 'Tentar abrir a área de Admin', path: '/app/admin' },
+  super_admin: { label: 'Tentar abrir a área de Colaborador', path: '/app/colaborador' },
+} as const
 
 export function AuthenticatedHomeScreen() {
-  const { user, logout } = useAuth()
+  const {
+    user,
+    tenant,
+    role,
+    permissions,
+    permissionsSource,
+    logout,
+  } = useAuth()
   const navigate = useNavigate()
+  const [isSigningOut, setIsSigningOut] = useState(false)
+
+  if (!user || !role) return null
+
+  const authenticatedRole = role
+  const access = roleAccess[authenticatedRole]
+  const tenantLabel = tenant?.name ?? tenant?.id ?? 'Sem tenant — escopo global'
+  const permissionsLabel = permissionsSource === 'api'
+    ? 'Fornecidas pela API'
+    : 'Demonstração por papel'
+  const routeProbe = blockedRouteProbe[authenticatedRole]
+
+  async function handleLogout() {
+    setIsSigningOut(true)
+    const destination = roleLoginPath(authenticatedRole)
+    await logout()
+    navigate(destination, { replace: true })
+  }
 
   return (
-    <main className="session-page">
-      <section className="session-card">
-        <BrandLogo />
-        <p className="session-card__eyebrow">Sessão autenticada pela API</p>
-        <h1>Olá, {user?.name}</h1>
-        <p>{user?.tenantName ?? 'Administração global'} · {user?.role}</p>
-        <p className="session-card__note">Os módulos internos serão conectados nas próximas entregas do produto.</p>
-        <Button onClick={async () => {
-          const destination = user ? roleLoginPath(user.role) : '/login/colaborador'
-          await logout()
-          navigate(destination, { replace: true })
-        }}>
-          Sair
-        </Button>
-      </section>
+    <main className="session-page" id="main-content">
+      <div className="session-shell">
+        <header className="session-topbar">
+          <BrandLogo />
+          <Button
+            className="session-logout"
+            type="button"
+            variant="secondary"
+            loading={isSigningOut}
+            onClick={handleLogout}
+          >
+            Sair
+          </Button>
+        </header>
+
+        <section className="session-card" aria-labelledby="session-title">
+          <div className="session-hero">
+            <div>
+              <p className="session-card__eyebrow">Sessão autenticada pela API</p>
+              <h1 id="session-title">Olá, {user.name}</h1>
+              <p className="session-card__lead">{access.summary}</p>
+            </div>
+            <div className="session-role-summary" aria-label="Resumo do nível de acesso">
+              <span className="session-role-badge">{access.label}</span>
+              <strong>{access.scope}</strong>
+            </div>
+          </div>
+
+          <dl className="session-identity">
+            <div>
+              <dt>Usuário</dt>
+              <dd>{user.name}</dd>
+            </div>
+            <div>
+              <dt>E-mail</dt>
+              <dd>{user.email}</dd>
+            </div>
+            <div>
+              <dt>Tenant</dt>
+              <dd>{tenantLabel}</dd>
+            </div>
+            <div>
+              <dt>Papel confirmado</dt>
+              <dd>{access.label} <code>{authenticatedRole}</code></dd>
+            </div>
+          </dl>
+
+          <div className="session-access-grid">
+            <section className="session-panel" aria-labelledby="allowed-areas-title">
+              <div className="session-panel__header">
+                <span className="session-status-dot session-status-dot--allowed" aria-hidden="true" />
+                <h2 id="allowed-areas-title">Áreas permitidas</h2>
+              </div>
+              <ul className="session-area-list">
+                {access.allowedAreas.map((area) => (
+                  <li key={area.id}>
+                    <strong>{area.label}</strong>
+                    <span>{area.description}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section className="session-panel session-panel--blocked" aria-labelledby="blocked-areas-title">
+              <div className="session-panel__header">
+                <span className="session-status-dot session-status-dot--blocked" aria-hidden="true" />
+                <h2 id="blocked-areas-title">Áreas bloqueadas</h2>
+              </div>
+              <ul className="session-area-list">
+                {access.blockedAreas.map((area) => (
+                  <li key={area.id}>
+                    <strong>{area.label}</strong>
+                    <span>{area.description}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+
+          <section className="session-panel session-permissions" aria-labelledby="permissions-title">
+            <div className="session-panel__header session-panel__header--spread">
+              <h2 id="permissions-title">Permissões</h2>
+              <span className="session-source-badge">{permissionsLabel}</span>
+            </div>
+            {permissions.length > 0 ? (
+              <ul className="session-permission-list">
+                {permissions.map((permission) => (
+                  <li key={permission}><code>{permission}</code></li>
+                ))}
+              </ul>
+            ) : (
+              <p className="session-empty-state">A API não concedeu permissões granulares para esta sessão.</p>
+            )}
+          </section>
+
+          <aside className="session-card__note" aria-label="Limites desta demonstração">
+            <strong>Separação de acesso demonstrativa</strong>
+            <p>
+              Esta página mostra a experiência correspondente ao papel confirmado pela API.
+              Permissões iniciadas por <code>demo:</code> são um fallback de interface enquanto o
+              backend não fornece permissões granulares. Os módulos listados ainda não possuem
+              ações nesta entrega, e a autorização definitiva sempre deve ser aplicada pela API.
+            </p>
+            <Link className="session-probe-link" to={routeProbe.path}>
+              {routeProbe.label}
+            </Link>
+          </aside>
+        </section>
+      </div>
     </main>
   )
 }

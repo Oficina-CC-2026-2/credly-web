@@ -3,14 +3,17 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
 import { PasswordField } from '../../../components/auth/PasswordField'
+import { authProfileConfig, authProfileFromSlug } from '../config'
 import { authService } from '../services/auth-service'
 import { UnsupportedOperationError } from '../services/auth-errors'
+import { validateEmail } from '../validation'
 
 export function ResetPasswordForm() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const email = searchParams.get('email') ?? ''
-  const profile = searchParams.get('perfil') ?? 'colaborador'
+  const email = searchParams.get('email')?.trim() ?? ''
+  const profile = authProfileConfig[authProfileFromSlug(searchParams.get('perfil'))]
+  const hasRecoveryContext = !validateEmail(email)
   const passwordRef = useRef<HTMLInputElement>(null)
   const confirmationRef = useRef<HTMLInputElement>(null)
   const [password, setPassword] = useState('')
@@ -22,6 +25,10 @@ export function ResetPasswordForm() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitting) return
+    if (!hasRecoveryContext) {
+      setFeedback('Solicite a recuperação e valide o código antes de redefinir a senha.')
+      return
+    }
 
     const nextErrors = {
       password: password.length < 8 ? 'Use pelo menos 8 caracteres.' : undefined,
@@ -35,7 +42,7 @@ export function ResetPasswordForm() {
     try {
       await authService.resetPassword(email, password)
       setFeedback('Senha redefinida. Você já pode entrar com a nova senha.')
-      window.setTimeout(() => navigate(`/login/${profile}`, { replace: true }), 900)
+      window.setTimeout(() => navigate(`/login/${profile.routeSlug}`, { replace: true }), 900)
     } catch (error) {
       setFeedback(error instanceof UnsupportedOperationError ? error.message : 'Não foi possível redefinir a senha agora. Solicite um novo código.')
     } finally {
@@ -50,6 +57,7 @@ export function ResetPasswordForm() {
         label="Nova senha"
         name="new-password"
         autoComplete="new-password"
+        disabled={!hasRecoveryContext || submitting}
         placeholder="Digite a nova senha"
         value={password}
         error={errors.password}
@@ -60,13 +68,23 @@ export function ResetPasswordForm() {
         label="Confirmar nova senha"
         name="confirm-password"
         autoComplete="new-password"
+        disabled={!hasRecoveryContext || submitting}
         placeholder="Repita a nova senha"
         value={confirmation}
         error={errors.confirmation}
         onChange={(event) => { setConfirmation(event.target.value); setErrors((value) => ({ ...value, confirmation: undefined })) }}
       />
       <FeedbackMessage tone={feedback.startsWith('Senha redefinida') ? 'success' : 'error'}>{feedback}</FeedbackMessage>
-      <Button type="submit" loading={submitting}>Redefinir</Button>
+      <Button type="submit" loading={submitting} disabled={!hasRecoveryContext}>Redefinir</Button>
+      {!hasRecoveryContext ? (
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => navigate(`/recuperar-senha?perfil=${profile.routeSlug}`, { replace: true })}
+        >
+          Solicitar recuperação
+        </Button>
+      ) : null}
     </form>
   )
 }

@@ -106,6 +106,16 @@ describe('integração HTTP de autenticação', () => {
     await expect(client.request('/auth/login')).rejects.toBeInstanceOf(ApiUnavailableError)
   })
 
+  it('trata 403 como bloqueio de autorização sem expor detalhes internos', async () => {
+    const fetcher = vi.fn().mockResolvedValue(jsonResponse({ detail: 'internal policy name' }, 403))
+    const client = new ApiClient('/api', fetcher as typeof fetch)
+
+    await expect(client.request('/private')).rejects.toMatchObject({
+      status: 403,
+      message: 'Você não tem permissão para realizar esta ação.',
+    })
+  })
+
   it('cancela uma requisição que excede o timeout', async () => {
     const fetcher = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))

@@ -45,4 +45,25 @@ describe('SecureTokenStore', () => {
     expect(listener).toHaveBeenCalledTimes(1)
     expect(secureStoreMock.deleteItemAsync).toHaveBeenCalledTimes(2)
   })
+
+  it('não mantém tokens na memória quando a persistência falha parcialmente', async () => {
+    secureStoreMock.setItemAsync
+      .mockResolvedValueOnce()
+      .mockRejectedValueOnce(new Error('keystore indisponível'))
+    const store = new SecureTokenStore()
+
+    await expect(store.set({ accessToken: 'access', refreshToken: 'refresh' }, true))
+      .rejects.toThrow('keystore indisponível')
+    expect(await store.hasSession()).toBe(false)
+    expect(secureStoreMock.deleteItemAsync).toHaveBeenCalledTimes(2)
+  })
+
+  it('não troca o access token em memória quando a atualização segura falha', async () => {
+    const store = new SecureTokenStore()
+    await store.set({ accessToken: 'access-antigo', refreshToken: 'refresh' }, true)
+    secureStoreMock.setItemAsync.mockRejectedValueOnce(new Error('keystore indisponível'))
+
+    await expect(store.setAccessToken('access-novo')).rejects.toThrow('keystore indisponível')
+    expect(await store.getAccessToken()).toBe('access-antigo')
+  })
 })

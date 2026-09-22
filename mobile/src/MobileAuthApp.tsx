@@ -22,6 +22,9 @@ export function MobileAuthApp({ service = mobileAuthService }: MobileAuthAppProp
       .then((restoredUser) => {
         if (active) setUser(restoredUser)
       })
+      .catch(() => {
+        if (active) setUser(null)
+      })
       .finally(() => {
         if (active) setInitializing(false)
       })
@@ -53,7 +56,11 @@ export function MobileAuthApp({ service = mobileAuthService }: MobileAuthAppProp
       user={user}
       onLogout={async () => {
         setUser(null)
-        await service.logout()
+        try {
+          await service.logout()
+        } catch {
+          // A sessão visual já foi encerrada mesmo se o armazenamento nativo falhar.
+        }
       }}
     />
   )

@@ -2,16 +2,19 @@ import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type 
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
+import { authProfileConfig, authProfileFromSlug } from '../config'
 import { authService } from '../services/auth-service'
 import { UnsupportedOperationError } from '../services/auth-errors'
+import { validateEmail } from '../validation'
 
 const CODE_SIZE = 4
 
 export function RecoveryCodeForm() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const email = searchParams.get('email') ?? ''
-  const profile = searchParams.get('perfil') ?? 'colaborador'
+  const email = searchParams.get('email')?.trim() ?? ''
+  const profile = authProfileConfig[authProfileFromSlug(searchParams.get('perfil'))]
+  const hasRecoveryContext = !validateEmail(email)
   const refs = useRef<Array<HTMLInputElement | null>>([])
   const [digits, setDigits] = useState(() => Array<string>(CODE_SIZE).fill(''))
   const [seconds, setSeconds] = useState(60)
@@ -50,6 +53,10 @@ export function RecoveryCodeForm() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitting) return
+    if (!hasRecoveryContext) {
+      setFeedback('Solicite a recuperação de senha antes de informar o código.')
+      return
+    }
     const code = digits.join('')
     if (code.length !== CODE_SIZE) {
       setFeedback('Digite os quatro números do código.')
@@ -61,7 +68,7 @@ export function RecoveryCodeForm() {
     setFeedback('')
     try {
       await authService.verifyRecoveryCode(email, code)
-      navigate(`/redefinir-senha?perfil=${profile}&email=${encodeURIComponent(email)}`)
+      navigate(`/redefinir-senha?perfil=${profile.routeSlug}&email=${encodeURIComponent(email)}`)
     } catch (error) {
       setFeedback(error instanceof UnsupportedOperationError ? error.message : 'Código inválido ou expirado. Confira e tente novamente.')
       refs.current[0]?.focus()
@@ -72,6 +79,10 @@ export function RecoveryCodeForm() {
 
   async function resendCode() {
     if (seconds > 0 || submitting) return
+    if (!hasRecoveryContext) {
+      setFeedback('Solicite a recuperação de senha para receber um código.')
+      return
+    }
     setSubmitting(true)
     try {
       await authService.requestPasswordRecovery(email)
@@ -79,6 +90,12 @@ export function RecoveryCodeForm() {
       setSeconds(60)
       setFeedback('Um novo código foi solicitado.')
       refs.current[0]?.focus()
+    } catch (error) {
+      setFeedback(
+        error instanceof UnsupportedOperationError
+          ? error.message
+          : 'Não foi possível solicitar outro código agora. Tente novamente.',
+      )
     } finally {
       setSubmitting(false)
     }
@@ -94,6 +111,7 @@ export function RecoveryCodeForm() {
               key={index}
               ref={(element) => { refs.current[index] = element }}
               aria-label={`Número ${index + 1} do código`}
+              disabled={!hasRecoveryContext || submitting}
               autoComplete={index === 0 ? 'one-time-code' : 'off'}
               inputMode="numeric"
               maxLength={1}
@@ -115,11 +133,20 @@ export function RecoveryCodeForm() {
       <p className="code-timer" aria-live="polite">
         {seconds > 0 ? `Expira em 00:${String(seconds).padStart(2, '0')}` : 'Você já pode gerar um novo código.'}
       </p>
-      <FeedbackMessage tone="error">{feedback}</FeedbackMessage>
-      <Button type="submit" loading={submitting}>Verificar código</Button>
-      <Button type="button" variant="secondary" disabled={seconds > 0 || submitting} onClick={resendCode}>
+      <FeedbackMessage tone={feedback === 'Um novo código foi solicitado.' ? 'success' : 'error'}>{feedback}</FeedbackMessage>
+      <Button type="submit" loading={submitting} disabled={!hasRecoveryContext}>Verificar código</Button>
+      <Button type="button" variant="secondary" disabled={!hasRecoveryContext || seconds > 0 || submitting} onClick={resendCode}>
         Gerar novo código
       </Button>
+      {!hasRecoveryContext ? (
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => navigate(`/recuperar-senha?perfil=${profile.routeSlug}`, { replace: true })}
+        >
+          Solicitar recuperação
+        </Button>
+      ) : null}
       <p className="demo-note">Disponível assim que o backend publicar os endpoints de recuperação.</p>
     </form>
   )

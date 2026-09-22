@@ -25,7 +25,7 @@ function createService(overrides: Partial<MobileAuthService> = {}): MobileAuthSe
 describe('MobileAuthApp', () => {
   it('renderiza o formulário acessível e valida campos obrigatórios', async () => {
     render(<MobileAuthApp service={createService()} />)
-    expect(await screen.findByText('Colaborador')).toBeTruthy()
+    expect(await screen.findByText('Acesso Credly')).toBeTruthy()
 
     fireEvent.press(screen.getByRole('button', { name: 'Entrar' }))
 
@@ -37,7 +37,7 @@ describe('MobileAuthApp', () => {
 
   it('exibe e oculta a senha', async () => {
     render(<MobileAuthApp service={createService()} />)
-    await screen.findByText('Colaborador')
+    await screen.findByRole('header', { name: 'Entrar' })
     const password = screen.getByLabelText('Senha')
 
     expect(password.props.secureTextEntry).toBe(true)
@@ -48,7 +48,7 @@ describe('MobileAuthApp', () => {
   it('autentica e exibe somente a área protegida', async () => {
     const service = createService()
     render(<MobileAuthApp service={service} />)
-    await screen.findByText('Colaborador')
+    await screen.findByRole('header', { name: 'Entrar' })
 
     fireEvent.changeText(screen.getByLabelText('E-mail corporativo'), 'colaborador@empresaa.com')
     fireEvent.changeText(screen.getByLabelText('Senha'), '123456')
@@ -66,7 +66,7 @@ describe('MobileAuthApp', () => {
       login: jest.fn().mockRejectedValue(new InvalidCredentialsError()),
     })
     render(<MobileAuthApp service={service} />)
-    await screen.findByText('Colaborador')
+    await screen.findByRole('header', { name: 'Entrar' })
 
     fireEvent.changeText(screen.getByLabelText('E-mail corporativo'), 'pessoa@empresa.com.br')
     fireEvent.changeText(screen.getByLabelText('Senha'), 'incorreta')
@@ -81,9 +81,65 @@ describe('MobileAuthApp', () => {
     render(<MobileAuthApp service={service} />)
     expect(await screen.findByText('Olá, Colaborador A')).toBeTruthy()
 
-    fireEvent.press(screen.getByRole('button', { name: 'Sair' }))
+    fireEvent.press(screen.getByRole('button', { name: 'Sair com segurança' }))
 
-    await waitFor(() => expect(screen.getByText('Colaborador')).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('header', { name: 'Entrar' })).toBeTruthy())
     expect(service.logout).toHaveBeenCalledTimes(1)
+  })
+
+  it('envia o CNPJ opcional normalizado ao autenticar', async () => {
+    const service = createService()
+    render(<MobileAuthApp service={service} />)
+    await screen.findByRole('header', { name: 'Entrar' })
+
+    fireEvent.changeText(screen.getByLabelText('E-mail corporativo'), 'admin@empresaa.com')
+    fireEvent.changeText(screen.getByLabelText('Senha'), '123456')
+    fireEvent.press(screen.getByRole('button', { name: 'Entrar em uma empresa específica' }))
+    fireEvent.changeText(screen.getByLabelText('CNPJ da empresa'), '11.111.111/1111-11')
+    fireEvent.press(screen.getByRole('button', { name: 'Entrar' }))
+
+    await waitFor(() => expect(service.login).toHaveBeenCalledWith(expect.objectContaining({
+      tenantCnpj: '11111111111111',
+    })))
+  })
+
+  it.each([
+    ['colaborador', 'Colaborador A', 'Empresa A', 'Minhas viagens'],
+    ['admin', 'Admin A', 'Empresa A', 'Usuários'],
+    ['financeiro', 'Financeiro A', 'Empresa A', 'Fila de pagamentos'],
+    ['super_admin', 'Super Admin', null, 'Tenants'],
+  ] as const)('mostra uma experiência distinta para %s', async (role, name, tenantName, area) => {
+    const restoredUser: AuthUser = {
+      ...collaborator,
+      role,
+      name,
+      tenantId: tenantName ? 'tenant-a' : null,
+      tenantName,
+    }
+    render(<MobileAuthApp service={createService({ restoreSession: jest.fn().mockResolvedValue(restoredUser) })} />)
+
+    expect(await screen.findByText(`Olá, ${name}`)).toBeTruthy()
+    expect(screen.getByText(area)).toBeTruthy()
+    expect(screen.getByText(/autorização definitiva depende da API/i)).toBeTruthy()
+  })
+
+  it('respeita uma lista vazia de permissões entregue pela API', async () => {
+    const readOnlyAdmin: AuthUser = {
+      ...collaborator,
+      name: 'Admin somente leitura',
+      role: 'admin',
+      permissions: [],
+    }
+    render(<MobileAuthApp service={createService({ restoreSession: jest.fn().mockResolvedValue(readOnlyAdmin) })} />)
+
+    expect(await screen.findByText('Permissões retornadas pela API.')).toBeTruthy()
+    expect(screen.queryByText('demo:users:tenant')).toBeNull()
+  })
+
+  it('volta ao login quando a restauração falha', async () => {
+    const service = createService({ restoreSession: jest.fn().mockRejectedValue(new Error('secure store')) })
+    render(<MobileAuthApp service={service} />)
+
+    expect(await screen.findByRole('header', { name: 'Entrar' })).toBeTruthy()
   })
 })

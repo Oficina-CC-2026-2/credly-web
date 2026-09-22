@@ -1,4 +1,5 @@
 import type { AuthService, AuthUser, LoginCredentials } from '../types/auth'
+import { isBackendRole } from '../access-control'
 import { UnsupportedOperationError } from './auth-errors'
 import { ApiClient } from './api-client'
 import { tokenStore } from './token-store'
@@ -17,12 +18,20 @@ type MeResponse = {
   role: string
   tenant_id: string | null
   tenant_name: string | null
+  permissions?: unknown
 }
 
-const backendRoles: AuthUser['role'][] = ['super_admin', 'admin', 'financeiro', 'colaborador']
+function mapPermissions(value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined
+  if (!Array.isArray(value) || value.some((permission) => typeof permission !== 'string')) {
+    throw new Error('A API retornou permissões em um formato desconhecido.')
+  }
 
-function isBackendRole(role: string): role is AuthUser['role'] {
-  return backendRoles.includes(role as AuthUser['role'])
+  return [...new Set(
+    value
+      .map((permission) => permission.trim())
+      .filter(Boolean),
+  )]
 }
 
 export class HttpAuthService implements AuthService {
@@ -53,6 +62,7 @@ export class HttpAuthService implements AuthService {
     if (!isBackendRole(user.role)) {
       throw new Error('A API retornou um perfil de acesso desconhecido.')
     }
+    const permissions = mapPermissions(user.permissions)
     return {
       id: user.id,
       name: user.name,
@@ -60,6 +70,7 @@ export class HttpAuthService implements AuthService {
       role: user.role,
       tenantId: user.tenant_id,
       tenantName: user.tenant_name,
+      ...(permissions !== undefined ? { permissions } : {}),
     }
   }
 

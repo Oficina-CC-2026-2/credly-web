@@ -13,6 +13,8 @@ export class SecureTokenStore implements TokenStorage {
   private readonly clearListeners = new Set<() => void>()
 
   async hydrate() {
+    this.tokens = null
+    this.persisted = false
     const [accessToken, refreshToken] = await Promise.all([
       SecureStore.getItemAsync(ACCESS_TOKEN_KEY),
       SecureStore.getItemAsync(REFRESH_TOKEN_KEY),
@@ -34,24 +36,34 @@ export class SecureTokenStore implements TokenStorage {
   }
 
   async set(tokens: SessionTokens, persist: boolean) {
-    this.tokens = tokens
-    this.persisted = persist
     if (!persist) {
       await this.deletePersistedTokens()
+      this.tokens = tokens
       return
     }
-    await Promise.all([
-      SecureStore.setItemAsync(ACCESS_TOKEN_KEY, tokens.accessToken, secureOptions),
-      SecureStore.setItemAsync(REFRESH_TOKEN_KEY, tokens.refreshToken, secureOptions),
-    ])
+    try {
+      await Promise.all([
+        SecureStore.setItemAsync(ACCESS_TOKEN_KEY, tokens.accessToken, secureOptions),
+        SecureStore.setItemAsync(REFRESH_TOKEN_KEY, tokens.refreshToken, secureOptions),
+      ])
+      this.tokens = tokens
+      this.persisted = true
+    } catch (error) {
+      this.tokens = null
+      await Promise.allSettled([
+        SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY),
+        SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
+      ])
+      throw error
+    }
   }
 
   async setAccessToken(accessToken: string) {
     if (!this.tokens) return
-    this.tokens = { ...this.tokens, accessToken }
     if (this.persisted) {
       await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken, secureOptions)
     }
+    this.tokens = { ...this.tokens, accessToken }
   }
 
   private async deletePersistedTokens() {
@@ -65,8 +77,11 @@ export class SecureTokenStore implements TokenStorage {
   async clear() {
     const hadSession = this.tokens !== null
     this.tokens = null
-    await this.deletePersistedTokens()
-    if (hadSession) this.clearListeners.forEach((listener) => listener())
+    try {
+      await this.deletePersistedTokens()
+    } finally {
+      if (hadSession) this.clearListeners.forEach((listener) => listener())
+    }
   }
 
   async hasSession() {

@@ -1,5 +1,6 @@
 import { ApiError } from './errors'
 import { MobileApiClient } from './api-client'
+import { hasValidTenantInvariant } from './access-control'
 import { secureTokenStore } from './secure-token-store'
 import type { AuthUser, BackendRole, LoginCredentials, MobileAuthService, TokenStorage } from './types'
 
@@ -17,12 +18,22 @@ type MeResponse = {
   role: string
   tenant_id: string | null
   tenant_name: string | null
+  permissions?: unknown
 }
 
 const backendRoles: BackendRole[] = ['super_admin', 'admin', 'financeiro', 'colaborador']
 
 function isBackendRole(role: string): role is BackendRole {
   return backendRoles.includes(role as BackendRole)
+}
+
+function mapPermissions(value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined
+  if (!Array.isArray(value) || value.some((permission) => typeof permission !== 'string')) {
+    throw new ApiError('A API retornou permissões em um formato desconhecido.', 502)
+  }
+
+  return [...new Set(value.map((permission) => permission.trim()).filter(Boolean))]
 }
 
 export class HttpMobileAuthService implements MobileAuthService {
@@ -32,12 +43,16 @@ export class HttpMobileAuthService implements MobileAuthService {
   ) {}
 
   async restoreSession() {
-    await this.storage.hydrate()
-    if (!await this.storage.hasSession()) return null
     try {
+      await this.storage.hydrate()
+      if (!await this.storage.hasSession()) return null
       return await this.getCurrentUser()
     } catch {
-      await this.storage.clear()
+      try {
+        await this.storage.clear()
+      } catch {
+        // A memória local já foi limpa; falhas nativas não devem travar o app.
+      }
       return null
     }
   }
@@ -70,14 +85,19 @@ export class HttpMobileAuthService implements MobileAuthService {
     if (!isBackendRole(response.role)) {
       throw new ApiError('A API retornou um perfil de acesso desconhecido.', 502)
     }
-    return {
+    const user: AuthUser = {
       id: response.id,
       name: response.name,
       email: response.email,
       role: response.role,
       tenantId: response.tenant_id,
       tenantName: response.tenant_name,
+      permissions: mapPermissions(response.permissions),
     }
+    if (!hasValidTenantInvariant(user)) {
+      throw new ApiError('A API retornou uma sessão com escopo de tenant inválido.', 502)
+    }
+    return user
   }
 
   async logout() {

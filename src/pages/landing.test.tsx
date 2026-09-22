@@ -1,13 +1,16 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
+import { AuthProvider } from '../features/auth/AuthProvider'
 import { LandingPage } from './LandingPage'
 
 function renderLanding() {
   return render(
     <MemoryRouter>
-      <LandingPage />
+      <AuthProvider>
+        <LandingPage />
+      </AuthProvider>
     </MemoryRouter>,
   )
 }
@@ -57,5 +60,17 @@ describe('landing page', () => {
       'aria-expanded',
       'true',
     )
+  })
+
+  it('explica os quatro níveis reais sem criar um papel gestor separado', () => {
+    renderLanding()
+    const section = screen.getByRole('region', { name: 'Uma plataforma, diferentes níveis de acesso' })
+
+    expect(within(section).getByText('Colaborador')).toBeInTheDocument()
+    expect(within(section).getByText('Admin / Gestor')).toBeInTheDocument()
+    expect(within(section).getByText('Financeiro')).toBeInTheDocument()
+    expect(within(section).getByText('Super Admin')).toBeInTheDocument()
+    expect(within(section).getByText(/autorização definitiva depende dos endpoints do backend/i)).toBeInTheDocument()
+    expect(within(section).getAllByRole('link')).toHaveLength(4)
   })
 })

@@ -12,6 +12,7 @@ type RefreshResponse = { access_token: string }
 let refreshInFlight: Promise<void> | null = null
 
 function apiMessage(status: number, body: ErrorBody): string {
+  if (status === 403) return 'Você não tem permissão para realizar esta ação.'
   if (status === 422) return 'Confira os dados informados e tente novamente.'
   if (status === 429) return 'Muitas tentativas. Aguarde um pouco e tente novamente.'
   if (status === 503) return 'A autenticação está temporariamente indisponível.'

@@ -1,4 +1,5 @@
 import { CtaSection } from '../components/landing/CtaSection'
+import { AccessLevelsSection } from '../components/landing/AccessLevelsSection'
 import { FeatureSection } from '../components/landing/FeatureSection'
 import { HeroSection } from '../components/landing/HeroSection'
 import { LandingFooter } from '../components/landing/LandingFooter'
@@ -16,6 +17,7 @@ export function LandingPage() {
         <HeroSection />
         <TrustStrip />
         <FeatureSection />
+        <AccessLevelsSection />
         <TestimonialsSection />
         <CtaSection />
       </main>

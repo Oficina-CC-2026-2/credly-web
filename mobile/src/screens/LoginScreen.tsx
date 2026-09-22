@@ -22,12 +22,16 @@ type LoginScreenProps = {
 }
 
 export function LoginScreen({ onLogin }: LoginScreenProps) {
+  const emailRef = useRef<TextInput>(null)
   const passwordRef = useRef<TextInput>(null)
+  const tenantCnpjRef = useRef<TextInput>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [tenantCnpj, setTenantCnpj] = useState('')
+  const [showTenantCnpj, setShowTenantCnpj] = useState(false)
   const [rememberMe, setRememberMe] = useState(true)
   const [passwordVisible, setPasswordVisible] = useState(false)
-  const [errors, setErrors] = useState<{ email?: string; password?: string }>({})
+  const [errors, setErrors] = useState<{ email?: string; password?: string; tenantCnpj?: string }>({})
   const [feedback, setFeedback] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
@@ -40,14 +44,19 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
           ? 'Informe um e-mail válido.'
           : undefined,
       password: password ? undefined : 'Informe a senha.',
+      tenantCnpj: tenantCnpj && !/^\d{14}$/.test(tenantCnpj)
+        ? 'Informe os 14 números do CNPJ.'
+        : undefined,
     }
     setErrors(nextErrors)
     setFeedback('')
-    if (nextErrors.email || nextErrors.password) return
+    if (nextErrors.email) { emailRef.current?.focus(); return }
+    if (nextErrors.password) { passwordRef.current?.focus(); return }
+    if (nextErrors.tenantCnpj) { tenantCnpjRef.current?.focus(); return }
 
     setSubmitting(true)
     try {
-      await onLogin({ email, password, rememberMe })
+      await onLogin({ email, password, tenantCnpj: tenantCnpj || undefined, rememberMe })
     } catch (error) {
       if (
         error instanceof InvalidCredentialsError ||
@@ -82,10 +91,12 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
 
         <View style={styles.card} accessibilityRole="summary">
           <Text style={styles.title} accessibilityRole="header">Entrar</Text>
-          <Text style={styles.profile}>Colaborador</Text>
+          <Text style={styles.profile}>Acesso Credly</Text>
+          <Text style={styles.loginHint}>Seu perfil e sua empresa serão confirmados pela API.</Text>
 
           <Text style={styles.label}>E-mail corporativo</Text>
           <TextInput
+            ref={emailRef}
             accessibilityLabel="E-mail corporativo"
             accessibilityState={{ disabled: submitting }}
             autoCapitalize="none"
@@ -141,6 +152,48 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
             {errors.password ?? ' '}
           </Text>
 
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showTenantCnpj }}
+            disabled={submitting}
+            onPress={() => {
+              setShowTenantCnpj((current) => !current)
+              setTenantCnpj('')
+              setErrors((current) => ({ ...current, tenantCnpj: undefined }))
+            }}
+            style={styles.companyToggle}
+          >
+            <Text style={styles.companyToggleText}>
+              {showTenantCnpj ? 'Não informar CNPJ' : 'Entrar em uma empresa específica'}
+            </Text>
+          </Pressable>
+
+          {showTenantCnpj ? (
+            <>
+              <Text style={styles.label}>CNPJ da empresa (opcional)</Text>
+              <TextInput
+                ref={tenantCnpjRef}
+                accessibilityLabel="CNPJ da empresa"
+                editable={!submitting}
+                inputMode="numeric"
+                keyboardType="number-pad"
+                maxLength={14}
+                onChangeText={(value) => {
+                  setTenantCnpj(value.replace(/\D/g, '').slice(0, 14))
+                  setErrors((current) => ({ ...current, tenantCnpj: undefined }))
+                  setFeedback('')
+                }}
+                placeholder="Somente 14 números"
+                returnKeyType="done"
+                style={[styles.input, errors.tenantCnpj && styles.inputInvalid]}
+                value={tenantCnpj}
+              />
+              <Text style={[styles.fieldMessage, errors.tenantCnpj && styles.error]} accessibilityLiveRegion="polite">
+                {errors.tenantCnpj ?? ' '}
+              </Text>
+            </>
+          ) : null}
+
           <View style={styles.rememberRow}>
             <Text style={styles.rememberLabel}>Manter-me conectado</Text>
             <Switch
@@ -153,7 +206,9 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
             />
           </View>
           <Text style={styles.securityNote}>
-            Ativado: sessão protegida pelo Keychain no iOS ou Keystore no Android.
+            {rememberMe
+              ? 'Ativado: sessão protegida pelo Keychain no iOS ou Keystore no Android.'
+              : 'Desativado: os tokens permanecem somente na memória até o app ser fechado.'}
           </Text>
 
           <View style={[styles.feedback, feedback ? styles.feedbackVisible : undefined]}>
@@ -208,7 +263,8 @@ const styles = StyleSheet.create({
     elevation: 7,
   },
   title: { color: theme.colors.ink, fontSize: 22, fontWeight: '700', textAlign: 'center' },
-  profile: { color: theme.colors.secondary, fontSize: 14, textAlign: 'center', marginTop: 4, marginBottom: 20 },
+  profile: { color: theme.colors.secondary, fontSize: 14, textAlign: 'center', marginTop: 4 },
+  loginHint: { color: theme.colors.secondary, fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: 5, marginBottom: 20 },
   label: { color: '#4b5563', fontSize: 12, fontWeight: '500', marginBottom: 6 },
   input: {
     minHeight: 48,
@@ -233,6 +289,8 @@ const styles = StyleSheet.create({
   passwordInput: { flex: 1, minHeight: 46, paddingHorizontal: 14, color: theme.colors.ink, fontSize: 14 },
   passwordToggle: { minHeight: 46, minWidth: 64, alignItems: 'center', justifyContent: 'center' },
   passwordToggleText: { color: theme.colors.primary, fontSize: 12, fontWeight: '600' },
+  companyToggle: { alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center', marginTop: -6 },
+  companyToggleText: { color: theme.colors.primary, fontSize: 12, fontWeight: '600' },
   rememberRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rememberLabel: { color: '#4b5563', fontSize: 12 },
   securityNote: { color: theme.colors.secondary, fontSize: 11, lineHeight: 16, marginBottom: 8 },

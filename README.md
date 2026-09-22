@@ -43,10 +43,25 @@ Em produção, o proxy reverso deve encaminhar `/api` ao `credly-server`, ou o b
 | `/verificar-codigo` | Verificação do código de recuperação |
 | `/redefinir-senha` | Definição da nova senha |
 | `/app/colaborador` | Área protegida de colaborador |
-| `/app/admin-financeiro` | Área protegida de admin ou financeiro |
-| `/app/superadmin` | Área protegida do superadmin |
+| `/app/admin` | Área protegida do Admin/Gestor do tenant |
+| `/app/financeiro` | Área protegida do Financeiro do tenant |
+| `/app/super-admin` | Área global protegida do Super Admin |
+| `/acesso-negado` | Bloqueio de papel, tenant ou permissão incompatível |
 
-As áreas protegidas atuais confirmam a sessão e o papel retornados pela API. Os módulos internos de despesas, eventos e aprovações pertencem a entregas posteriores.
+As rotas antigas `/app/admin-financeiro` e `/app/superadmin` são mantidas apenas como redirecionamentos compatíveis para a rota canônica da role retornada pela API. As áreas protegidas confirmam sessão, papel e invariante de tenant. Os módulos internos listados são uma demonstração de UX; endpoints de despesas, usuários, pagamentos, relatórios e administração pertencem a entregas posteriores.
+
+## Papéis e escopo
+
+O backend publica exatamente quatro papéis. Não existe uma role `gestor`: nesta entrega, “Admin / Gestor” é a apresentação do papel real `admin`, conforme a orientação do Tech Lead.
+
+| Papel da API | Escopo | Tenant | Experiência demonstrada | Rota inicial |
+| --- | --- | --- | --- | --- |
+| `colaborador` | Dados próprios | Obrigatório | Viagens, despesas, comprovantes, reembolsos e perfil próprios | `/app/colaborador` |
+| `admin` | Empresa atual | Obrigatório | Usuários, departamentos, políticas, aprovações, relatórios e configurações do tenant | `/app/admin` |
+| `financeiro` | Empresa atual | Obrigatório | Reembolsos aprovados, pagamentos, segunda aprovação e resumo financeiro | `/app/financeiro` |
+| `super_admin` | Plataforma global | Proibido | Tenants, métricas, saúde, administradores, auditoria e configurações globais | `/app/super-admin` |
+
+O contrato atual não possui tabela, claim nem endpoint de permissões granulares. O frontend aceita `permissions?: string[]` em `/auth/me`; quando o campo não existe, mostra permissões iniciadas por `demo:` derivadas da role e identifica explicitamente a origem como “Demonstração por papel”. Se a API devolver uma lista, inclusive `[]`, ela tem precedência. Esse fallback controla somente a experiência visual e nunca substitui autorização no backend.
 
 ## Integração de autenticação
 
@@ -64,7 +79,7 @@ O cliente usa os contratos reais do backend:
 | `POST /auth/logout` | `{ refresh_token }` | `204`, idempotente | `422`, `503` | Pública; envia refresh | `app/presentation/http/auth.py` |
 | `GET /auth/me` | Header `Authorization: Bearer` | `200` com usuário, role e tenant | `401`, `404`, `503` | Sessão autenticada; qualquer papel válido | `app/presentation/http/auth.py` |
 
-O cliente cancela requisições após 10 segundos, valida respostas JSON e trata centralmente 401, 422, 429, indisponibilidade e respostas inesperadas. O contrato foi confirmado na branch `merge` do `credly-server`, commit `9ffb54aa68f8568e61f53f7375f44dec62d22a70`.
+O cliente cancela requisições após 10 segundos, valida respostas JSON e trata centralmente 401, 403, 422, 429, indisponibilidade e respostas inesperadas. O contrato foi confirmado na branch `merge` do `credly-server`, commit `9ffb54aa68f8568e61f53f7375f44dec62d22a70`.
 
 Depois do login, o frontend consulta `/auth/me` e direciona o usuário pela `role` real: `colaborador`, `admin`, `financeiro` ou `super_admin`. Um CNPJ opcional pode ser informado quando o mesmo e-mail existir em mais de uma empresa.
 
@@ -80,11 +95,13 @@ Depois do login, o frontend consulta `/auth/me` e direciona o usuário pela `rol
 - logout limpa primeiro o estado local e solicita a revogação do refresh token;
 - erros do servidor e de rede são convertidos em mensagens seguras para a interface.
 
+O contexto global expõe `user`, `tenant`, `role`, `permissions`, `isAuthenticated`, `isLoading`, `login`, `logout`, `refreshSession`, `hasRole` e `hasPermission`. As rotas não renderizam conteúdo protegido enquanto uma sessão em memória está sendo restaurada. Como o backend entrega refresh token no corpo, a sessão Web não sobrevive a um recarregamento completo; isso evita persistir tokens em storage inseguro.
+
 A opção “Manter-me conectado” explica essa limitação na própria tela. Persistência segura no navegador exige uma decisão futura do backend, preferencialmente refresh token em cookie `httpOnly`, `Secure` e `SameSite`.
 
 ## Aplicativo Mobile
 
-O app React Native/Expo está isolado em `mobile/` e usa o mesmo contrato HTTP do Web. Ele oferece login do Colaborador, validação, loading, senha visível/oculta, restauração de sessão, área autenticada provisória, refresh com retry único e logout.
+O app React Native/Expo está isolado em `mobile/` e usa o mesmo contrato HTTP do Web. Ele oferece login para os quatro papéis confirmados pela API, CNPJ opcional, validação, loading, senha visível/oculta, restauração de sessão, experiências distintas por papel, refresh com retry único e logout.
 
 ```bash
 cd /home/pedro/Documents/IDP/Producao-em-Computacao/credly-web/mobile
@@ -122,12 +139,19 @@ docker compose run --build --rm api uv run --no-sync python -m app.db.seed
 docker compose up --build -d api
 ```
 
-Configure `JWT_SECRET_KEY` localmente conforme o README do backend; nunca versione a chave. Os usuários fictícios do seed de desenvolvimento usam a senha `123456`, incluindo:
+Configure `JWT_SECRET_KEY` localmente conforme o README do backend; nunca versione a chave. O seed oficial de desenvolvimento usa a senha local `123456`:
 
-- `colaborador@empresaa.com`
-- `admin@empresaa.com`
-- `financeiro@empresaa.com`
-- `admin@credly.com` (superadmin)
+| Papel | E-mail local | Tenant | Rota esperada |
+| --- | --- | --- | --- |
+| Colaborador | `colaborador@empresaa.com` | Empresa A | `/app/colaborador` |
+| Admin / Gestor | `admin@empresaa.com` | Empresa A | `/app/admin` |
+| Financeiro | `financeiro@empresaa.com` | Empresa A | `/app/financeiro` |
+| Colaborador | `colaborador@empresab.com` | Empresa B | `/app/colaborador` |
+| Admin / Gestor | `admin@empresab.com` | Empresa B | `/app/admin` |
+| Financeiro | `financeiro@empresab.com` | Empresa B | `/app/financeiro` |
+| Super Admin | `admin@credly.com` | Plataforma global | `/app/super-admin` |
+
+Essas contas são somente para o banco local populado pelo seed oficial. Não há conta `gestor` separada nem dois admins com permissões individuais diferentes porque o backend ainda não suporta esse modelo.
 
 ## Identidade e responsividade
 
@@ -142,7 +166,7 @@ npm test -- --run
 npm run build
 ```
 
-Os testes cobrem interface, validação, navegação, proteção por papel, login HTTP, Bearer token, refresh/retry único, refresh concorrente, falha de rede, limpeza de sessão e logout.
+Os testes cobrem interface, validação, recuperação sem contexto, navegação, os quatro papéis, tenants, proteção por papel e permissão, tratamento de 403, precedência das permissões da API, login HTTP, Bearer token, refresh/retry único, refresh concorrente, falha de rede, armazenamento seguro Mobile, limpeza de sessão e logout.
 
 O bundle Android pode ser verificado com `npx expo export --platform android --output-dir dist` dentro de `mobile/`. A auditoria npm do app Mobile pode reportar avisos moderados transitivos do Expo; não aplique o downgrade automático para Expo 46 sugerido pelo npm em um projeto Expo 57.
 
@@ -150,4 +174,8 @@ O bundle Android pode ser verificado com `npx expo export --platform android --o
 
 - O backend ainda não configura CORS; use o proxy `/api` ou um reverse proxy no mesmo domínio.
 - Recuperação de senha e SSO não possuem endpoints.
+- Registro não possui endpoint nem tela no Figma fornecido.
+- O backend ainda não fornece permissões granulares nem endpoints dos módulos internos; os cards autenticados são demonstrações sem ações mutáveis.
+- A API não possui uma rota com tenant na URL. O isolamento depende do `tenant_id` da sessão e precisa ser aplicado por todas as queries do backend.
+- O nome da empresa operadora da plataforma não foi confirmado nos materiais; o frontend usa somente “Credly”.
 - Tokens em memória não sobrevivem a recarga da página.

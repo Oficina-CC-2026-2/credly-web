@@ -4,7 +4,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../../App'
 import { InvalidCredentialsError } from './services/auth-errors'
-import { authService } from './services/auth-service'
+import { ApiClient } from './services/api-client'
+import { authService, HttpAuthService } from './services/auth-service'
 import { tokenStore } from './services/token-store'
 
 function renderAt(route = '/login/colaborador') {
@@ -171,6 +172,14 @@ describe('fluxo de autenticação', () => {
     expect(screen.getByText('Digite os quatro números do código.')).toBeInTheDocument()
   })
 
+  it('bloqueia a verificação aberta diretamente sem contexto de recuperação', () => {
+    renderAt('/verificar-codigo')
+
+    expect(screen.getByLabelText('Número 1 do código')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Verificar código' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Solicitar recuperação' })).toBeEnabled()
+  })
+
   it('impede a redefinição quando as senhas são diferentes', async () => {
     const user = userEvent.setup()
     renderAt('/redefinir-senha?perfil=colaborador&email=pessoa%40empresa.com.br')
@@ -181,6 +190,14 @@ describe('fluxo de autenticação', () => {
 
     expect(screen.getByText('As senhas precisam ser iguais.')).toBeInTheDocument()
     expect(screen.getByLabelText('Confirmar nova senha')).toHaveFocus()
+  })
+
+  it('bloqueia a redefinição aberta diretamente sem código validado', () => {
+    renderAt('/redefinir-senha')
+
+    expect(screen.getByLabelText('Nova senha')).toBeDisabled()
+    expect(screen.getByLabelText('Confirmar nova senha')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Redefinir' })).toBeDisabled()
   })
 
   it.each([
@@ -211,6 +228,64 @@ describe('fluxo de autenticação', () => {
 
     expect(await screen.findByRole('heading', { name: 'Olá, Pessoa Colaboradora' })).toBeInTheDocument()
     expect(screen.getByText(/Empresa A/)).toBeInTheDocument()
+    expect(screen.getAllByText('Colaborador')).toHaveLength(2)
+    expect(screen.getByText('demo:expenses:view-own')).toBeInTheDocument()
+    expect(screen.getByText('Demonstração por papel')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['colaborador', '/login/colaborador', 'Pessoa Colaboradora', 'Empresa A', 'Viagens próprias'],
+    ['admin', '/login/admin-financeiro', 'Pessoa Administradora', 'Empresa A', 'Departamentos'],
+    ['financeiro', '/login/admin-financeiro', 'Pessoa Financeira', 'Empresa B', 'Segunda aprovação financeira'],
+    ['super_admin', '/login/superadmin', 'Pessoa Super Admin', null, 'Saúde da plataforma'],
+  ] as const)(
+    'renderiza conteúdo e escopo distintos para %s',
+    async (role, route, name, tenantName, expectedArea) => {
+      vi.spyOn(authService, 'login').mockResolvedValueOnce({
+        user: {
+          id: `user-${role}`,
+          name,
+          email: `${role}@credly.test`,
+          role,
+          tenantId: tenantName ? `tenant-${tenantName.at(-1)?.toLowerCase()}` : null,
+          tenantName,
+        },
+      })
+      const user = userEvent.setup()
+      renderAt(route)
+
+      await user.type(screen.getByLabelText('E-mail corporativo'), `${role}@credly.test`)
+      await user.type(screen.getByLabelText('Senha'), 'senha-segura')
+      await user.click(screen.getByRole('button', { name: 'Entrar' }))
+
+      expect(await screen.findByRole('heading', { name: `Olá, ${name}` })).toBeInTheDocument()
+      expect(screen.getByText(expectedArea)).toBeInTheDocument()
+      expect(screen.getByText(tenantName ?? 'Sem tenant — escopo global')).toBeInTheDocument()
+    },
+  )
+
+  it('prioriza a lista real de permissões da API, inclusive quando vazia', async () => {
+    vi.spyOn(authService, 'login').mockResolvedValueOnce({
+      user: {
+        id: 'user-read-only',
+        name: 'Admin somente leitura',
+        email: 'readonly@empresaa.com',
+        role: 'admin',
+        tenantId: 'tenant-a',
+        tenantName: 'Empresa A',
+        permissions: [],
+      },
+    })
+    const user = userEvent.setup()
+    renderAt('/login/admin-financeiro')
+
+    await user.type(screen.getByLabelText('E-mail corporativo'), 'readonly@empresaa.com')
+    await user.type(screen.getByLabelText('Senha'), 'senha-segura')
+    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+
+    expect(await screen.findByText('Fornecidas pela API')).toBeInTheDocument()
+    expect(screen.getByText('A API não concedeu permissões granulares para esta sessão.')).toBeInTheDocument()
+    expect(screen.queryByText('demo:users:view-tenant')).not.toBeInTheDocument()
   })
 
   it('retorna ao login quando a sessão é invalidada durante o uso', async () => {
@@ -254,6 +329,28 @@ describe('fluxo de autenticação', () => {
 
     await waitFor(() => {
       expect(screen.getByText('E-mail ou senha inválidos.')).toBeInTheDocument()
+    })
+  })
+})
+
+describe('mapeamento da sessão da API', () => {
+  it('preserva permissões granulares opcionais retornadas por /auth/me', async () => {
+    const api = {
+      request: vi.fn().mockResolvedValue({
+        id: 'user-2',
+        name: 'Pessoa Financeira',
+        email: 'financeiro@empresa.com.br',
+        role: 'financeiro',
+        tenant_id: 'tenant-1',
+        tenant_name: 'Empresa A',
+        permissions: [' reports:view ', 'reports:view', 'payments:process'],
+      }),
+    } as unknown as ApiClient
+    const service = new HttpAuthService(api)
+
+    await expect(service.getCurrentUser()).resolves.toMatchObject({
+      role: 'financeiro',
+      permissions: ['reports:view', 'payments:process'],
     })
   })
 })

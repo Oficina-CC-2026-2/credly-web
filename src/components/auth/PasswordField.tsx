@@ -23,6 +23,7 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
             type="button"
             aria-label={visible ? 'Ocultar senha' : 'Exibir senha'}
             aria-pressed={visible}
+            disabled={props.disabled}
             onClick={() => setVisible((current) => !current)}
           >
             {visible ? <EyeOffIcon /> : <EyeIcon />}

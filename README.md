@@ -44,8 +44,13 @@ Em produção, o proxy reverso deve encaminhar `/api` ao `credly-server`, ou o b
 | `/redefinir-senha` | Definição da nova senha |
 | `/app/colaborador` | Área protegida de colaborador |
 | `/app/admin` | Área protegida do Admin/Gestor do tenant |
+| `/app/admin/empresa` | S3-03: consulta e edição segura dos dados da empresa |
+| `/app/admin/policies` | S3-17: gestão das regras das políticas do tenant |
+| `/app/admin/policies/simulador` | S3-15: simulação de política sem registrar despesa |
+| `/app/admin/onboarding` | S3-08: fluxo Web em quatro etapas com progresso recuperável |
 | `/app/financeiro` | Área protegida do Financeiro do tenant |
 | `/app/super-admin` | Área global protegida do Super Admin |
+| `/app/super-admin/tenants` | S3-07: busca, suspensão e reativação de tenants |
 | `/acesso-negado` | Bloqueio de papel, tenant ou permissão incompatível |
 
 As rotas antigas `/app/admin-financeiro` e `/app/superadmin` são mantidas apenas como redirecionamentos compatíveis para a rota canônica da role retornada pela API. As áreas protegidas confirmam sessão, papel e invariante de tenant. Os módulos internos listados são uma demonstração de UX; endpoints de despesas, usuários, pagamentos, relatórios e administração pertencem a entregas posteriores.
@@ -98,6 +103,31 @@ Depois do login, o frontend consulta `/auth/me` e direciona o usuário pela `rol
 O contexto global expõe `user`, `tenant`, `role`, `permissions`, `isAuthenticated`, `isLoading`, `login`, `logout`, `refreshSession`, `hasRole` e `hasPermission`. As rotas não renderizam conteúdo protegido enquanto uma sessão em memória está sendo restaurada. Como o backend entrega refresh token no corpo, a sessão Web não sobrevive a um recarregamento completo; isso evita persistir tokens em storage inseguro.
 
 A opção “Manter-me conectado” explica essa limitação na própria tela. Persistência segura no navegador exige uma decisão futura do backend, preferencialmente refresh token em cookie `httpOnly`, `Secure` e `SameSite`.
+
+## Sprint 3 — API real e modo de demonstração
+
+Os contratos foram conferidos na referência `origin/merge` do `credly-server`, commit `2ba16fe`, sem modificar o repositório do backend.
+
+S3-17 usa o cliente HTTP e a sessão existentes para consumir os contratos reais:
+
+- `GET /policies`;
+- `GET /policies/{policy_id}/rules`;
+- `POST /policies/{policy_id}/rules`;
+- `PATCH /policies/{policy_id}/rules/{rule_id}`;
+- `DELETE /policies/{policy_id}/rules/{rule_id}`.
+
+Os payloads usam somente os tipos publicados pelo backend, mantêm valores monetários como strings decimais e não enviam `tenant_id`. Versões históricas são apresentadas como somente leitura.
+
+Os contratos HTTP de S3-03, S3-07, categorias, convites, progresso do onboarding e S3-15 ainda não existem no backend. Mesmo assim, todos os fluxos de frontend estão completos. A seleção ocorre somente na composição dos serviços:
+
+- `VITE_SPRINT3_MODE=api`: usa os adaptadores HTTP e nunca cai silenciosamente em mock;
+- `VITE_SPRINT3_MODE=demo`: usa serviços tipados em memória e mostra um aviso permanente de demonstração;
+- `VITE_DEMO_SCENARIO=success`: operações mockadas bem-sucedidas;
+- `VITE_DEMO_SCENARIO=error`: simula falhas para validar os estados de erro e nova tentativa.
+
+Para a Sprint Review, mantenha a autenticação real do backend e execute o frontend com `VITE_SPRINT3_MODE=demo`. Os mocks não guardam tokens nem dados sensíveis. Apenas o progresso não sensível do onboarding é persistido em uma chave versionada e separada por usuário e tenant. Em produção, o padrão é `api`; valores inválidos também são tratados como `api`.
+
+Os adaptadores provisórios ficam isolados dos componentes e estão documentados em [`docs/sprint-3-backend-integration.md`](docs/sprint-3-backend-integration.md). Quando cada endpoint for entregue, basta confirmar/ajustar seu DTO, manter `VITE_SPRINT3_MODE=api` e executar os testes de contrato.
 
 ## Aplicativo Mobile
 

@@ -13,6 +13,18 @@ const blockedRouteProbe = {
   super_admin: { label: 'Tentar abrir a área de Colaborador', path: '/app/colaborador' },
 } as const
 
+const sprintThreeLinks = {
+  admin: [
+    { to: '/app/admin/empresa', label: 'Configurações da empresa', description: 'S3-03 · formulário completo em API ou demonstração' },
+    { to: '/app/admin/policies', label: 'Gestão de políticas', description: 'S3-17 · CRUD de regras integrado à API' },
+    { to: '/app/admin/onboarding', label: 'Assistente de onboarding', description: 'S3-08 · quatro etapas com progresso recuperável' },
+    { to: '/app/admin/policies/simulador', label: 'Simulador de política', description: 'S3-15 · formulário e resultado em API ou demonstração' },
+  ],
+  super_admin: [
+    { to: '/app/super-admin/tenants', label: 'Status dos tenants', description: 'S3-07 · busca, suspensão e reativação em API ou demonstração' },
+  ],
+} as const
+
 export function AuthenticatedHomeScreen() {
   const {
     user,
@@ -137,6 +149,23 @@ export function AuthenticatedHomeScreen() {
               <p className="session-empty-state">A API não concedeu permissões granulares para esta sessão.</p>
             )}
           </section>
+
+          {authenticatedRole === 'admin' || authenticatedRole === 'super_admin' ? (
+            <section className="session-panel" aria-labelledby="sprint-three-title">
+              <div className="session-panel__header">
+                <span className="session-status-dot session-status-dot--allowed" aria-hidden="true" />
+                <h2 id="sprint-three-title">Sprint 3</h2>
+              </div>
+              <ul className="session-area-list session-feature-links">
+                {sprintThreeLinks[authenticatedRole].map((item) => (
+                  <li key={item.to}>
+                    <Link to={item.to}><strong>{item.label}</strong></Link>
+                    <span>{item.description}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           <aside className="session-card__note" aria-label="Limites desta demonstração">
             <strong>Separação de acesso demonstrativa</strong>

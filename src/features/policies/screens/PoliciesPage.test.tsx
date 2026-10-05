@@ -138,6 +138,16 @@ describe('S3-17 gestão de políticas', () => {
     expect(screen.queryByText('segredo interno')).not.toBeInTheDocument()
   })
 
+  it('permite editar a política ativa mesmo quando existe versão inativa mais alta', async () => {
+    const activeV1 = { ...policy, versao: 1, ativa: true }
+    const inactiveV3 = { ...policy, id: 'inactive-v3', versao: 3, ativa: false }
+    renderPage(service({ listPolicies: vi.fn().mockResolvedValue([inactiveV3, activeV1]) }))
+
+    await screen.findByRole('heading', { name: 'Política nacional' })
+    expect(screen.getByRole('button', { name: 'Nova regra' })).toBeInTheDocument()
+    expect(screen.queryByText('Versão histórica somente leitura')).not.toBeInTheDocument()
+  })
+
   it('mantém versões históricas somente leitura', async () => {
     const historical = { ...policy, id: 'historical-policy', versao: 2, ativa: false }
     renderPage(service({

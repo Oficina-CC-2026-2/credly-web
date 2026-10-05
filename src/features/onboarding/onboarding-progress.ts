@@ -12,5 +12,5 @@ export type OnboardingProgress = {
   currentStepIndex: number
   completedSteps: readonly OnboardingStepId[]
   status: 'in_progress' | 'skipped' | 'completed'
-  persistence: 'local_demo' | 'api'
+  persistence: 'api'
 }

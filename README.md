@@ -120,14 +120,8 @@ Os payloads usam somente os tipos publicados pelo backend, mantêm valores monet
 
 Os contratos HTTP de S3-03, S3-07, categorias, convites, progresso do onboarding e S3-15 ainda não existem no backend. Mesmo assim, todos os fluxos de frontend estão completos. A seleção ocorre somente na composição dos serviços:
 
-- `VITE_SPRINT3_MODE=api`: usa os adaptadores HTTP e nunca cai silenciosamente em mock;
-- `VITE_SPRINT3_MODE=demo`: usa serviços tipados em memória e mostra um aviso permanente de demonstração;
-- `VITE_DEMO_SCENARIO=success`: operações mockadas bem-sucedidas;
-- `VITE_DEMO_SCENARIO=error`: simula falhas para validar os estados de erro e nova tentativa.
+O frontend usa exclusivamente os adaptadores HTTP configurados por `VITE_API_BASE_URL`; não há modo demo nem fallback para dados locais.
 
-Para a Sprint Review, mantenha a autenticação real do backend e execute o frontend com `VITE_SPRINT3_MODE=demo`. Os mocks não guardam tokens nem dados sensíveis. Apenas o progresso não sensível do onboarding é persistido em uma chave versionada e separada por usuário e tenant. Em produção, o padrão é `api`; valores inválidos também são tratados como `api`.
-
-Os adaptadores provisórios ficam isolados dos componentes e estão documentados em [`docs/sprint-3-backend-integration.md`](docs/sprint-3-backend-integration.md). Quando cada endpoint for entregue, basta confirmar/ajustar seu DTO, manter `VITE_SPRINT3_MODE=api` e executar os testes de contrato.
 
 ## Aplicativo Mobile
 

@@ -4,7 +4,6 @@ import { BrandLogo } from '../../../components/auth/BrandLogo'
 import { Button } from '../../../components/auth/Button'
 import { roleHomePath } from '../../auth/role-routing'
 import { useAuth } from '../../auth/use-auth'
-import { DemoModeNotice } from './DemoModeNotice'
 
 type AppPageLayoutProps = PropsWithChildren<{
   eyebrow: string
@@ -66,7 +65,6 @@ export function AppPageLayout({
       </header>
 
       <div className="app-page__content">
-        <DemoModeNotice />
         <header className="page-heading">
           <div>
             <p className="page-heading__eyebrow">{eyebrow}</p>

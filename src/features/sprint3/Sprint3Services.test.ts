@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { HttpCategoryService } from '../onboarding/categories/category-service'
 import { HttpInvitationService } from '../onboarding/invitations/invitation-service'
-import { HttpOnboardingService, LocalOnboardingService, progressForStep } from '../onboarding/onboarding-service'
-import { HttpPolicySimulationService, MockPolicySimulationService } from '../policies/simulation/policy-simulation-service'
-import { HttpTenantService, MockTenantService } from '../tenants/services/tenant-service'
+import { HttpOnboardingService, progressForStep } from '../onboarding/onboarding-service'
+import { HttpPolicySimulationService } from '../policies/simulation/policy-simulation-service'
+import { HttpTenantService } from '../tenants/services/tenant-service'
 
 describe('contratos HTTP provisórios da Sprint 3', () => {
   it('S3-03 usa /tenants/me sem tenant arbitrário', async () => {
@@ -41,11 +41,11 @@ describe('contratos HTTP provisórios da Sprint 3', () => {
   })
 
   it('convites usam o contrato provisório autenticado', async () => {
-    const dto = { id: 'i1', name: 'Maria', email: 'maria@empresa.com', role: 'financeiro' as const, status: 'sent' as const }
+    const dto = { invitation_id: 'i1', email: 'maria@empresa.com', role: 'financeiro' as const, expires_at: '2026-10-08T12:00:00Z', message: 'Convite enviado' }
     const request = vi.fn().mockResolvedValue(dto)
     const service = new HttpInvitationService({ request })
-    expect(await service.invite({ name: dto.name, email: dto.email, role: dto.role })).toEqual(dto)
-    expect(request).toHaveBeenCalledWith('/users/invitations', { method: 'POST', authenticated: true, body: JSON.stringify({ name: dto.name, email: dto.email, role: dto.role }) })
+    expect(await service.invite({ name: 'Maria', email: dto.email, role: dto.role })).toEqual({ name: 'Maria', email: dto.email, role: dto.role, id: 'i1', status: 'sent' })
+    expect(request).toHaveBeenCalledWith('/users', { method: 'POST', authenticated: true, body: JSON.stringify({ email: dto.email, role: dto.role }) })
   })
 
   it('onboarding usa endpoints provisórios centralizados', async () => {
@@ -57,28 +57,5 @@ describe('contratos HTTP provisórios da Sprint 3', () => {
     expect(request).toHaveBeenNthCalledWith(2, '/onboarding/me', { method: 'PATCH', authenticated: true, body: JSON.stringify(progress) })
     expect(request).toHaveBeenNthCalledWith(3, '/onboarding/me/complete', { method: 'POST', authenticated: true })
     expect(request).toHaveBeenNthCalledWith(4, '/onboarding/me', { method: 'DELETE', authenticated: true })
-  })
-})
-
-describe('mocks explícitos', () => {
-  it('mantém tenant e status durante a sessão', async () => {
-    const service = new MockTenantService([{ id: 't1', name: 'Empresa', cnpj: '12345678000190', plan: 'free', status: 'active' }])
-    await service.updateCurrentTenant({ name: 'Empresa Nova' }); await service.updateTenantStatus('t1', 'suspended')
-    expect(await service.getCurrentTenant()).toMatchObject({ name: 'Empresa Nova', status: 'suspended' })
-  })
-
-  it('separa progresso por usuário e tenant e permite reinício', async () => {
-    const values = new Map<string, string>()
-    const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value) }, removeItem: (key: string) => { values.delete(key) } }
-    const service = new LocalOnboardingService(storage)
-    const first = { userId: 'u1', tenantId: 't1' }; const second = { userId: 'u2', tenantId: 't1' }
-    await service.save(first, progressForStep('politica', 2, ['empresa', 'categorias']))
-    expect((await service.load(first))?.currentStep).toBe('politica'); expect((await service.load(second))?.currentStep).toBe('empresa')
-    await service.reset(first); expect((await service.load(first))?.currentStep).toBe('empresa')
-  })
-
-  it.each([['50.00', 'conforme'], ['150.00', 'alerta'], ['800.00', 'violacao']] as const)('simula %s como %s de forma determinística', async (amount, status) => {
-    const result = await new MockPolicySimulationService().simulate({ policyId: 'p1', categoryId: 'c1', amount, expenseDate: '2026-09-30' })
-    expect(result.status).toBe(status); expect(result.persisted).toBe(false)
   })
 })

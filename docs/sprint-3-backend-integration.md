@@ -6,13 +6,13 @@ Referência auditada: `credly-server` na ref local `origin/merge`, commit `2ba16
 
 | Tarefa | Funcionalidade | Situação | Serviço no frontend |
 | --- | --- | --- | --- |
-| S3-03 | Consultar/editar a própria empresa | Provisório; rota ausente no backend | `HttpTenantService` / `MockTenantService` |
-| S3-07 | Listar e alterar status de tenants | Provisório; rotas ausentes no backend | `HttpTenantService` / `MockTenantService` |
-| S3-08 | Categorias | Provisório; rotas ausentes no backend | `HttpCategoryService` / `MockCategoryService` |
-| S3-08 | Convites de usuários | Provisório; rota ausente no backend | `HttpInvitationService` / `MockInvitationService` |
-| S3-08 | Progresso do onboarding | Provisório; rotas ausentes no backend | `HttpOnboardingService` / `LocalOnboardingService` |
-| S3-15 | Simular política | Provisório; rota e schemas ausentes no backend | `HttpPolicySimulationService` / `MockPolicySimulationService` |
-| S3-17 | Políticas e regras | Confirmado e integrado | `HttpPolicyService` / `MockPolicyService` |
+| S3-03 | Consultar/editar a própria empresa | Provisório; rota ausente no backend | `HttpTenantService` |
+| S3-07 | Listar e alterar status de tenants | Provisório; rotas ausentes no backend | `HttpTenantService` |
+| S3-08 | Categorias | Provisório; rotas ausentes no backend | `HttpCategoryService` |
+| S3-08 | Convites de usuários | Provisório; rota ausente no backend | `HttpInvitationService` |
+| S3-08 | Progresso do onboarding | Provisório; rotas ausentes no backend | `HttpOnboardingService` |
+| S3-15 | Simular política | Provisório; rota e schemas ausentes no backend | `HttpPolicySimulationService` |
+| S3-17 | Políticas e regras | Confirmado e integrado | `HttpPolicyService` |
 
 Todos os adaptadores usam o `ApiClient` existente, enviam `Authorization: Bearer` por meio da sessão e herdam tratamento central de 401/refresh com uma única repetição. Nenhum DTO provisório é apresentado como contrato já publicado.
 
@@ -75,7 +75,7 @@ Arquivo: `src/features/onboarding/categories/category-service.ts`.
 
 ### S3-08 — convites
 
-- `POST /users/invitations`;
+- `POST /users`;
 - request provisório: `{ name, email, role }`;
 - papéis provisórios disponíveis no formulário: `admin`, `financeiro` e `colaborador`;
 - resposta provisória: `{ id, name, email, role, status: "pending" | "sent" }`;
@@ -97,7 +97,7 @@ Arquivo: `src/features/onboarding/invitations/invitation-service.ts`.
 - autenticação: Bearer; papel esperado: `admin`; usuário e tenant derivados do token;
 - confirmar se pular significa apenas pausar ou encerrar, e se reinício é permitido após conclusão.
 
-No modo demo, somente esse progresso não sensível usa `localStorage`, na chave `credly:onboarding:v1:{tenantId}:{userId}`. Nenhum token, e-mail, convite ou formulário é armazenado. Arquivo: `src/features/onboarding/onboarding-service.ts`.
+O progresso é sempre lido e salvo pela API. Arquivo: `src/features/onboarding/onboarding-service.ts`.
 
 ### S3-15 — simulador
 
@@ -115,17 +115,7 @@ Arquivo: `src/features/policies/simulation/policy-simulation-service.ts`. A lóg
 
 ## Seleção de serviço
 
-```env
-VITE_API_BASE_URL=/api
-VITE_SPRINT3_MODE=api
-VITE_DEMO_SCENARIO=success
-```
-
-- `api`: adaptadores HTTP; falhas são mostradas e não há fallback automático;
-- `demo`: mocks explícitos e aviso visível em todas as páginas da Sprint 3;
-- `VITE_DEMO_SCENARIO=error`: força erros dos mocks para demonstrar retry e mensagens.
-
-Para substituir um mock: confirme o contrato, ajuste apenas DTO/mapper do respectivo adaptador se necessário, execute com `VITE_SPRINT3_MODE=api` e rode testes, lint, typecheck e build.
+O frontend usa somente adaptadores HTTP. Configure `VITE_API_BASE_URL=/api`; falhas da API são exibidas e nunca substituídas por fixtures.
 
 ## Checklist para o backend e integração
 
@@ -140,6 +130,6 @@ Para substituir um mock: confirme o contrato, ajuste apenas DTO/mapper do respec
 - [ ] CORS configurado
 - [ ] Isolamento por tenant validado
 - [ ] Testes do Backend aprovados
-- [ ] Mock desativado no Frontend
+- [x] Mocks removidos do Frontend
 - [ ] Testes de integração aprovados
 - [ ] Fluxo validado manualmente

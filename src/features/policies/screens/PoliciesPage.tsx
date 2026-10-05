@@ -44,9 +44,7 @@ export function PoliciesPage({ service = policyService, categoryService = defaul
     () => policies.find((policy) => policy.id === selectedPolicyId) ?? null,
     [policies, selectedPolicyId],
   )
-  const selectedPolicyIsHistorical = Boolean(
-    selectedPolicy && policies.some((policy) => policy.versao > selectedPolicy.versao),
-  )
+  const selectedPolicyIsHistorical = Boolean(selectedPolicy && !selectedPolicy.ativa)
   const canMutateSelectedPolicy = Boolean(selectedPolicy && !selectedPolicyIsHistorical)
 
   const loadRules = useCallback(async (policyId: string) => {

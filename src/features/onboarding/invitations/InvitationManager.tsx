@@ -9,7 +9,7 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function InvitationManager({ service = invitationService }: { service?: InvitationService }) {
   const [drafts, setDrafts] = useState<Invitation[]>([])
-  const [form, setForm] = useState<InvitationInput>({ name: '', email: '', role: 'colaborador' })
+  const [form, setForm] = useState<InvitationInput>({ name: '', email: '', role: 'user' })
   const [errors, setErrors] = useState<Partial<Record<keyof InvitationInput, string>>>({})
   const [sending, setSending] = useState(false)
   const [feedback, setFeedback] = useState('')
@@ -25,7 +25,7 @@ export function InvitationManager({ service = invitationService }: { service?: I
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
     setDrafts((items) => [...items, { ...form, name, email, id: crypto.randomUUID(), status: 'pending' }])
-    setForm({ name: '', email: '', role: 'colaborador' }); setFeedback('Convite adicionado à lista. Revise antes de enviar.')
+    setForm({ name: '', email: '', role: 'user' }); setFeedback('Convite adicionado à lista. Revise antes de enviar.')
   }
 
   async function sendAll() {
@@ -48,7 +48,7 @@ export function InvitationManager({ service = invitationService }: { service?: I
       <form className="invite-form" onSubmit={add} noValidate>
         <div className="field-group"><label htmlFor="invite-name">Nome</label><input id="invite-name" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} aria-invalid={Boolean(errors.name)} />{errors.name ? <p className="field-error" role="alert">{errors.name}</p> : null}</div>
         <div className="field-group"><label htmlFor="invite-email">E-mail corporativo</label><input id="invite-email" type="email" value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} aria-invalid={Boolean(errors.email)} />{errors.email ? <p className="field-error" role="alert">{errors.email}</p> : null}</div>
-        <div className="field-group"><label htmlFor="invite-role">Perfil</label><select id="invite-role" value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as InviteRole }))}><option value="colaborador">Colaborador</option><option value="financeiro">Financeiro</option><option value="admin">Admin</option></select></div>
+        <div className="field-group"><label htmlFor="invite-role">Perfil</label><select id="invite-role" value={form.role} onChange={(event) => setForm((current) => ({ ...current, role: event.target.value as InviteRole }))}><option value="user">Usuário</option><option value="admin">Admin</option></select></div>
         <Button type="submit">Adicionar à lista</Button>
       </form>
       <FeedbackMessage tone={feedback.includes('não') ? 'error' : 'success'}>{feedback}</FeedbackMessage>

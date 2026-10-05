@@ -91,9 +91,9 @@ describe('fluxos de Frontend da Sprint 3', () => {
     const user = userEvent.setup(); renderWithAuth(<InvitationManager service={service} />)
     await user.click(screen.getByRole('button', { name: 'Adicionar à lista' })); expect(screen.getByLabelText('Nome')).toHaveAttribute('aria-invalid', 'true'); expect(screen.getByLabelText('E-mail corporativo')).toHaveAttribute('aria-invalid', 'true')
     await user.type(screen.getByLabelText('Nome'), 'Maria Silva'); await user.type(screen.getByLabelText('E-mail corporativo'), 'maria@empresa.com'); await user.click(screen.getByRole('button', { name: 'Adicionar à lista' }))
-    expect(screen.getByText('maria@empresa.com · colaborador')).toBeInTheDocument(); await user.click(screen.getByRole('button', { name: 'Remover' })); expect(screen.queryByText('maria@empresa.com · colaborador')).not.toBeInTheDocument()
-    await user.type(screen.getByLabelText('Nome'), 'João Souza'); await user.type(screen.getByLabelText('E-mail corporativo'), 'joao@empresa.com'); await user.selectOptions(screen.getByLabelText('Perfil'), 'financeiro'); await user.click(screen.getByRole('button', { name: 'Adicionar à lista' })); await user.click(screen.getByRole('button', { name: 'Enviar convites' }))
-    await waitFor(() => expect(service.invite).toHaveBeenCalledWith({ name: 'João Souza', email: 'joao@empresa.com', role: 'financeiro' })); expect(await screen.findByText('Convites enviados com sucesso.')).toBeInTheDocument()
+    expect(screen.getByText('maria@empresa.com · user')).toBeInTheDocument(); await user.click(screen.getByRole('button', { name: 'Remover' })); expect(screen.queryByText('maria@empresa.com · user')).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Nome'), 'João Souza'); await user.type(screen.getByLabelText('E-mail corporativo'), 'joao@empresa.com'); await user.selectOptions(screen.getByLabelText('Perfil'), 'admin'); await user.click(screen.getByRole('button', { name: 'Adicionar à lista' })); await user.click(screen.getByRole('button', { name: 'Enviar convites' }))
+    await waitFor(() => expect(service.invite).toHaveBeenCalledWith({ name: 'João Souza', email: 'joao@empresa.com', role: 'admin' })); expect(await screen.findByText('Convites enviados com sucesso.')).toBeInTheDocument()
   })
 
   it('S3-08 avança pelas quatro etapas, persiste e conclui', async () => {

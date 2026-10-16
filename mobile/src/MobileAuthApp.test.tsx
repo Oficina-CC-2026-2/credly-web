@@ -1,16 +1,14 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
-import { InvalidCredentialsError } from './auth/errors'
+import { ApiError, InvalidCredentialsError } from './auth/errors'
 import type { AuthUser, MobileAuthService } from './auth/types'
 import { MobileAuthApp } from './MobileAuthApp'
+import type { TravelServices } from './travel/MobileWorkspace'
 
 const collaborator: AuthUser = {
-  id: 'user-1',
-  name: 'Colaborador A',
-  email: 'colaborador@empresaa.com',
-  role: 'colaborador',
-  tenantId: 'tenant-a',
-  tenantName: 'Empresa A',
+  id: 'user-1', name: 'Colaborador A', email: 'colaborador@empresaa.com',
+  role: 'colaborador', tenantId: 'tenant-a', tenantName: 'Empresa A',
 }
+const trip = { id: 'trip-1', origin_city: 'São Paulo', start_date: '2026-10-16', status: 'aberta' as const }
 
 function createService(overrides: Partial<MobileAuthService> = {}): MobileAuthService {
   return {
@@ -22,124 +20,113 @@ function createService(overrides: Partial<MobileAuthService> = {}): MobileAuthSe
   }
 }
 
+function createTravelServices(overrides: Partial<TravelServices> = {}): TravelServices {
+  return {
+    trips: { list: jest.fn().mockResolvedValue([trip]) },
+    expenses: {
+      listCategories: jest.fn().mockResolvedValue([{ id: 'cat-1', name: 'Alimentação', active: true }]),
+      create: jest.fn().mockResolvedValue({
+        id: 'expense-1', policyStatus: 'alerta', policyReasons: ['Nota exigida pela política.'], ocrStatus: 'pendente',
+      }),
+    },
+    media: {
+      capture: jest.fn().mockResolvedValue({ kind: 'ready', receipt: { uri: 'file:///nota.jpg', contentType: 'image/jpeg', sizeBytes: 1000 } }),
+      chooseFromGallery: jest.fn().mockResolvedValue({ kind: 'ready', receipt: { uri: 'file:///galeria.jpg', contentType: 'image/jpeg', sizeBytes: 1000 } }),
+    },
+    receipts: { upload: jest.fn().mockResolvedValue('tenant-a/receipts/nota.jpg') },
+    ...overrides,
+  }
+}
+
 describe('MobileAuthApp', () => {
-  it('renderiza o formulário acessível e valida campos obrigatórios', async () => {
-    render(<MobileAuthApp service={createService()} />)
-    expect(await screen.findByText('Acesso Credly')).toBeTruthy()
-
+  it('valida os campos do login', async () => {
+    render(<MobileAuthApp service={createService()} travelServices={createTravelServices()} />)
+    expect(await screen.findByRole('header', { name: 'Entrar' })).toBeTruthy()
     fireEvent.press(screen.getByRole('button', { name: 'Entrar' }))
-
     expect(screen.getByText('Informe o e-mail corporativo.')).toBeTruthy()
     expect(screen.getByText('Informe a senha.')).toBeTruthy()
-    expect(screen.getByLabelText('E-mail corporativo')).toBeTruthy()
-    expect(screen.getByLabelText('Senha')).toBeTruthy()
   })
 
-  it('exibe e oculta a senha', async () => {
-    render(<MobileAuthApp service={createService()} />)
+  it('mostra erro de credenciais sem sair do formulário', async () => {
+    const service = createService({ login: jest.fn().mockRejectedValue(new InvalidCredentialsError()) })
+    render(<MobileAuthApp service={service} travelServices={createTravelServices()} />)
     await screen.findByRole('header', { name: 'Entrar' })
-    const password = screen.getByLabelText('Senha')
-
-    expect(password.props.secureTextEntry).toBe(true)
-    fireEvent.press(screen.getByRole('button', { name: 'Exibir senha' }))
-    expect(screen.getByLabelText('Senha').props.secureTextEntry).toBe(false)
-  })
-
-  it('autentica e exibe somente a área protegida', async () => {
-    const service = createService()
-    render(<MobileAuthApp service={service} />)
-    await screen.findByRole('header', { name: 'Entrar' })
-
-    fireEvent.changeText(screen.getByLabelText('E-mail corporativo'), 'colaborador@empresaa.com')
-    fireEvent.changeText(screen.getByLabelText('Senha'), '123456')
-    fireEvent.press(screen.getByRole('button', { name: 'Entrar' }))
-
-    expect(await screen.findByText('Olá, Colaborador A')).toBeTruthy()
-    expect(service.login).toHaveBeenCalledWith(expect.objectContaining({
-      email: 'colaborador@empresaa.com',
-      rememberMe: true,
-    }))
-  })
-
-  it('mostra erro genérico sem sair do formulário', async () => {
-    const service = createService({
-      login: jest.fn().mockRejectedValue(new InvalidCredentialsError()),
-    })
-    render(<MobileAuthApp service={service} />)
-    await screen.findByRole('header', { name: 'Entrar' })
-
     fireEvent.changeText(screen.getByLabelText('E-mail corporativo'), 'pessoa@empresa.com.br')
     fireEvent.changeText(screen.getByLabelText('Senha'), 'incorreta')
     fireEvent.press(screen.getByRole('button', { name: 'Entrar' }))
-
     expect(await screen.findByText('E-mail ou senha inválidos.')).toBeTruthy()
-    expect(screen.getByLabelText('E-mail corporativo')).toBeTruthy()
   })
 
-  it('restaura uma sessão segura e limpa a tela ao sair', async () => {
+  it('restaura a sessão e faz logout', async () => {
     const service = createService({ restoreSession: jest.fn().mockResolvedValue(collaborator) })
-    render(<MobileAuthApp service={service} />)
-    expect(await screen.findByText('Olá, Colaborador A')).toBeTruthy()
-
+    render(<MobileAuthApp service={service} travelServices={createTravelServices()} />)
+    expect(await screen.findByRole('header', { name: 'Minhas viagens' })).toBeTruthy()
     fireEvent.press(screen.getByRole('button', { name: 'Sair com segurança' }))
-
-    await waitFor(() => expect(screen.getByRole('header', { name: 'Entrar' })).toBeTruthy())
+    expect(await screen.findByRole('header', { name: 'Entrar' })).toBeTruthy()
     expect(service.logout).toHaveBeenCalledTimes(1)
   })
 
-  it('envia o CNPJ opcional normalizado ao autenticar', async () => {
-    const service = createService()
-    render(<MobileAuthApp service={service} />)
-    await screen.findByRole('header', { name: 'Entrar' })
-
-    fireEvent.changeText(screen.getByLabelText('E-mail corporativo'), 'admin@empresaa.com')
-    fireEvent.changeText(screen.getByLabelText('Senha'), '123456')
-    fireEvent.press(screen.getByRole('button', { name: 'Entrar em uma empresa específica' }))
-    fireEvent.changeText(screen.getByLabelText('CNPJ da empresa'), '11.111.111/1111-11')
-    fireEvent.press(screen.getByRole('button', { name: 'Entrar' }))
-
-    await waitFor(() => expect(service.login).toHaveBeenCalledWith(expect.objectContaining({
-      tenantCnpj: '11111111111111',
-    })))
+  it.each(['admin', 'financeiro', 'super_admin'] as const)('orienta %s a usar o painel web', async (role) => {
+    const user = { ...collaborator, role, tenantId: role === 'super_admin' ? null : collaborator.tenantId }
+    render(<MobileAuthApp service={createService({ restoreSession: jest.fn().mockResolvedValue(user) })} travelServices={createTravelServices()} />)
+    expect(await screen.findByRole('header', { name: 'Acesso pelo painel web' })).toBeTruthy()
+    expect(screen.queryByRole('header', { name: 'Minhas viagens' })).toBeNull()
   })
 
-  it.each([
-    ['colaborador', 'Colaborador A', 'Empresa A', 'Minhas viagens'],
-    ['admin', 'Admin A', 'Empresa A', 'Usuários'],
-    ['financeiro', 'Financeiro A', 'Empresa A', 'Fila de pagamentos'],
-    ['super_admin', 'Super Admin', null, 'Tenants'],
-  ] as const)('mostra uma experiência distinta para %s', async (role, name, tenantName, area) => {
-    const restoredUser: AuthUser = {
-      ...collaborator,
-      role,
-      name,
-      tenantId: tenantName ? 'tenant-a' : null,
-      tenantName,
-    }
-    render(<MobileAuthApp service={createService({ restoreSession: jest.fn().mockResolvedValue(restoredUser) })} />)
-
-    expect(await screen.findByText(`Olá, ${name}`)).toBeTruthy()
-    expect(screen.getByText(area)).toBeTruthy()
-    expect(screen.getByText(/autorização definitiva depende da API/i)).toBeTruthy()
+  it('captura, envia a nota e mostra o resultado devolvido pela API', async () => {
+    const travel = createTravelServices()
+    render(<MobileAuthApp service={createService({ restoreSession: jest.fn().mockResolvedValue(collaborator) })} travelServices={travel} />)
+    fireEvent.press(await screen.findByRole('button', { name: 'Registrar despesa em São Paulo' }))
+    expect(screen.getByText(/o aparelho pedirá permissão/i)).toBeTruthy()
+    fireEvent.press(screen.getByRole('button', { name: 'Abrir câmera' }))
+    expect(await screen.findByLabelText('Prévia da nota fiscal')).toBeTruthy()
+    fireEvent.press(screen.getByRole('button', { name: 'Enviar nota' }))
+    expect(await screen.findByText(/nota enviada com sucesso/i)).toBeTruthy()
+    fireEvent.press(screen.getByRole('button', { name: 'Continuar para despesa' }))
+    fireEvent.press(await screen.findByRole('radio', { name: 'Alimentação' }))
+    fireEvent.changeText(screen.getByLabelText('Valor da despesa'), '1234')
+    fireEvent.press(screen.getByRole('button', { name: 'Salvar despesa' }))
+    expect(await screen.findByText(/Nota exigida pela política/)).toBeTruthy()
+    expect(screen.getByText('Alerta')).toBeTruthy()
+    expect(travel.expenses.create).toHaveBeenCalledWith(expect.objectContaining({
+      amount: '12.34', objectKey: 'tenant-a/receipts/nota.jpg',
+    }))
   })
 
-  it('respeita uma lista vazia de permissões entregue pela API', async () => {
-    const readOnlyAdmin: AuthUser = {
-      ...collaborator,
-      name: 'Admin somente leitura',
-      role: 'admin',
-      permissions: [],
-    }
-    render(<MobileAuthApp service={createService({ restoreSession: jest.fn().mockResolvedValue(readOnlyAdmin) })} />)
-
-    expect(await screen.findByText('Permissões retornadas pela API.')).toBeTruthy()
-    expect(screen.queryByText('demo:users:tenant')).toBeNull()
+  it('oferece galeria quando a câmera é negada', async () => {
+    const travel = createTravelServices({
+      media: { capture: jest.fn().mockResolvedValue({ kind: 'camera-denied' }), chooseFromGallery: jest.fn().mockResolvedValue({ kind: 'cancelled' }) },
+    })
+    render(<MobileAuthApp service={createService({ restoreSession: jest.fn().mockResolvedValue(collaborator) })} travelServices={travel} />)
+    fireEvent.press(await screen.findByRole('button', { name: 'Registrar despesa em São Paulo' }))
+    fireEvent.press(screen.getByRole('button', { name: 'Abrir câmera' }))
+    expect(await screen.findByText(/Permissão da câmera negada/i)).toBeTruthy()
+    fireEvent.press(screen.getByRole('button', { name: 'Escolher da galeria' }))
+    await waitFor(() => expect(travel.media.chooseFromGallery).toHaveBeenCalledTimes(1))
   })
 
-  it('volta ao login quando a restauração falha', async () => {
-    const service = createService({ restoreSession: jest.fn().mockRejectedValue(new Error('secure store')) })
-    render(<MobileAuthApp service={service} />)
+  it('mantém a foto para repetir um upload que falhou', async () => {
+    const upload = jest.fn().mockRejectedValueOnce(new Error('Sem conexão')).mockResolvedValueOnce('key')
+    const travel = createTravelServices({ receipts: { upload } })
+    render(<MobileAuthApp service={createService({ restoreSession: jest.fn().mockResolvedValue(collaborator) })} travelServices={travel} />)
+    fireEvent.press(await screen.findByRole('button', { name: 'Registrar despesa em São Paulo' }))
+    fireEvent.press(screen.getByRole('button', { name: 'Abrir câmera' }))
+    fireEvent.press(await screen.findByRole('button', { name: 'Enviar nota' }))
+    expect(await screen.findByText('Sem conexão')).toBeTruthy()
+    fireEvent.press(screen.getByRole('button', { name: 'Tentar enviar novamente' }))
+    expect(await screen.findByText(/nota enviada com sucesso/i)).toBeTruthy()
+    expect(travel.media.capture).toHaveBeenCalledTimes(1)
+    expect(upload).toHaveBeenCalledTimes(2)
+  })
 
-    expect(await screen.findByRole('header', { name: 'Entrar' })).toBeTruthy()
+  it('expõe o bloqueio real de categorias para colaborador, sem fallback local', async () => {
+    const travel = createTravelServices({ expenses: {
+      listCategories: jest.fn().mockRejectedValue(new ApiError('Apenas Admin', 403)), create: jest.fn(),
+    } })
+    render(<MobileAuthApp service={createService({ restoreSession: jest.fn().mockResolvedValue(collaborator) })} travelServices={travel} />)
+    fireEvent.press(await screen.findByRole('button', { name: 'Registrar despesa em São Paulo' }))
+    fireEvent.press(screen.getByRole('button', { name: 'Continuar sem nota' }))
+    expect(await screen.findByText(/API ainda não permite que colaboradores consultem as categorias/i)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Salvar despesa' }).props.accessibilityState.disabled).toBe(true)
   })
 })

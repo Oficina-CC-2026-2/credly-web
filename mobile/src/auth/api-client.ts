@@ -127,3 +127,6 @@ export class MobileApiClient {
     return this.rawRequest<T>(path, options)
   }
 }
+
+// Uma única instância coordena o refresh de requisições simultâneas do app.
+export const mobileApiClient = new MobileApiClient()

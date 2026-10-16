@@ -41,7 +41,7 @@ function createTravelServices(overrides: Partial<TravelServices> = {}): TravelSe
 describe('MobileAuthApp', () => {
   it('valida os campos do login', async () => {
     render(<MobileAuthApp service={createService()} travelServices={createTravelServices()} />)
-    expect(await screen.findByRole('header', { name: 'Entrar' })).toBeTruthy()
+    expect(await screen.findByText('Acesso Credly')).toBeTruthy()
     fireEvent.press(screen.getByRole('button', { name: 'Entrar' }))
     expect(screen.getByText('Informe o e-mail corporativo.')).toBeTruthy()
     expect(screen.getByText('Informe a senha.')).toBeTruthy()

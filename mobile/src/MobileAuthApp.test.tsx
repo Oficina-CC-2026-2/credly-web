@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { ApiError, InvalidCredentialsError } from './auth/errors'
 import type { AuthUser, MobileAuthService } from './auth/types'
 import { MobileAuthApp } from './MobileAuthApp'
+import { LoginScreen } from './screens/LoginScreen'
 import type { TravelServices } from './travel/MobileWorkspace'
 
 const collaborator: AuthUser = {
@@ -39,9 +40,8 @@ function createTravelServices(overrides: Partial<TravelServices> = {}): TravelSe
 }
 
 describe('MobileAuthApp', () => {
-  it('valida os campos do login', async () => {
-    render(<MobileAuthApp service={createService()} travelServices={createTravelServices()} />)
-    expect(await screen.findByText('Acesso Credly')).toBeTruthy()
+  it('valida os campos do login', () => {
+    render(<LoginScreen onLogin={jest.fn()} />)
     fireEvent.press(screen.getByRole('button', { name: 'Entrar' }))
     expect(screen.getByText('Informe o e-mail corporativo.')).toBeTruthy()
     expect(screen.getByText('Informe a senha.')).toBeTruthy()

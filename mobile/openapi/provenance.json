@@ -1,0 +1,7 @@
+{
+  "repository": "https://github.com/Oficina-CC-2026-2/credly-server",
+  "ref": "merge-Sprint-4",
+  "commit": "5cea05352d9fc137b4ad1e8f3f081924797fae6f",
+  "export": "create_app(Settings(_env_file=None)).openapi() em cópia temporária, sem lifespan, banco ou rede",
+  "sha256": "c5b60f72fb09beb6eb7daa7375c474896b0f4952f7f0daf9a1de9ee0718dd243"
+}

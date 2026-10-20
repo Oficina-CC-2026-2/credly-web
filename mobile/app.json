@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "Credly",
+    "slug": "credly-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.credly.mobile"
+    },
+    "android": {
+      "package": "com.credly.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#ffffff"
+      }
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "O Credly usa a câmera somente para fotografar sua nota fiscal.",
+          "photosPermission": "O Credly acessa suas fotos para selecionar uma nota fiscal.",
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}

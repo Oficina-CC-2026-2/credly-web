@@ -19,7 +19,7 @@ import { theme } from '../theme'
 import { expenseService, type ExpenseCategory, type ExpenseResult, type ExpenseService } from './expense-service'
 import { receiptMedia, type PreparedReceipt, type ReceiptMedia } from './receipt-media'
 import { receiptUploader, type ReceiptUploader } from './receipt-service'
-import { tripService, type TripService, type TripSummary } from './trip-service'
+import { tripService, type TripDetail, type TripService, type TripSummary } from './trip-service'
 
 export type TravelServices = {
   trips: TripService
@@ -37,6 +37,8 @@ const defaultServices: TravelServices = {
 
 type Route =
   | { name: 'trips' }
+  | { name: 'new-trip' }
+  | { name: 'trip-detail'; trip: TripSummary }
   | { name: 'receipt'; trip: TripSummary }
   | { name: 'expense'; trip: TripSummary; objectKey?: string }
   | { name: 'result'; trip: TripSummary; result: ExpenseResult }
@@ -83,10 +85,25 @@ function Page({ title, subtitle, children, onBack }: {
   )
 }
 
-function TripsScreen({ user, services, onSelect, onLogout }: {
+function validIsoDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+function localToday() {
+  const now = new Date()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}`
+}
+
+function TripsScreen({ user, services, onSelect, onOpenDetail, onNewTrip, onLogout }: {
   user: AuthUser
   services: TravelServices
   onSelect(trip: TripSummary): void
+  onOpenDetail(trip: TripSummary): void
+  onNewTrip(): void
   onLogout(): Promise<void>
 }) {
   const [trips, setTrips] = useState<TripSummary[]>([])
@@ -115,7 +132,8 @@ function TripsScreen({ user, services, onSelect, onLogout }: {
   }, [services.trips])
 
   return (
-    <Page title="Minhas viagens" subtitle={`Olá, ${user.name}. Selecione uma viagem aberta para registrar uma despesa.`}>
+    <Page title="Minhas viagens" subtitle={`Olá, ${user.name}. Selecione uma viagem ou abra uma nova.`}>
+      <Button label="Nova viagem" onPress={onNewTrip} />
       {loading ? <ActivityIndicator accessibilityLabel="Carregando viagens" color={theme.colors.primary} /> : null}
       {error ? (
         <View style={styles.notice}>
@@ -126,17 +144,227 @@ function TripsScreen({ user, services, onSelect, onLogout }: {
       {!loading && !error && trips.length === 0 ? (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Nenhuma viagem aberta</Text>
-          <Text style={styles.body}>Quando você abrir uma viagem, ela aparecerá aqui. A abertura de viagens faz parte da S4-12.</Text>
+          <Text style={styles.body}>Abra uma nova viagem para começar a registrar despesas da sua deslocação.</Text>
+          <Button label="Abrir minha primeira viagem" onPress={onNewTrip} />
         </View>
       ) : null}
       {trips.map((trip) => (
         <View key={trip.id} style={styles.card}>
           <Text style={styles.cardTitle}>{trip.origin_city}</Text>
-          <Text style={styles.body}>Início: {trip.start_date} • Aberta</Text>
-          <Button label={`Registrar despesa em ${trip.origin_city}`} onPress={() => onSelect(trip)} />
+          <Text style={styles.body}>Início: {trip.start_date} • {trip.status === 'encerrada' ? 'Encerrada' : 'Aberta'}</Text>
+          <View style={{ gap: 8 }}>
+            <Button label="Ver detalhes e despesas" onPress={() => onOpenDetail(trip)} secondary />
+            {trip.status !== 'encerrada' ? (
+              <Button label={`Registrar despesa em ${trip.origin_city}`} onPress={() => onSelect(trip)} />
+            ) : null}
+          </View>
         </View>
       ))}
       <Button label="Sair com segurança" onPress={() => void onLogout()} secondary />
+    </Page>
+  )
+}
+
+function NewTripScreen({ services, onBack, onSaved }: {
+  services: TravelServices
+  onBack(): void
+  onSaved(trip: TripSummary): void
+}) {
+  const [originCity, setOriginCity] = useState('')
+  const [startDate, setStartDate] = useState(localToday())
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function handleSave() {
+    if (!originCity.trim()) {
+      setError('Informe a cidade de origem.')
+      return
+    }
+    if (!validIsoDate(startDate)) {
+      setError('Informe uma data de início válida no formato AAAA-MM-DD.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const created = await services.trips.create({
+        origin_city: originCity.trim(),
+        start_date: startDate,
+      })
+      onSaved(created)
+    } catch (reason) {
+      setError(message(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Page title="Nova viagem" subtitle="Informe a cidade de origem e a data de início" onBack={onBack}>
+      <View style={styles.card}>
+        <Text style={styles.label}>Cidade de origem</Text>
+        <TextInput
+          accessibilityLabel="Cidade de origem"
+          placeholder="Ex.: Curitiba"
+          placeholderTextColor="#9ca3af"
+          value={originCity}
+          onChangeText={(v) => { setOriginCity(v); setError('') }}
+          style={styles.input}
+          editable={!busy}
+        />
+        <Text style={styles.label}>Data de início (AAAA-MM-DD)</Text>
+        <TextInput
+          accessibilityLabel="Data de início"
+          placeholder="AAAA-MM-DD"
+          placeholderTextColor="#9ca3af"
+          value={startDate}
+          onChangeText={(v) => { setStartDate(v); setError('') }}
+          style={styles.input}
+          editable={!busy}
+        />
+        {error ? <Text accessibilityLiveRegion="assertive" style={styles.error}>{error}</Text> : null}
+        <Button label={busy ? 'Abrindo viagem...' : 'Abrir viagem'} onPress={() => void handleSave()} disabled={busy} />
+      </View>
+    </Page>
+  )
+}
+
+function TripDetailScreen({ trip, services, onBack, onAddExpense }: {
+  trip: TripSummary
+  services: TravelServices
+  onBack(): void
+  onAddExpense(trip: TripSummary): void
+}) {
+  const [detail, setDetail] = useState<TripDetail | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [confirmingClose, setConfirmingClose] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const [closeSuccess, setCloseSuccess] = useState(false)
+
+  async function loadDetail() {
+    setLoading(true)
+    setError('')
+    try {
+      setDetail(await services.trips.get(trip.id))
+    } catch (reason) {
+      setError(message(reason))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    let active = true
+    services.trips.get(trip.id)
+      .then((d) => { if (active) setDetail(d) })
+      .catch((reason: unknown) => { if (active) setError(message(reason)) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [trip.id, services.trips])
+
+  async function handleClose() {
+    setClosing(true)
+    setError('')
+    try {
+      await services.trips.close(trip.id)
+      setCloseSuccess(true)
+      setConfirmingClose(false)
+      await loadDetail()
+    } catch (reason) {
+      setError(message(reason))
+    } finally {
+      setClosing(false)
+    }
+  }
+
+  const isClosed = (detail?.status ?? trip.status) === 'encerrada' || closeSuccess
+
+  return (
+    <Page title={trip.origin_city} subtitle={`Início: ${trip.start_date} • ${isClosed ? 'Encerrada' : 'Aberta'}`} onBack={onBack}>
+      {loading ? <ActivityIndicator accessibilityLabel="Carregando detalhes" color={theme.colors.primary} /> : null}
+      {error ? (
+        <View style={styles.notice}>
+          <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
+          <Button label="Tentar carregar novamente" onPress={() => void loadDetail()} secondary />
+        </View>
+      ) : null}
+
+      {closeSuccess ? (
+        <View style={styles.notice}>
+          <Text style={styles.success}>Viagem encerrada com sucesso! Resumo consolidado salvo.</Text>
+        </View>
+      ) : null}
+
+      {detail ? (
+        <>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Resumo financeiro</Text>
+            <Text style={[styles.body, { fontSize: 18, fontWeight: '700', color: theme.colors.ink }]}>
+              Total da viagem: R$ {detail.total}
+            </Text>
+            <Text style={styles.label}>Totais por categoria:</Text>
+            {detail.totals_by_category.length === 0 ? (
+              <Text style={styles.body}>Nenhuma despesa lançada nesta viagem.</Text>
+            ) : (
+              detail.totals_by_category.map((cat) => (
+                <View key={cat.category_id} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={styles.body}>{cat.category_name} ({cat.expense_count}):</Text>
+                  <Text style={[styles.body, { fontWeight: '600' }]}>R$ {cat.total}</Text>
+                </View>
+              ))
+            )}
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Despesas ({detail.expenses.length})</Text>
+            {detail.expenses.length === 0 ? (
+              <Text style={styles.body}>Nenhuma despesa cadastrada ainda.</Text>
+            ) : (
+              detail.expenses.map((exp) => (
+                <View key={exp.id} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#dfe3f8', gap: 4 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ fontWeight: '700', fontSize: 15, color: theme.colors.ink }}>R$ {exp.amount}</Text>
+                    <Text style={{ fontSize: 13, color: '#6b7280' }}>{exp.expense_date}</Text>
+                  </View>
+                  {exp.policy_status ? (
+                    <Text style={[styles.label, styles[exp.policy_status]]}>
+                      {exp.policy_status === 'conforme' ? '✓ Conforme' : exp.policy_status === 'alerta' ? '⚠ Alerta' : '✕ Violação'}
+                    </Text>
+                  ) : null}
+                  {exp.policy_reasons?.map((r, i) => (
+                    <Text key={i} style={[styles.body, { fontSize: 12 }]}>• {r}</Text>
+                  ))}
+                  {exp.ocr_status ? (
+                    <Text style={[styles.body, { fontSize: 12, color: '#4b5563' }]}>Comprovante: leitura {exp.ocr_status}</Text>
+                  ) : null}
+                </View>
+              ))
+            )}
+          </View>
+
+          {!isClosed ? (
+            <View style={{ gap: 10 }}>
+              <Button label="Registrar despesa nesta viagem" onPress={() => onAddExpense(trip)} />
+              {!confirmingClose ? (
+                <Button label="Encerrar viagem" onPress={() => setConfirmingClose(true)} secondary />
+              ) : (
+                <View style={styles.notice}>
+                  <Text style={styles.warning}>
+                    Tem certeza que deseja encerrar a viagem? Após o encerramento, não será mais possível registrar novas despesas.
+                  </Text>
+                  <Button label={closing ? 'Encerrando...' : 'Confirmar encerramento'} onPress={() => void handleClose()} disabled={closing} />
+                  <Button label="Cancelar" onPress={() => setConfirmingClose(false)} disabled={closing} secondary />
+                </View>
+              )}
+            </View>
+          ) : (
+            <View style={styles.notice}>
+              <Text style={styles.body}>Esta viagem está encerrada (somente leitura).</Text>
+            </View>
+          )}
+        </>
+      ) : null}
     </Page>
   )
 }
@@ -218,19 +446,6 @@ function ReceiptScreen({ trip, services, onBack, onContinue }: {
       ) : null}
     </Page>
   )
-}
-
-function validIsoDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const date = new Date(`${value}T00:00:00Z`)
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
-}
-
-function localToday() {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${day}`
 }
 
 function ExpenseScreen({ trip, objectKey, services, onBack, onSaved }: {
@@ -384,6 +599,27 @@ export function MobileWorkspace({ user, onLogout, services = defaultServices }: 
     return () => subscription.remove()
   }, [stack.length])
 
+  if (route.name === 'new-trip') {
+    return (
+      <NewTripScreen
+        services={services}
+        onBack={goBack}
+        onSaved={(_created) => {
+          setStack([{ name: 'trips' }])
+        }}
+      />
+    )
+  }
+  if (route.name === 'trip-detail') {
+    return (
+      <TripDetailScreen
+        trip={route.trip}
+        services={services}
+        onBack={goBack}
+        onAddExpense={(trip) => push({ name: 'receipt', trip })}
+      />
+    )
+  }
   if (route.name === 'receipt') {
     return <ReceiptScreen trip={route.trip} services={services} onBack={goBack} onContinue={(objectKey) => push({ name: 'expense', trip: route.trip, objectKey })} />
   }
@@ -393,7 +629,16 @@ export function MobileWorkspace({ user, onLogout, services = defaultServices }: 
   if (route.name === 'result') {
     return <ResultScreen result={route.result} onDone={() => setStack([{ name: 'trips' }])} />
   }
-  return <TripsScreen user={user} services={services} onSelect={(trip) => push({ name: 'receipt', trip })} onLogout={onLogout} />
+  return (
+    <TripsScreen
+      user={user}
+      services={services}
+      onSelect={(trip) => push({ name: 'receipt', trip })}
+      onOpenDetail={(trip) => push({ name: 'trip-detail', trip })}
+      onNewTrip={() => push({ name: 'new-trip' })}
+      onLogout={onLogout}
+    />
+  )
 }
 
 const styles = StyleSheet.create({

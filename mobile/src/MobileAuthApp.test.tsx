@@ -23,7 +23,19 @@ function createService(overrides: Partial<MobileAuthService> = {}): MobileAuthSe
 
 function createTravelServices(overrides: Partial<TravelServices> = {}): TravelServices {
   return {
-    trips: { list: jest.fn().mockResolvedValue([trip]) },
+    trips: {
+      list: jest.fn().mockResolvedValue([trip]),
+      create: jest.fn().mockResolvedValue(trip),
+      get: jest.fn().mockResolvedValue({ ...trip, expenses: [], totals_by_category: [], total: '0.00' }),
+      close: jest.fn().mockResolvedValue({
+        id: trip.id,
+        origin_city: trip.origin_city,
+        start_date: trip.start_date,
+        end_date: '2026-10-22',
+        status: 'encerrada',
+        summary: { total: '0.00', expense_count: 0, totals_by_category: [], closed_at: '2026-10-22T10:00:00Z' },
+      }),
+    },
     expenses: {
       listCategories: jest.fn().mockResolvedValue([{ id: 'cat-1', name: 'Alimentação', active: true }]),
       create: jest.fn().mockResolvedValue({

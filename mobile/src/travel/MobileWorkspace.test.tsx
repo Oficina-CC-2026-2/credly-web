@@ -1,0 +1,178 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
+import type { AuthUser } from '../auth/types'
+import { MobileWorkspace, type TravelServices } from './MobileWorkspace'
+import type { TripDetail, TripSummary } from './trip-service'
+
+const user: AuthUser = {
+  id: 'user-1',
+  name: 'Colaborador Teste',
+  email: 'colaborador@credly.com',
+  role: 'colaborador',
+  tenantId: 'tenant-1',
+  tenantName: 'Empresa Teste',
+}
+
+const trip1: TripSummary = {
+  id: 'trip-1',
+  origin_city: 'Curitiba',
+  start_date: '2026-10-20',
+  status: 'aberta',
+}
+
+const tripDetail1: TripDetail = {
+  id: 'trip-1',
+  origin_city: 'Curitiba',
+  start_date: '2026-10-20',
+  status: 'aberta',
+  expenses: [
+    {
+      id: 'exp-1',
+      trip_id: 'trip-1',
+      category_id: 'cat-1',
+      amount: '45.00',
+      expense_date: '2026-10-21',
+      status: 'registrada',
+      policy_status: 'conforme',
+      policy_reasons: [],
+      ocr_status: 'pendente',
+    },
+    {
+      id: 'exp-2',
+      trip_id: 'trip-1',
+      category_id: 'cat-2',
+      amount: '120.00',
+      expense_date: '2026-10-21',
+      status: 'registrada',
+      policy_status: 'alerta',
+      policy_reasons: ['Alimentação: R$ 120,00 acima do limite de R$ 80,00'],
+      ocr_status: null,
+    },
+  ],
+  totals_by_category: [
+    { category_id: 'cat-1', category_name: 'Transporte', total: '45.00', expense_count: 1 },
+    { category_id: 'cat-2', category_name: 'Alimentação', total: '120.00', expense_count: 1 },
+  ],
+  total: '165.00',
+}
+
+function makeServices(overrides: Partial<TravelServices> = {}): TravelServices {
+  return {
+    trips: {
+      list: jest.fn().mockResolvedValue([trip1]),
+      create: jest.fn().mockResolvedValue({
+        id: 'trip-2',
+        origin_city: 'Belo Horizonte',
+        start_date: '2026-10-25',
+        status: 'aberta',
+      }),
+      get: jest.fn().mockResolvedValue(tripDetail1),
+      close: jest.fn().mockResolvedValue({
+        id: 'trip-1',
+        origin_city: 'Curitiba',
+        start_date: '2026-10-20',
+        end_date: '2026-10-23',
+        status: 'encerrada',
+        summary: {
+          total: '165.00',
+          expense_count: 2,
+          totals_by_category: tripDetail1.totals_by_category,
+          closed_at: '2026-10-23T18:00:00Z',
+        },
+      }),
+    },
+    expenses: {
+      listCategories: jest.fn().mockResolvedValue([{ id: 'cat-1', name: 'Transporte', active: true }]),
+      create: jest.fn().mockResolvedValue({
+        id: 'exp-new',
+        policyStatus: 'conforme',
+        policyReasons: [],
+        ocrStatus: null,
+      }),
+    },
+    media: {
+      capture: jest.fn().mockResolvedValue({ kind: 'ready', receipt: { uri: 'file:///r.jpg', contentType: 'image/jpeg', sizeBytes: 500 } }),
+      chooseFromGallery: jest.fn().mockResolvedValue({ kind: 'ready', receipt: { uri: 'file:///r.jpg', contentType: 'image/jpeg', sizeBytes: 500 } }),
+    },
+    receipts: {
+      upload: jest.fn().mockResolvedValue('tenant-1/receipts/r.jpg'),
+    },
+    ...overrides,
+  }
+}
+
+describe('MobileWorkspace (S4-12 & S4-15)', () => {
+  it('renderiza a lista de viagens e o botão de nova viagem (S4-12)', async () => {
+    const services = makeServices()
+    render(<MobileWorkspace user={user} onLogout={jest.fn()} services={services} />)
+
+    expect(await screen.findByText('Curitiba')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Nova viagem' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ver detalhes e despesas' })).toBeTruthy()
+  })
+
+  it('abre nova viagem com validação e envio para API (S4-12)', async () => {
+    const services = makeServices()
+    render(<MobileWorkspace user={user} onLogout={jest.fn()} services={services} />)
+
+    await screen.findByText('Curitiba')
+    fireEvent.press(screen.getByRole('button', { name: 'Nova viagem' }))
+
+    expect(await screen.findByText('Nova viagem')).toBeTruthy()
+
+    // Testar validação de cidade vazia
+    fireEvent.changeText(screen.getByPlaceholderText('Ex.: Curitiba'), '   ')
+    fireEvent.press(screen.getByRole('button', { name: 'Abrir viagem' }))
+    expect(await screen.findByText('Informe a cidade de origem.')).toBeTruthy()
+
+    // Preencher cidade e abrir viagem
+    fireEvent.changeText(screen.getByPlaceholderText('Ex.: Curitiba'), 'Belo Horizonte')
+    fireEvent.press(screen.getByRole('button', { name: 'Abrir viagem' }))
+
+    await waitFor(() => {
+      expect(services.trips.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          origin_city: 'Belo Horizonte',
+        }),
+      )
+    })
+  })
+
+  it('exibe detalhes da viagem, despesas e totais por categoria (S4-15)', async () => {
+    const services = makeServices()
+    render(<MobileWorkspace user={user} onLogout={jest.fn()} services={services} />)
+
+    await screen.findByText('Curitiba')
+    fireEvent.press(screen.getByRole('button', { name: 'Ver detalhes e despesas' }))
+
+    expect(await screen.findByText('Resumo financeiro')).toBeTruthy()
+    expect(screen.getByText('Total da viagem: R$ 165.00')).toBeTruthy()
+    expect(screen.getByText(/Transporte/)).toBeTruthy()
+    expect(screen.getAllByText(/Alimentação/).length).toBeGreaterThanOrEqual(1)
+
+    // Despesas renderizadas com status da política
+    expect(screen.getAllByText('R$ 45.00').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('✓ Conforme')).toBeTruthy()
+    expect(screen.getAllByText('R$ 120.00').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('⚠ Alerta')).toBeTruthy()
+  })
+
+  it('encerra viagem com confirmação e atualiza para somente leitura (S4-15)', async () => {
+    const services = makeServices()
+    render(<MobileWorkspace user={user} onLogout={jest.fn()} services={services} />)
+
+    await screen.findByText('Curitiba')
+    fireEvent.press(screen.getByRole('button', { name: 'Ver detalhes e despesas' }))
+
+    expect(await screen.findByText('Resumo financeiro')).toBeTruthy()
+    fireEvent.press(screen.getByRole('button', { name: 'Encerrar viagem' }))
+
+    expect(await screen.findByText(/Tem certeza que deseja encerrar a viagem/)).toBeTruthy()
+    fireEvent.press(screen.getByRole('button', { name: 'Confirmar encerramento' }))
+
+    await waitFor(() => {
+      expect(services.trips.close).toHaveBeenCalledWith('trip-1')
+    })
+
+    expect(await screen.findByText(/Viagem encerrada com sucesso/)).toBeTruthy()
+  })
+})

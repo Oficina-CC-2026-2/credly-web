@@ -2,6 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy'
 import { MobileApiClient } from '../auth/api-client'
 import { HttpExpenseService } from './expense-service'
 import { HttpReceiptUploader } from './receipt-service'
+import { HttpTripService } from './trip-service'
 
 jest.mock('expo-file-system/legacy', () => ({
   createUploadTask: jest.fn(),
@@ -75,5 +76,122 @@ describe('contratos de viagens e despesas', () => {
     expect(progress).toHaveBeenCalledWith(0.5)
     expect(progress).toHaveBeenCalledWith(1)
     createUploadTask.mockReset()
+  })
+
+  describe('HttpTripService', () => {
+    it('processa lista em objeto paginado ({ items: [...] }) e filtra viagens válidas', async () => {
+      const request = jest.fn().mockResolvedValue({
+        items: [
+          { id: 't1', origin_city: 'Curitiba', start_date: '2026-10-20', status: 'aberta' },
+          { id: 't2', origin_city: 'São Paulo', start_date: '2026-10-22', status: 'encerrada' },
+        ],
+        page: 1,
+        page_size: 20,
+        total: 2,
+      })
+      const service = new HttpTripService(api(request))
+      const result = await service.list()
+      expect(result).toHaveLength(2)
+      expect(result[0]!.origin_city).toBe('Curitiba')
+      expect(result[1]!.origin_city).toBe('São Paulo')
+      expect(request).toHaveBeenCalledWith('/trips', { authenticated: true })
+    })
+
+    it('processa lista em array direto e rejeita formato desconhecido', async () => {
+      const request = jest.fn().mockResolvedValue([
+        { id: 't1', origin_city: 'Florianópolis', start_date: '2026-10-21', status: 'aberta' },
+      ])
+      const service = new HttpTripService(api(request))
+      const result = await service.list()
+      expect(result).toHaveLength(1)
+      expect(result[0]!.origin_city).toBe('Florianópolis')
+
+      const invalidReq = jest.fn().mockResolvedValue('invalid')
+      await expect(new HttpTripService(api(invalidReq)).list()).rejects.toThrow('formato inválido')
+    })
+
+    it('cria nova viagem chamando POST /trips com cidade e data de início (S4-12)', async () => {
+      const request = jest.fn().mockResolvedValue({
+        id: 't-new',
+        origin_city: 'Belo Horizonte',
+        start_date: '2026-10-25',
+        status: 'aberta',
+      })
+      const service = new HttpTripService(api(request))
+      const result = await service.create({ origin_city: 'Belo Horizonte', start_date: '2026-10-25' })
+      expect(result.id).toBe('t-new')
+      expect(result.origin_city).toBe('Belo Horizonte')
+      expect(request).toHaveBeenCalledWith('/trips', {
+        method: 'POST',
+        authenticated: true,
+        body: JSON.stringify({ origin_city: 'Belo Horizonte', start_date: '2026-10-25' }),
+      })
+    })
+
+    it('rejeita criação com cidade vazia', async () => {
+      const request = jest.fn()
+      const service = new HttpTripService(api(request))
+      await expect(service.create({ origin_city: '   ', start_date: '2026-10-25' })).rejects.toThrow('cidade de origem')
+      expect(request).not.toHaveBeenCalled()
+    })
+
+    it('busca detalhes da viagem com totais e despesas (S4-15)', async () => {
+      const detailData = {
+        id: 't1',
+        origin_city: 'Brasília',
+        start_date: '2026-10-20',
+        status: 'aberta',
+        expenses: [
+          {
+            id: 'e1',
+            category_id: 'c1',
+            amount: '50.00',
+            expense_date: '2026-10-21',
+            policy_status: 'conforme',
+            policy_reasons: [],
+            ocr_status: 'pendente',
+          },
+        ],
+        totals_by_category: [
+          { category_id: 'c1', category_name: 'Alimentação', total: '50.00', expense_count: 1 },
+        ],
+        total: '50.00',
+      }
+      const request = jest.fn().mockResolvedValue(detailData)
+      const service = new HttpTripService(api(request))
+      const result = await service.get('t1')
+      expect(result.origin_city).toBe('Brasília')
+      expect(result.expenses).toHaveLength(1)
+      expect(result.totals_by_category[0]!.category_name).toBe('Alimentação')
+      expect(request).toHaveBeenCalledWith('/trips/t1', { authenticated: true })
+    })
+
+    it('encerra viagem chamando PATCH /trips/{id}/close com resumo (S4-15)', async () => {
+      const closeData = {
+        id: 't1',
+        origin_city: 'Brasília',
+        start_date: '2026-10-20',
+        end_date: '2026-10-23',
+        status: 'encerrada',
+        summary: {
+          total: '50.00',
+          expense_count: 1,
+          totals_by_category: [
+            { category_id: 'c1', category_name: 'Alimentação', total: '50.00', expense_count: 1 },
+          ],
+          closed_at: '2026-10-23T18:00:00Z',
+        },
+      }
+      const request = jest.fn().mockResolvedValue(closeData)
+      const service = new HttpTripService(api(request))
+      const result = await service.close('t1', '2026-10-23')
+      expect(result.status).toBe('encerrada')
+      expect(result.summary.total).toBe('50.00')
+      expect(request).toHaveBeenCalledWith('/trips/t1/close', {
+        method: 'PATCH',
+        authenticated: true,
+        body: JSON.stringify({ end_date: '2026-10-23' }),
+      })
+    })
   })
 })

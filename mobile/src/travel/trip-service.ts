@@ -4,20 +4,122 @@ export type TripSummary = {
   id: string
   origin_city: string
   start_date: string
+  end_date?: string | null
   status: 'aberta' | 'encerrada'
+}
+
+export type TripExpenseItem = {
+  id: string
+  trip_id: string
+  category_id: string
+  amount: string
+  expense_date: string
+  status: string
+  policy_status: 'conforme' | 'alerta' | 'violacao' | null
+  policy_reasons: string[]
+  ocr_status: string | null
+  receipt?: {
+    id: string
+    object_key: string
+    ocr_status: string
+  } | null
+}
+
+export type CategoryTotal = {
+  category_id: string
+  category_name: string
+  total: string
+  expense_count: number
+}
+
+export type TripDetail = {
+  id: string
+  origin_city: string
+  start_date: string
+  end_date?: string | null
+  status: 'aberta' | 'encerrada'
+  expenses: TripExpenseItem[]
+  totals_by_category: CategoryTotal[]
+  total: string
+}
+
+export type TripCloseSummary = {
+  total: string
+  expense_count: number
+  totals_by_category: CategoryTotal[]
+  closed_at: string
+}
+
+export type TripCloseResult = {
+  id: string
+  origin_city: string
+  start_date: string
+  end_date: string
+  status: 'encerrada'
+  summary: TripCloseSummary
 }
 
 export interface TripService {
   list(): Promise<TripSummary[]>
+  create(input: { origin_city: string; start_date: string }): Promise<TripSummary>
+  get(tripId: string): Promise<TripDetail>
+  close(tripId: string, endDate?: string): Promise<TripCloseResult>
 }
 
 export class HttpTripService implements TripService {
   constructor(private readonly api: MobileApiClient = mobileApiClient) {}
 
-  async list() {
-    const trips = await this.api.request<TripSummary[]>('/trips', { authenticated: true })
+  async list(): Promise<TripSummary[]> {
+    const response = await this.api.request<TripSummary[] | { items: TripSummary[] }>('/trips', {
+      authenticated: true,
+    })
+    const trips = Array.isArray(response) ? response : response?.items
     if (!Array.isArray(trips)) throw new Error('A API retornou viagens em formato inválido.')
-    return trips.filter((trip) => trip.id && trip.origin_city && trip.start_date && trip.status === 'aberta')
+    return trips.filter((trip) => Boolean(trip && trip.id && trip.origin_city && trip.start_date))
+  }
+
+  async create(input: { origin_city: string; start_date: string }): Promise<TripSummary> {
+    const trimmedCity = input.origin_city.trim()
+    if (!trimmedCity) throw new Error('Informe a cidade de origem da viagem.')
+    if (!input.start_date) throw new Error('Informe a data de início da viagem.')
+
+    const trip = await this.api.request<TripSummary>('/trips', {
+      method: 'POST',
+      authenticated: true,
+      body: JSON.stringify({
+        origin_city: trimmedCity,
+        start_date: input.start_date,
+      }),
+    })
+    if (!trip || !trip.id || !trip.origin_city) {
+      throw new Error('A API retornou uma viagem criada em formato inválido.')
+    }
+    return trip
+  }
+
+  async get(tripId: string): Promise<TripDetail> {
+    const detail = await this.api.request<TripDetail>(`/trips/${encodeURIComponent(tripId)}`, {
+      authenticated: true,
+    })
+    if (!detail || !detail.id || !detail.origin_city) {
+      throw new Error('A API retornou detalhes da viagem em formato inválido.')
+    }
+    return detail
+  }
+
+  async close(tripId: string, endDate?: string): Promise<TripCloseResult> {
+    const result = await this.api.request<TripCloseResult>(
+      `/trips/${encodeURIComponent(tripId)}/close`,
+      {
+        method: 'PATCH',
+        authenticated: true,
+        body: JSON.stringify(endDate ? { end_date: endDate } : {}),
+      },
+    )
+    if (!result || !result.id || result.status !== 'encerrada') {
+      throw new Error('A API não confirmou o encerramento da viagem.')
+    }
+    return result
   }
 }
 

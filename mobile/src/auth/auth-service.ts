@@ -1,5 +1,5 @@
 import { ApiError } from './errors'
-import { MobileApiClient } from './api-client'
+import { mobileApiClient } from './api-client'
 import { hasValidTenantInvariant } from './access-control'
 import { secureTokenStore } from './secure-token-store'
 import type { AuthUser, BackendRole, LoginCredentials, MobileAuthService, TokenStorage } from './types'
@@ -38,7 +38,7 @@ function mapPermissions(value: unknown): string[] | undefined {
 
 export class HttpMobileAuthService implements MobileAuthService {
   constructor(
-    private readonly api = new MobileApiClient(),
+    private readonly api = mobileApiClient,
     private readonly storage: TokenStorage = secureTokenStore,
   ) {}
 

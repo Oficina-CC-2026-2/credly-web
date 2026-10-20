@@ -89,7 +89,7 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
           accessibilityLabel="Credly"
         />
 
-        <View style={styles.card} accessibilityRole="summary">
+        <View style={styles.card}>
           <Text style={styles.title} accessibilityRole="header">Entrar</Text>
           <Text style={styles.profile}>Acesso Credly</Text>
           <Text style={styles.loginHint}>Seu perfil e sua empresa serão confirmados pela API.</Text>

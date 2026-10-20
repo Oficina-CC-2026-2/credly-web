@@ -57,7 +57,7 @@ describe('MobileApiClient', () => {
         await Promise.resolve()
         return jsonResponse({ access_token: 'renewed' })
       }
-      const authorization = (init?.headers as Headers).get('Authorization')
+      const authorization = (init?.headers as Headers | undefined)?.get('Authorization')
       return authorization === 'Bearer expired'
         ? jsonResponse({ detail: 'expired' }, 401)
         : jsonResponse({ ok: true })

@@ -125,7 +125,7 @@ O frontend usa exclusivamente os adaptadores HTTP configurados por `VITE_API_BAS
 
 ## Aplicativo Mobile
 
-O app React Native/Expo está isolado em `mobile/` e usa o mesmo contrato HTTP do Web. Ele oferece login para os quatro papéis confirmados pela API, CNPJ opcional, validação, loading, senha visível/oculta, restauração de sessão, experiências distintas por papel, refresh com retry único e logout.
+O app React Native/Expo está isolado em `mobile/` e usa o mesmo contrato HTTP do Web. O login reconhece os quatro papéis da API, mas o fluxo de viagens e despesas do aplicativo é exclusivo para colaboradores; os demais são orientados a usar o painel web. A sessão usa armazenamento seguro no aparelho e refresh com retry único.
 
 ```bash
 cd /home/pedro/Documents/IDP/Producao-em-Computacao/credly-web/mobile
@@ -144,6 +144,8 @@ Verificações Mobile:
 npm run mobile:typecheck
 npm run mobile:test
 ```
+
+As histórias S4-11, S4-13 e S4-14 adicionam navegação, captura/compactação/envio da nota e registro de despesa com resultado da política. Consulte [o README do app](mobile/README.md) para o fluxo, comandos e dependências do backend ainda abertas.
 
 ## Recuperação de senha e SSO
 

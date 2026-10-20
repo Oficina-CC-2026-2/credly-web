@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store'
+import { Platform } from 'react-native'
 import { SecureTokenStore } from './secure-token-store'
 
 const secureStoreMock = SecureStore as jest.Mocked<typeof SecureStore>
@@ -65,5 +66,33 @@ describe('SecureTokenStore', () => {
 
     await expect(store.setAccessToken('access-novo')).rejects.toThrow('keystore indisponível')
     expect(await store.getAccessToken()).toBe('access-antigo')
+  })
+
+  it('usa localStorage no Expo Web sem chamar o SecureStore nativo', async () => {
+    const originalPlatform = Platform.OS
+    const values = new Map<string, string>()
+    const localStorage = {
+      getItem: jest.fn((key: string) => values.get(key) ?? null),
+      setItem: jest.fn((key: string, value: string) => { values.set(key, value) }),
+      removeItem: jest.fn((key: string) => { values.delete(key) }),
+    }
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' })
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: localStorage })
+
+    try {
+      const store = new SecureTokenStore()
+      await store.set({ accessToken: 'web-access', refreshToken: 'web-refresh' }, true)
+
+      const restored = new SecureTokenStore()
+      await restored.hydrate()
+
+      expect(await restored.getAccessToken()).toBe('web-access')
+      expect(await restored.getRefreshToken()).toBe('web-refresh')
+      expect(secureStoreMock.setItemAsync).not.toHaveBeenCalled()
+      expect(secureStoreMock.getItemAsync).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(Platform, 'OS', { configurable: true, value: originalPlatform })
+      Reflect.deleteProperty(globalThis, 'localStorage')
+    }
   })
 })

@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store'
+import { Platform } from 'react-native'
 import type { SessionTokens, TokenStorage } from './types'
 
 const ACCESS_TOKEN_KEY = 'credly.access-token'
@@ -12,12 +13,47 @@ export class SecureTokenStore implements TokenStorage {
   private persisted = false
   private readonly clearListeners = new Set<() => void>()
 
+  private get webStorage(): Storage | null {
+    if (Platform.OS !== 'web') return null
+    try {
+      return globalThis.localStorage
+    } catch {
+      return null
+    }
+  }
+
+  private async readPersistedToken(key: string) {
+    const storage = this.webStorage
+    if (Platform.OS === 'web') return storage?.getItem(key) ?? null
+    return SecureStore.getItemAsync(key)
+  }
+
+  private async writePersistedToken(key: string, value: string) {
+    const storage = this.webStorage
+    if (storage) {
+      storage.setItem(key, value)
+      return
+    }
+    if (Platform.OS === 'web') return
+    await SecureStore.setItemAsync(key, value, secureOptions)
+  }
+
+  private async deletePersistedToken(key: string) {
+    const storage = this.webStorage
+    if (storage) {
+      storage.removeItem(key)
+      return
+    }
+    if (Platform.OS === 'web') return
+    await SecureStore.deleteItemAsync(key)
+  }
+
   async hydrate() {
     this.tokens = null
     this.persisted = false
     const [accessToken, refreshToken] = await Promise.all([
-      SecureStore.getItemAsync(ACCESS_TOKEN_KEY),
-      SecureStore.getItemAsync(REFRESH_TOKEN_KEY),
+      this.readPersistedToken(ACCESS_TOKEN_KEY),
+      this.readPersistedToken(REFRESH_TOKEN_KEY),
     ])
     if (accessToken && refreshToken) {
       this.tokens = { accessToken, refreshToken }
@@ -43,16 +79,16 @@ export class SecureTokenStore implements TokenStorage {
     }
     try {
       await Promise.all([
-        SecureStore.setItemAsync(ACCESS_TOKEN_KEY, tokens.accessToken, secureOptions),
-        SecureStore.setItemAsync(REFRESH_TOKEN_KEY, tokens.refreshToken, secureOptions),
+        this.writePersistedToken(ACCESS_TOKEN_KEY, tokens.accessToken),
+        this.writePersistedToken(REFRESH_TOKEN_KEY, tokens.refreshToken),
       ])
       this.tokens = tokens
       this.persisted = true
     } catch (error) {
       this.tokens = null
       await Promise.allSettled([
-        SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY),
-        SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
+        this.deletePersistedToken(ACCESS_TOKEN_KEY),
+        this.deletePersistedToken(REFRESH_TOKEN_KEY),
       ])
       throw error
     }
@@ -61,7 +97,7 @@ export class SecureTokenStore implements TokenStorage {
   async setAccessToken(accessToken: string) {
     if (!this.tokens) return
     if (this.persisted) {
-      await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken, secureOptions)
+      await this.writePersistedToken(ACCESS_TOKEN_KEY, accessToken)
     }
     this.tokens = { ...this.tokens, accessToken }
   }
@@ -69,8 +105,8 @@ export class SecureTokenStore implements TokenStorage {
   private async deletePersistedTokens() {
     this.persisted = false
     await Promise.all([
-      SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY),
-      SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
+      this.deletePersistedToken(ACCESS_TOKEN_KEY),
+      this.deletePersistedToken(REFRESH_TOKEN_KEY),
     ])
   }
 

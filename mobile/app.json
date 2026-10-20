@@ -17,7 +17,14 @@
     },
     "plugins": [
       "expo-secure-store",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Permita que o Credly fotografe a nota fiscal da despesa.",
+          "photosPermission": "Permita que o Credly selecione a nota fiscal da despesa."
+        }
+      ]
     ]
   }
 }

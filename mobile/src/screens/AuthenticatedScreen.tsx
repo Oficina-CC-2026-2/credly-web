@@ -13,6 +13,7 @@ import { accessProfileFor } from '../auth/access-control'
 import type { AuthUser } from '../auth/types'
 import { theme } from '../theme'
 import credlyWordmark from '../../assets/credly-wordmark.png'
+import { ExpenseRegistrationScreen } from './ExpenseRegistrationScreen'
 
 type AuthenticatedScreenProps = {
   user: AuthUser
@@ -86,6 +87,8 @@ export function AuthenticatedScreen({ user, onLogout }: AuthenticatedScreenProps
             <BulletList items={profile.blockedAreas} blocked />
           </View>
         </View>
+
+        {user.role === 'colaborador' ? <ExpenseRegistrationScreen /> : null}
 
         <Pressable
           accessibilityRole="button"

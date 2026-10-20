@@ -207,7 +207,9 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
           </View>
           <Text style={styles.securityNote}>
             {rememberMe
-              ? 'Ativado: sessão protegida pelo Keychain no iOS ou Keystore no Android.'
+              ? Platform.OS === 'web'
+                ? 'Ativado: a sessão será mantida neste navegador.'
+                : 'Ativado: sessão protegida pelo Keychain no iOS ou Keystore no Android.'
               : 'Desativado: os tokens permanecem somente na memória até o app ser fechado.'}
           </Text>
 

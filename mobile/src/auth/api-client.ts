@@ -29,7 +29,7 @@ export class MobileApiClient {
   constructor(
     private readonly baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://10.0.2.2:8000',
     private readonly storage: TokenStorage = secureTokenStore,
-    private readonly fetcher: typeof fetch = fetch,
+    private readonly fetcher: typeof fetch = globalThis.fetch.bind(globalThis),
     private readonly timeoutMs = 10_000,
   ) {}
 
@@ -57,13 +57,23 @@ export class MobileApiClient {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs)
     let response: Response
+    const requestUrl = `${this.baseUrl}${path}`
     try {
-      response = await this.fetcher(`${this.baseUrl}${path}`, {
+      response = await this.fetcher(requestUrl, {
         ...requestInit,
         headers,
         signal: controller.signal,
       })
-    } catch {
+    } catch (error) {
+      if (__DEV__) {
+        const technicalMessage = error instanceof Error
+          ? `${error.name}: ${error.message}`
+          : String(error)
+        console.error('[Credly API] Falha de rede', {
+          url: requestUrl,
+          message: technicalMessage,
+        })
+      }
       throw new ApiUnavailableError()
     } finally {
       clearTimeout(timeout)

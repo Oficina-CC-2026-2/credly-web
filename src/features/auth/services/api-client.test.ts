@@ -1,0 +1,155 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiUnavailableError, InvalidCredentialsError } from './auth-errors'
+import { ApiClient } from './api-client'
+import { HttpAuthService } from './auth-service'
+import { tokenStore } from './token-store'
+
+function jsonResponse(body: unknown, status = 200, headers?: HeadersInit) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...headers },
+  })
+}
+
+beforeEach(() => {
+  tokenStore.clear()
+})
+
+describe('integração HTTP de autenticação', () => {
+  it('faz login, mantém tokens apenas em memória e carrega /auth/me', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        access_token: 'access-1', refresh_token: 'refresh-1', token_type: 'bearer', expires_in: 1800,
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        id: 'user-1', name: 'Admin A', email: 'admin@empresaa.com', role: 'admin',
+        tenant_id: 'tenant-a', tenant_name: 'Empresa A',
+      }))
+    const service = new HttpAuthService(new ApiClient('/api', fetcher as typeof fetch))
+
+    const result = await service.login('adminFinance', {
+      email: 'ADMIN@EMPRESAA.COM', password: '123456', tenantCnpj: '00000000000000',
+    })
+
+    expect(fetcher).toHaveBeenNthCalledWith(1, '/api/auth/login', expect.objectContaining({ method: 'POST' }))
+    const loginBody = JSON.parse(String(fetcher.mock.calls[0][1]?.body))
+    expect(loginBody).toEqual({
+      email: 'admin@empresaa.com', password: '123456', tenant_cnpj: '00000000000000',
+    })
+    const meHeaders = fetcher.mock.calls[1][1]?.headers as Headers
+    expect(meHeaders.get('Authorization')).toBe('Bearer access-1')
+    expect(result.user).toMatchObject({ role: 'admin', tenantName: 'Empresa A' })
+    expect(tokenStore.hasSession()).toBe(true)
+    expect(localStorage).toHaveLength(0)
+  })
+
+  it('renova o token após 401 e repete a requisição uma única vez', async () => {
+    tokenStore.set({ accessToken: 'expired', refreshToken: 'refresh-1' })
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ detail: 'Token inválido' }, 401))
+      .mockResolvedValueOnce(jsonResponse({ access_token: 'renewed', token_type: 'bearer', expires_in: 1800 }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true }))
+    const client = new ApiClient('/api', fetcher as typeof fetch)
+
+    await expect(client.request('/private', { authenticated: true })).resolves.toEqual({ ok: true })
+
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    expect(fetcher.mock.calls[1][0]).toBe('/api/auth/refresh')
+    expect((fetcher.mock.calls[2][1]?.headers as Headers).get('Authorization')).toBe('Bearer renewed')
+  })
+
+  it('compartilha um único refresh entre requisições simultâneas', async () => {
+    tokenStore.set({ accessToken: 'expired', refreshToken: 'refresh-1' })
+    let refreshCalls = 0
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/auth/refresh')) {
+        refreshCalls += 1
+        await Promise.resolve()
+        return jsonResponse({ access_token: 'renewed' })
+      }
+      const authorization = (init?.headers as Headers).get('Authorization')
+      return authorization === 'Bearer expired'
+        ? jsonResponse({ detail: 'expired' }, 401)
+        : jsonResponse({ ok: true })
+    })
+    const client = new ApiClient('/api', fetcher as typeof fetch)
+
+    const result = await Promise.all([
+      client.request('/one', { authenticated: true }),
+      client.request('/two', { authenticated: true }),
+    ])
+
+    expect(result).toEqual([{ ok: true }, { ok: true }])
+    expect(refreshCalls).toBe(1)
+  })
+
+  it('limpa a sessão quando o refresh é rejeitado', async () => {
+    tokenStore.set({ accessToken: 'expired', refreshToken: 'invalid-refresh' })
+    const onSessionCleared = vi.fn()
+    const unsubscribe = tokenStore.subscribeToClear(onSessionCleared)
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ detail: 'expired' }, 401))
+      .mockResolvedValueOnce(jsonResponse({ detail: 'invalid' }, 401))
+    const client = new ApiClient('/api', fetcher as typeof fetch)
+
+    await expect(client.request('/private', { authenticated: true })).rejects.toBeInstanceOf(InvalidCredentialsError)
+    expect(tokenStore.hasSession()).toBe(false)
+    expect(onSessionCleared).toHaveBeenCalledOnce()
+    unsubscribe()
+  })
+
+  it('mapeia indisponibilidade de rede para mensagem segura', async () => {
+    const fetcher = vi.fn().mockRejectedValue(new TypeError('network down'))
+    const client = new ApiClient('/api', fetcher as typeof fetch)
+
+    await expect(client.request('/auth/login')).rejects.toBeInstanceOf(ApiUnavailableError)
+  })
+
+  it('cancela uma requisição que excede o timeout', async () => {
+    const fetcher = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+    }))
+    const client = new ApiClient('/api', fetcher as typeof fetch, 5)
+
+    await expect(client.request('/slow')).rejects.toBeInstanceOf(ApiUnavailableError)
+  })
+
+  it('trata uma resposta de sucesso em formato inesperado', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response('not-json', { status: 200 }))
+    const client = new ApiClient('/api', fetcher as typeof fetch)
+
+    await expect(client.request('/broken')).rejects.toMatchObject({
+      status: 502,
+      message: 'A API retornou uma resposta inesperada.',
+    })
+  })
+
+  it('recusa uma role desconhecida e descarta os tokens', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ access_token: 'access', refresh_token: 'refresh' }))
+      .mockResolvedValueOnce(jsonResponse({
+        id: 'user-1', name: 'Pessoa', email: 'pessoa@empresa.com.br', role: 'root',
+        tenant_id: null, tenant_name: null,
+      }))
+    const service = new HttpAuthService(new ApiClient('/api', fetcher as typeof fetch))
+
+    await expect(service.login('superadmin', {
+      email: 'pessoa@empresa.com.br', password: '123456',
+    })).rejects.toThrow('perfil de acesso desconhecido')
+    expect(tokenStore.hasSession()).toBe(false)
+  })
+
+  it('encerra primeiro a sessão local e revoga o refresh token no servidor', async () => {
+    tokenStore.set({ accessToken: 'access-1', refreshToken: 'refresh-1' })
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    const service = new HttpAuthService(new ApiClient('/api', fetcher as typeof fetch))
+
+    await service.logout()
+
+    expect(tokenStore.hasSession()).toBe(false)
+    expect(fetcher).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ refresh_token: 'refresh-1' }),
+    }))
+  })
+})

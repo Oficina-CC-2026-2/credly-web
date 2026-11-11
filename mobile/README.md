@@ -13,6 +13,10 @@ npm start
 
 Configure `EXPO_PUBLIC_API_BASE_URL` para um endereço alcançável pelo dispositivo. `10.0.2.2:8000` vale para Android Emulator; em aparelho físico use o IP da máquina na rede. O servidor e o MinIO precisam publicar endereços alcançáveis pelo celular para o upload por URL pré-assinada.
 
+## Build de homologação (S6-07)
+
+`APP_VARIANT=homolog` gera o app "Credly (Homolog)" (`com.credly.mobile.homolog`), instalável ao lado do app de produção, apontando para `EXPO_PUBLIC_API_BASE_URL=https://homolog.<dominio>/api`. O APK sai do workflow manual `.github/workflows/homolog.yml` (opção `apk`) como artefato do GitHub Actions. Passo a passo, build local e distribuição: [`docs/homologacao-web.md`](../docs/homologacao-web.md).
+
 ## Fluxo implementado
 
 1. Login existente da S1-09, sessão restaurada pelo SecureStore, Bearer token e refresh único no 401.

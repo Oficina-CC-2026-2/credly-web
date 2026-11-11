@@ -31,6 +31,8 @@ O Vite abre o frontend em `http://127.0.0.1:5173` e encaminha `/api/*` para o ba
 
 Em produção, o proxy reverso deve encaminhar `/api` ao `credly-server`, ou o backend deverá publicar uma política CORS explícita antes de configurar uma URL em outro domínio.
 
+Na homologação, o painel roda pela imagem Docker deste repositório atrás do Caddy do `credly-server`, que faz exatamente esse encaminhamento. Painel, app de homologação e distribuição do APK: [`docs/homologacao-web.md`](docs/homologacao-web.md).
+
 ## Rotas
 
 | Rota | Função |

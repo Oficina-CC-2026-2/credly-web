@@ -15,6 +15,8 @@ const blockedRouteProbe = {
 
 const sprintThreeLinks = {
   admin: [
+    { to: '/app/admin/dashboard', label: 'Visão geral de gastos', description: 'Gastos por categoria e por mês do seu time.' },
+    { to: '/app/admin/aprovacoes', label: 'Aprovações de viagens', description: 'Revise despesas, comprovantes e alertas antes de decidir.' },
     { to: '/app/admin/empresa', label: 'Configurações da empresa', description: 'S3-03 · formulário completo em API ou demonstração' },
     { to: '/app/admin/policies', label: 'Gestão de políticas', description: 'S3-17 · CRUD de regras integrado à API' },
     { to: '/app/admin/onboarding', label: 'Assistente de onboarding', description: 'S3-08 · quatro etapas com progresso recuperável' },
@@ -73,7 +75,7 @@ export function AuthenticatedHomeScreen() {
         <section className="session-card" aria-labelledby="session-title">
           <div className="session-hero">
             <div>
-              <p className="session-card__eyebrow">Sessão autenticada pela API</p>
+              <p className="session-card__eyebrow">Bem-vindo ao Credly</p>
               <h1 id="session-title">Olá, {user.name}</h1>
               <p className="session-card__lead">{access.summary}</p>
             </div>
@@ -82,6 +84,8 @@ export function AuthenticatedHomeScreen() {
               <strong>{access.scope}</strong>
             </div>
           </div>
+
+          {authenticatedRole === 'admin' ? <nav className="session-primary-actions" aria-label="Ações principais do gestor"><Link to="/app/admin/aprovacoes">Revisar aprovações →</Link><Link to="/app/admin/dashboard">Consultar gastos do time →</Link></nav> : null}
 
           <dl className="session-identity">
             <div>
@@ -154,7 +158,7 @@ export function AuthenticatedHomeScreen() {
             <section className="session-panel" aria-labelledby="sprint-three-title">
               <div className="session-panel__header">
                 <span className="session-status-dot session-status-dot--allowed" aria-hidden="true" />
-                <h2 id="sprint-three-title">Sprint 3</h2>
+                <h2 id="sprint-three-title">Ferramentas da empresa</h2>
               </div>
               <ul className="session-area-list session-feature-links">
                 {sprintThreeLinks[authenticatedRole].map((item) => (
@@ -172,8 +176,8 @@ export function AuthenticatedHomeScreen() {
             <p>
               Esta página mostra a experiência correspondente ao papel confirmado pela API.
               Permissões iniciadas por <code>demo:</code> são um fallback de interface enquanto o
-              backend não fornece permissões granulares. Os módulos listados ainda não possuem
-              ações nesta entrega, e a autorização definitiva sempre deve ser aplicada pela API.
+              backend não fornece permissões granulares. A autorização definitiva das ações é
+              aplicada pela API.
             </p>
             <Link className="session-probe-link" to={routeProbe.path}>
               {routeProbe.label}

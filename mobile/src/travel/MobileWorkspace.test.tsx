@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import type { AuthUser } from '../auth/types'
 import { MobileWorkspace, type TravelServices } from './MobileWorkspace'
 import type { TripDetail, TripSummary } from './trip-service'
+import { money } from './format'
 
 const user: AuthUser = {
   id: 'user-1',
@@ -81,6 +82,8 @@ function makeServices(overrides: Partial<TravelServices> = {}): TravelServices {
       }),
     },
     expenses: {
+      update: jest.fn().mockResolvedValue({ id: 'exp-1', policyStatus: 'alerta', policyReasons: ['Acima do limite.'], ocrStatus: 'pendente' }),
+      remove: jest.fn().mockResolvedValue(undefined),
       listCategories: jest.fn().mockResolvedValue([{ id: 'cat-1', name: 'Transporte', active: true }]),
       create: jest.fn().mockResolvedValue({
         id: 'exp-new',
@@ -94,6 +97,7 @@ function makeServices(overrides: Partial<TravelServices> = {}): TravelServices {
       chooseFromGallery: jest.fn().mockResolvedValue({ kind: 'ready', receipt: { uri: 'file:///r.jpg', contentType: 'image/jpeg', sizeBytes: 500 } }),
     },
     receipts: {
+      read: jest.fn().mockResolvedValue('https://storage.example/receipt'),
       upload: jest.fn().mockResolvedValue('tenant-1/receipts/r.jpg'),
     },
     ...overrides,
@@ -135,6 +139,8 @@ describe('MobileWorkspace (S4-12 & S4-15)', () => {
         }),
       )
     })
+    await screen.findByText('Curitiba')
+    await screen.findByText(`Total parcial: ${money('165.00')}`)
   })
 
   it('exibe detalhes da viagem, despesas e totais por categoria (S4-15)', async () => {
@@ -145,14 +151,14 @@ describe('MobileWorkspace (S4-12 & S4-15)', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Ver detalhes e despesas' }))
 
     expect(await screen.findByText('Resumo financeiro')).toBeTruthy()
-    expect(screen.getByText('Total da viagem: R$ 165.00')).toBeTruthy()
-    expect(screen.getByText(/Transporte/)).toBeTruthy()
+    expect(screen.getByText(`Total da viagem: ${money('165.00')}`)).toBeTruthy()
+    expect(screen.getAllByText(/Transporte/).length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText(/Alimentação/).length).toBeGreaterThanOrEqual(1)
 
     // Despesas renderizadas com status da política
-    expect(screen.getAllByText('R$ 45.00').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText(money('45.00')).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('✓ Conforme')).toBeTruthy()
-    expect(screen.getAllByText('R$ 120.00').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText(money('120.00')).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('⚠ Alerta')).toBeTruthy()
   })
 
@@ -174,5 +180,50 @@ describe('MobileWorkspace (S4-12 & S4-15)', () => {
     })
 
     expect(await screen.findByText(/Viagem encerrada com sucesso/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Editar despesa/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Excluir despesa/ })).toBeNull()
+  })
+
+  it('edita despesa, mostra a política reavaliada e volta ao detalhe (S4-16)', async () => {
+    const services = makeServices()
+    render(<MobileWorkspace user={user} onLogout={jest.fn()} services={services} />)
+    await screen.findByText('Curitiba')
+    fireEvent.press(screen.getByRole('button', { name: 'Ver detalhes e despesas' }))
+    fireEvent.press(await screen.findByRole('button', { name: `Editar despesa de ${money('45.00')}` }))
+    await screen.findByText('Dados da despesa')
+    fireEvent.changeText(screen.getByLabelText('Valor da despesa'), '9000')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar alterações' }).props.accessibilityState.disabled).toBe(false))
+    fireEvent.press(screen.getByRole('button', { name: 'Salvar alterações' }))
+    await waitFor(() => expect(services.expenses.update).toHaveBeenCalledWith('exp-1', expect.objectContaining({ amount: '90.00', categoryId: 'cat-1' })))
+    expect(await screen.findByText(/Acima do limite\./)).toBeTruthy()
+    fireEvent.press(screen.getByRole('button', { name: 'Voltar à viagem' }))
+    expect(await screen.findByText('Resumo financeiro')).toBeTruthy()
+  })
+
+  it('pede confirmação antes de excluir e recarrega os totais (S4-16)', async () => {
+    const services = makeServices()
+    render(<MobileWorkspace user={user} onLogout={jest.fn()} services={services} />)
+    await screen.findByText('Curitiba')
+    fireEvent.press(screen.getByRole('button', { name: 'Ver detalhes e despesas' }))
+    fireEvent.press(await screen.findByRole('button', { name: `Excluir despesa de ${money('45.00')}` }))
+    expect(services.expenses.remove).not.toHaveBeenCalled()
+    fireEvent.press(screen.getByRole('button', { name: 'Cancelar exclusão' }))
+    expect(services.expenses.remove).not.toHaveBeenCalled()
+    fireEvent.press(screen.getByRole('button', { name: `Excluir despesa de ${money('45.00')}` }))
+    fireEvent.press(screen.getByRole('button', { name: 'Confirmar exclusão' }))
+    await waitFor(() => expect(services.expenses.remove).toHaveBeenCalledWith('exp-1'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Confirmar exclusão' })).toBeNull())
+  })
+
+  it('não oferece alteração em viagem encerrada', async () => {
+    const services = makeServices()
+    jest.mocked(services.trips.get).mockResolvedValue({ ...tripDetail1, status: 'encerrada' })
+    render(<MobileWorkspace user={user} onLogout={jest.fn()} services={services} />)
+    await screen.findByText('Curitiba')
+    fireEvent.press(screen.getByRole('button', { name: 'Ver detalhes e despesas' }))
+    await screen.findByText('Resumo financeiro')
+    expect(screen.queryByRole('button', { name: /Editar despesa/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Excluir despesa/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Encerrar viagem' })).toBeNull()
   })
 })

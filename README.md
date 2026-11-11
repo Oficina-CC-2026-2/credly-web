@@ -44,6 +44,9 @@ Em produção, o proxy reverso deve encaminhar `/api` ao `credly-server`, ou o b
 | `/redefinir-senha` | Definição da nova senha |
 | `/app/colaborador` | Área protegida de colaborador |
 | `/app/admin` | Área protegida do Admin/Gestor do tenant |
+| `/app/admin/aprovacoes` | Kanban de aprovação de viagens |
+| `/app/admin/aprovacoes/:tripId` | Despesas, comprovantes, OCR e decisão |
+| `/app/admin/dashboard` | Gastos por categoria/mês e fila pendente |
 | `/app/admin/empresa` | S3-03: consulta e edição segura dos dados da empresa |
 | `/app/admin/policies` | S3-17: gestão das regras das políticas do tenant |
 | `/app/admin/policies/simulador` | S3-15: simulação de política sem registrar despesa |

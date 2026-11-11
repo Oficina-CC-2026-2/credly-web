@@ -37,6 +37,7 @@ function createTravelServices(overrides: Partial<TravelServices> = {}): TravelSe
       }),
     },
     expenses: {
+      update: jest.fn(), remove: jest.fn(),
       listCategories: jest.fn().mockResolvedValue([{ id: 'cat-1', name: 'Alimentação', active: true }]),
       create: jest.fn().mockResolvedValue({
         id: 'expense-1', policyStatus: 'alerta', policyReasons: ['Nota exigida pela política.'], ocrStatus: 'pendente',
@@ -46,7 +47,7 @@ function createTravelServices(overrides: Partial<TravelServices> = {}): TravelSe
       capture: jest.fn().mockResolvedValue({ kind: 'ready', receipt: { uri: 'file:///nota.jpg', contentType: 'image/jpeg', sizeBytes: 1000 } }),
       chooseFromGallery: jest.fn().mockResolvedValue({ kind: 'ready', receipt: { uri: 'file:///galeria.jpg', contentType: 'image/jpeg', sizeBytes: 1000 } }),
     },
-    receipts: { upload: jest.fn().mockResolvedValue('tenant-a/receipts/nota.jpg') },
+    receipts: { upload: jest.fn().mockResolvedValue('tenant-a/receipts/nota.jpg'), read: jest.fn() },
     ...overrides,
   }
 }
@@ -119,7 +120,7 @@ describe('MobileAuthApp', () => {
 
   it('mantém a foto para repetir um upload que falhou', async () => {
     const upload = jest.fn().mockRejectedValueOnce(new Error('Sem conexão')).mockResolvedValueOnce('key')
-    const travel = createTravelServices({ receipts: { upload } })
+    const travel = createTravelServices({ receipts: { upload, read: jest.fn() } })
     render(<MobileAuthApp service={createService({ restoreSession: jest.fn().mockResolvedValue(collaborator) })} travelServices={travel} />)
     fireEvent.press(await screen.findByRole('button', { name: 'Registrar despesa em São Paulo' }))
     fireEvent.press(screen.getByRole('button', { name: 'Abrir câmera' }))
@@ -133,6 +134,7 @@ describe('MobileAuthApp', () => {
 
   it('expõe o bloqueio real de categorias para colaborador, sem fallback local', async () => {
     const travel = createTravelServices({ expenses: {
+      update: jest.fn(), remove: jest.fn(),
       listCategories: jest.fn().mockRejectedValue(new ApiError('Apenas Admin', 403)), create: jest.fn(),
     } })
     render(<MobileAuthApp service={createService({ restoreSession: jest.fn().mockResolvedValue(collaborator) })} travelServices={travel} />)

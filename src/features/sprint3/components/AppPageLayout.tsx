@@ -13,6 +13,8 @@ type AppPageLayoutProps = PropsWithChildren<{
 }>
 
 const adminLinks = [
+  { to: '/app/admin/dashboard', label: 'Visão geral' },
+  { to: '/app/admin/aprovacoes', label: 'Aprovações' },
   { to: '/app/admin/empresa', label: 'Empresa' },
   { to: '/app/admin/policies', label: 'Políticas' },
   { to: '/app/admin/onboarding', label: 'Onboarding' },

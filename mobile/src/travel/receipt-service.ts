@@ -11,10 +11,21 @@ type UploadTicket = {
 
 export interface ReceiptUploader {
   upload(receipt: PreparedReceipt, onProgress: (fraction: number) => void): Promise<string>
+  read(objectKey: string): Promise<string>
 }
 
 export class HttpReceiptUploader implements ReceiptUploader {
   constructor(private readonly api: MobileApiClient = mobileApiClient) {}
+
+  async read(objectKey: string): Promise<string> {
+    const ticket = await this.api.request<{ read_url: string }>('/uploads/receipts/read', {
+      method: 'POST', authenticated: true, body: JSON.stringify({ object_key: objectKey }),
+    })
+    if (!ticket.read_url || !/^https?:\/\//.test(ticket.read_url)) {
+      throw new Error('Não foi possível abrir o comprovante. Tente novamente.')
+    }
+    return ticket.read_url
+  }
 
   async upload(receipt: PreparedReceipt, onProgress: (fraction: number) => void) {
     // Um ticket novo em cada tentativa: a URL anterior pode ter expirado.

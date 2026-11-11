@@ -116,9 +116,13 @@
 }
 
 .input-shell input::placeholder {
-  color: #adb2ba;
+  color: #626a7a;
   opacity: 1;
 }
+
+.session-primary-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0; }
+.session-primary-actions a { display: inline-flex; align-items: center; min-height: 48px; padding: 12px 20px; border: 1px solid var(--brand-primary); border-radius: 10px; color: var(--brand-primary); font-weight: 700; text-decoration: none; }
+.session-primary-actions a:first-child { background: var(--brand-primary); color: white; }
 
 .input-shell input:focus {
   outline: 0;

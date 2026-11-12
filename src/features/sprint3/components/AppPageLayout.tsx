@@ -13,6 +13,7 @@ type AppPageLayoutProps = PropsWithChildren<{
 }>
 
 const adminLinks = [
+  { to: '/app/admin/dashboard', label: 'Dashboard' },
   { to: '/app/admin/empresa', label: 'Empresa' },
   { to: '/app/admin/policies', label: 'Políticas' },
   { to: '/app/admin/onboarding', label: 'Onboarding' },
@@ -33,9 +34,11 @@ export function AppPageLayout({
 
   const links = user.role === 'admin'
     ? adminLinks
-    : user.role === 'super_admin'
-      ? [{ to: '/app/super-admin/tenants', label: 'Tenants' }]
-      : []
+    : user.role === 'financeiro'
+      ? [{ to: '/app/financeiro/dashboard', label: 'Dashboard' }]
+      : user.role === 'super_admin'
+        ? [{ to: '/app/super-admin/tenants', label: 'Tenants' }]
+        : []
 
   async function handleLogout() {
     await logout()

@@ -67,7 +67,8 @@ export class ApiClient {
       response.status === 401 &&
       authenticated &&
       retryAfterRefresh !== false &&
-      tokenStore.getRefreshToken()
+      tokenStore.getRefreshToken() &&
+      tokenStore.getRefreshToken() !== 'demo-refresh-token'
     ) {
       const latestAccessToken = tokenStore.getAccessToken()
       if (requestAccessToken && latestAccessToken && latestAccessToken !== requestAccessToken) {

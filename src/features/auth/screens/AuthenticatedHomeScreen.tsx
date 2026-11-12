@@ -15,10 +15,14 @@ const blockedRouteProbe = {
 
 const sprintThreeLinks = {
   admin: [
+    { to: '/app/admin/dashboard', label: 'Dashboard do Gestor', description: 'S6-06 · Gastos por categoria e previsão com média móvel ponderada' },
     { to: '/app/admin/empresa', label: 'Configurações da empresa', description: 'S3-03 · formulário completo em API ou demonstração' },
     { to: '/app/admin/policies', label: 'Gestão de políticas', description: 'S3-17 · CRUD de regras integrado à API' },
     { to: '/app/admin/onboarding', label: 'Assistente de onboarding', description: 'S3-08 · quatro etapas com progresso recuperável' },
     { to: '/app/admin/policies/simulador', label: 'Simulador de política', description: 'S3-15 · formulário e resultado em API ou demonstração' },
+  ],
+  financeiro: [
+    { to: '/app/financeiro/dashboard', label: 'Dashboard do Gestor', description: 'S6-06 · Gastos por categoria e previsão com média móvel ponderada' },
   ],
   super_admin: [
     { to: '/app/super-admin/tenants', label: 'Status dos tenants', description: 'S3-07 · busca, suspensão e reativação em API ou demonstração' },
@@ -150,11 +154,11 @@ export function AuthenticatedHomeScreen() {
             )}
           </section>
 
-          {authenticatedRole === 'admin' || authenticatedRole === 'super_admin' ? (
+          {authenticatedRole === 'admin' || authenticatedRole === 'financeiro' || authenticatedRole === 'super_admin' ? (
             <section className="session-panel" aria-labelledby="sprint-three-title">
               <div className="session-panel__header">
                 <span className="session-status-dot session-status-dot--allowed" aria-hidden="true" />
-                <h2 id="sprint-three-title">Sprint 3</h2>
+                <h2 id="sprint-three-title">Módulos e Painéis</h2>
               </div>
               <ul className="session-area-list session-feature-links">
                 {sprintThreeLinks[authenticatedRole].map((item) => (

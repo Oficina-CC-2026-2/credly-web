@@ -46,6 +46,8 @@ Na homologação, o painel roda pela imagem Docker deste repositório atrás do 
 | `/redefinir-senha` | Definição da nova senha |
 | `/app/colaborador` | Área protegida de colaborador |
 | `/app/admin` | Área protegida do Admin/Gestor do tenant |
+| `/app/admin/dashboard` | S6-06 / S6-13: Dashboard gerencial com métricas de viagens, aprovação e previsão WMA |
+| `/app/admin/aprovacoes` | S5-09: Painel de aprovação e reprovação de viagens e prestação de contas |
 | `/app/admin/empresa` | S3-03: consulta e edição segura dos dados da empresa |
 | `/app/admin/policies` | S3-17: gestão das regras das políticas do tenant |
 | `/app/admin/policies/simulador` | S3-15: simulação de política sem registrar despesa |
@@ -207,3 +209,55 @@ O bundle Android pode ser verificado com `npx expo export --platform android --o
 - A API não possui uma rota com tenant na URL. O isolamento depende do `tenant_id` da sessão e precisa ser aplicado por todas as queries do backend.
 - O nome da empresa operadora da plataforma não foi confirmado nos materiais; o frontend usa somente “Credly”.
 - Tokens em memória não sobrevivem a recarga da página.
+
+---
+
+## Consolidação e Entregas das Sprints 5 e 6 (`Prototipo_Final`)
+
+A branch `Prototipo_Final` reúne e unifica todas as entregas das Sprints 4, 5 e 6 do frontend `credly-web` em um release integrado, tipado e com alta resiliência.
+
+### 1. Entregas da Sprint 5
+- **Painel de Aprovação de Viagens (S5-09):** Rota `/app/admin/aprovacoes` permitindo aos Gestores e equipe Financeira:
+  - Listar viagens submetidas aguardando prestação de contas;
+  - Filtrar por status, colaborador ou destino;
+  - Inspecionar cada despesa individualmente com status de conformidade da política e comprovantes anexos;
+  - Aprovar solicitações com 1 clique ou reprovar informando justificativa obrigatória.
+
+### 2. Entregas da Sprint 6
+- **Dashboard do Gestor Financeiro (S6-06):** Rota `/app/admin/dashboard` exibindo os principais indicadores de gestão do tenant:
+  - Distribuição gráfica de gastos por categoria (Hospedagem, Alimentação, Transporte, etc.);
+  - Evolução histórica de despesas mês a mês;
+  - Volume de viagens aguardando aprovação e tempo médio decorrido até a aprovação;
+  - Isolamento estrito de dados multi-tenant baseado no token JWT da sessão ativa.
+- **Módulo Preditivo de Gastos com IA/WMA (S6-13):** Projeção inteligente de despesas futuras para os próximos meses calculada por Média Móvel Ponderada (WMA), auxiliando no planejamento orçamentário.
+- **Homologação e Confiabilidade (S6-07):** Suíte de testes unitários e de integração validada (`npm test`), além de tipagem estrita com TypeScript (`npm run typecheck` e `npm run build` passando com zero erros).
+
+### 3. Resiliência e Modo Demonstração Offline (Zero `ECONNREFUSED`)
+Para permitir testes manuais e demonstrações fluidas mesmo quando o backend `credly-server` estiver temporariamente desligado, todos os serviços do frontend contam com fallbacks interativos em memória:
+- **Empresa (`/app/admin/empresa`):** Visualização e edição cadastral (razão social, CNPJ, domínio) sem quebras.
+- **Políticas de Reembolso (`/app/admin/policies`):** Exibição de regras de teto e comprovantes com possibilidade de criar/editar novas regras.
+- **Simulador de Políticas (`/app/admin/policies/simulador`):** Teste em tempo real de despesas hipotéticas avaliando regras corporativas (conforme, alerta ou violação).
+- **Onboarding (`/app/admin/onboarding`):** Assistente guiado em 4 etapas com salvamento de progresso e persistência de dados.
+- **Aprovações (`/app/admin/aprovacoes`):** Carga de viagens demo realistas (Joinville, Curitiba, Ribeirão Preto) com suporte a ações interativas de aprovação e reprovação.
+
+---
+
+## Como Rodar o Frontend na Branch `Prototipo_Final`
+
+### No Linux / WSL (Ambiente Oficial do Node)
+```bash
+cd /mnt/c/Users/Luk/Documents/Credly/credly-web
+
+# Instalar dependências (caso necessário)
+npm install
+
+# Iniciar o servidor de desenvolvimento Vite
+npm run dev
+```
+
+### No Windows PowerShell (Chamando o Node via WSL)
+```powershell
+wsl -e bash -c "cd /mnt/c/Users/Luk/Documents/Credly/credly-web && npm run dev"
+```
+
+Acesse no navegador: **`http://localhost:5173`**.

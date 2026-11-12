@@ -1,0 +1,386 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { ReactNode } from 'react'
+import { MemoryRouter } from 'react-router-dom'
+import { describe, expect, it, vi } from 'vitest'
+import { AuthContext, type AuthContextValue } from '../../auth/auth-context-definition'
+import { ApiError, InvalidCredentialsError } from '../../auth/services/auth-errors'
+import type { AnalysisStorage } from '../analysis-store'
+import type { ApprovalService } from '../services/approval-service'
+import type { Trip, TripDetail } from '../types'
+import { ApprovalBoardPage } from './ApprovalBoardPage'
+
+const ADMIN_ID = 'admin-1'
+
+function authValue(): AuthContextValue {
+  return { user: { id: ADMIN_ID, name: 'Ana Gestora', email: 'admin@empresaa.com', role: 'admin', tenantId: 'tenant-1', tenantName: 'Empresa A' }, tenant: { id: 'tenant-1', name: 'Empresa A' }, role: 'admin', permissions: [], permissionsSource: 'demo-role-fallback', isAuthenticated: true, isLoading: false, login: vi.fn(), logout: vi.fn().mockResolvedValue(undefined), refreshSession: vi.fn(), hasRole: (...roles) => roles.includes('admin'), hasPermission: () => true }
+}
+
+function trip(id: string, overrides: Partial<Trip> = {}): Trip {
+  return { id, tenantId: 'tenant-1', userId: 'carlos', originCity: 'Brasília', startDate: '2026-10-20', endDate: '2026-10-24', status: 'aguardando_aprovacao', ...overrides }
+}
+
+const brasilia = trip('t-brasilia')
+const saoPaulo = trip('t-sao-paulo', { userId: 'beatriz', originCity: 'São Paulo', startDate: '2026-10-27', endDate: '2026-10-29' })
+const curitiba = trip('t-curitiba', { userId: ADMIN_ID, originCity: 'Curitiba' })
+const recife = trip('t-recife', { originCity: 'Recife', status: 'aprovada' })
+const belo = trip('t-belo', { userId: 'beatriz', originCity: 'Belo Horizonte', status: 'rejeitada' })
+const goiania = trip('t-goiania', { originCity: 'Goiânia', status: 'aberta', endDate: null })
+const portoAlegre = trip('t-porto', { tenantId: 'tenant-2', originCity: 'Porto Alegre' })
+
+function detailOf(item: Trip, total = '1455.40'): TripDetail {
+  return {
+    trip: item,
+    total,
+    expenses: [
+      { id: `${item.id}-1`, date: '2026-10-20', categoryName: 'Hospedagem', amount: '1250.00', policyStatus: 'conforme', policyReasons: [] },
+      { id: `${item.id}-2`, date: '2026-10-21', categoryName: 'Alimentação', amount: '120.00', policyStatus: 'alerta', policyReasons: ['Alimentação acima do limite de R$ 80,00'] },
+    ],
+  }
+}
+
+function makeService(overrides: Partial<ApprovalService> = {}): ApprovalService {
+  return {
+    listTrips: vi.fn().mockResolvedValue([brasilia, saoPaulo, curitiba, recife, belo, goiania, portoAlegre]),
+    getTripDetail: vi.fn(async (id: string) => detailOf([brasilia, saoPaulo, curitiba, recife, belo].find((t) => t.id === id) ?? brasilia)),
+    listTeamMembers: vi.fn().mockResolvedValue([{ id: 'carlos', name: 'Carlos Souza' }, { id: 'beatriz', name: 'Beatriz Lima' }, { id: ADMIN_ID, name: 'Ana Gestora' }]),
+    approveTrip: vi.fn(async (id: string) => ({ ...brasilia, id, status: 'aprovada' as const })),
+    rejectTrip: vi.fn(async (id: string) => ({ ...brasilia, id, status: 'rejeitada' as const })),
+    ...overrides,
+  }
+}
+
+function memoryStorage(): AnalysisStorage {
+  const data = new Map<string, string>()
+  return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => { data.set(key, value) } }
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
+
+function renderPage(service: ApprovalService, storage: AnalysisStorage = memoryStorage()) {
+  const ui: ReactNode = <AuthContext.Provider value={authValue()}><MemoryRouter><ApprovalBoardPage service={service} storage={storage} /></MemoryRouter></AuthContext.Provider>
+  return render(ui)
+}
+
+const column = (title: string) => screen.getByRole('region', { name: title })
+const card = (columnTitle: string, city: string) => within(column(columnTitle)).getByRole('button', { name: new RegExp(`Saída de ${city}`) })
+const dialog = () => screen.getByRole('dialog')
+
+describe('S5-09 · painel Kanban de aprovação', () => {
+  it('distribui as viagens do tenant nas quatro colunas com o nome do colaborador', async () => {
+    renderPage(makeService())
+    await screen.findByRole('region', { name: 'Aguardando' })
+
+    expect(within(column('Aguardando')).getAllByText('Carlos Souza').length).toBeGreaterThan(0)
+    expect(within(column('Aguardando')).getAllByRole('button')).toHaveLength(3)
+    expect(within(column('Em análise')).queryAllByRole('button')).toHaveLength(0)
+    expect(card('Aprovado', 'Recife')).toBeInTheDocument()
+    expect(card('Rejeitado', 'Belo Horizonte')).toBeInTheDocument()
+    expect(screen.queryByText(/Goiânia/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Porto Alegre/)).not.toBeInTheDocument()
+    expect(within(column('Aguardando')).getByText('3')).toBeInTheDocument()
+  })
+
+  it('abrir uma viagem aguardando a leva para Em análise e mostra despesas, política e total', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService())
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+
+    expect(card('Em análise', 'Brasília')).toBeInTheDocument()
+    expect(await within(dialog()).findByText('Hospedagem')).toBeInTheDocument()
+    expect(within(dialog()).getByText('Alimentação acima do limite de R$ 80,00')).toBeInTheDocument()
+    expect(within(dialog()).getByText(/1\.455,40/)).toBeInTheDocument()
+    expect(within(dialog()).getByRole('heading', { name: 'Carlos Souza' })).toBeInTheDocument()
+  })
+
+  it('a marcação em análise sobrevive a recarregar a página', async () => {
+    const user = userEvent.setup()
+    const storage = memoryStorage()
+    const first = renderPage(makeService(), storage)
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    first.unmount()
+
+    renderPage(makeService(), storage)
+    await screen.findByRole('region', { name: 'Em análise' })
+    expect(card('Em análise', 'Brasília')).toBeInTheDocument()
+  })
+
+  it('a viagem do próprio gestor não pode ser decidida e continua em Aguardando', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService())
+    await user.click(await screen.findByRole('button', { name: /Saída de Curitiba/ }))
+
+    expect(await within(dialog()).findByText('Você não pode decidir a própria viagem.')).toBeInTheDocument()
+    expect(within(dialog()).queryByRole('button', { name: 'Aprovar viagem' })).not.toBeInTheDocument()
+    expect(card('Aguardando', 'Curitiba')).toBeInTheDocument()
+  })
+
+  it('rejeitar exige motivo e envia o motivo sem espaços nas pontas', async () => {
+    const user = userEvent.setup()
+    const service = makeService()
+    renderPage(service)
+    await user.click(await screen.findByRole('button', { name: /Saída de São Paulo/ }))
+    await user.click(await within(dialog()).findByRole('button', { name: 'Rejeitar viagem' }))
+    await user.click(within(dialog()).getByRole('button', { name: 'Confirmar rejeição' }))
+
+    expect(within(dialog()).getByText('Informe o motivo da rejeição.')).toBeInTheDocument()
+    expect(service.rejectTrip).not.toHaveBeenCalled()
+
+    await user.type(within(dialog()).getByLabelText('Motivo da rejeição'), '  Hospedagem acima do teto  ')
+    expect(within(dialog()).queryByText('Informe o motivo da rejeição.')).not.toBeInTheDocument()
+    await user.click(within(dialog()).getByRole('button', { name: 'Confirmar rejeição' }))
+
+    await waitFor(() => expect(service.rejectTrip).toHaveBeenCalledWith('t-sao-paulo', 'Hospedagem acima do teto'))
+    expect(await screen.findByText('Viagem rejeitada.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('aprovar grava na API e recarrega o quadro', async () => {
+    const user = userEvent.setup()
+    const service = makeService()
+    renderPage(service)
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    vi.mocked(service.listTrips).mockResolvedValue([{ ...brasilia, status: 'aprovada' }, saoPaulo, curitiba, recife, belo])
+    await user.click(await within(dialog()).findByRole('button', { name: 'Aprovar viagem' }))
+
+    expect(service.approveTrip).toHaveBeenCalledWith('t-brasilia')
+    expect(await screen.findByText('Viagem aprovada.')).toBeInTheDocument()
+    await waitFor(() => expect(card('Aprovado', 'Brasília')).toBeInTheDocument())
+    expect(within(column('Em análise')).queryAllByRole('button')).toHaveLength(0)
+  })
+
+  it('"Voltar para aguardando" desfaz a marcação', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService())
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    await user.click(await within(dialog()).findByRole('button', { name: 'Voltar para aguardando' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(card('Aguardando', 'Brasília')).toBeInTheDocument()
+  })
+
+  it('Esc fecha o detalhe', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService())
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    await within(dialog()).findByText('Hospedagem')
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('decisão recusada com 409 (outro gestor decidiu antes) avisa e recarrega o quadro', async () => {
+    const user = userEvent.setup()
+    const service = makeService({ approveTrip: vi.fn().mockRejectedValue(new ApiError('Viagem não está aguardando aprovação', 409)) })
+    renderPage(service)
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    vi.mocked(service.listTrips).mockResolvedValue([{ ...brasilia, status: 'aprovada' }])
+    await user.click(await within(dialog()).findByRole('button', { name: 'Aprovar viagem' }))
+
+    expect(await screen.findByText('Viagem não está aguardando aprovação')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(card('Aprovado', 'Brasília')).toBeInTheDocument())
+  })
+
+  it('resposta atrasada de uma viagem não aparece no detalhe de outra', async () => {
+    const user = userEvent.setup()
+    const slow = deferred<TripDetail>()
+    const service = makeService({
+      getTripDetail: vi.fn((id: string) => id === 't-brasilia' ? slow.promise : Promise.resolve(detailOf(saoPaulo, '1044.90'))),
+    })
+    renderPage(service)
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: /Saída de São Paulo/ }))
+    expect(await within(dialog()).findByText(/1\.044,90/)).toBeInTheDocument()
+
+    await act(async () => { slow.resolve(detailOf(brasilia, '1455.40')) })
+
+    expect(within(dialog()).getByRole('heading', { name: 'Beatriz Lima' })).toBeInTheDocument()
+    expect(within(dialog()).getByText(/1\.044,90/)).toBeInTheDocument()
+    expect(within(dialog()).queryByText(/1\.455,40/)).not.toBeInTheDocument()
+  })
+
+  it('decisão em andamento bloqueia reenvio e não fecha o detalhe de outra viagem', async () => {
+    const user = userEvent.setup()
+    const pending = deferred<Trip>()
+    const service = makeService({ approveTrip: vi.fn(() => pending.promise) })
+    renderPage(service)
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    await user.click(await within(dialog()).findByRole('button', { name: 'Aprovar viagem' }))
+    await user.keyboard('{Escape}')
+
+    await user.click(card('Em análise', 'Brasília'))
+    expect(await within(dialog()).findByText('Enviando a decisão…')).toBeInTheDocument()
+    expect(within(dialog()).getByRole('button', { name: 'Aprovar viagem' })).toBeDisabled()
+    await user.keyboard('{Escape}')
+
+    await user.click(screen.getByRole('button', { name: /Saída de São Paulo/ }))
+    await within(dialog()).findByRole('heading', { name: 'Beatriz Lima' })
+    pending.resolve({ ...brasilia, status: 'aprovada' })
+
+    expect(await screen.findByText('Viagem aprovada.')).toBeInTheDocument()
+    expect(within(dialog()).getByRole('heading', { name: 'Beatriz Lima' })).toBeInTheDocument()
+    expect(service.approveTrip).toHaveBeenCalledTimes(1)
+  })
+
+  it('falha inesperada na decisão mostra o erro e libera os botões de novo', async () => {
+    const user = userEvent.setup()
+    const pending = deferred<Trip>()
+    const service = makeService({ approveTrip: vi.fn(() => pending.promise) })
+    renderPage(service)
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    await user.click(await within(dialog()).findByRole('button', { name: 'Aprovar viagem' }))
+    pending.reject(new ApiError('Não foi possível concluir a solicitação.', 500))
+
+    expect(await within(dialog()).findByText('Não foi possível concluir a solicitação.')).toBeInTheDocument()
+    expect(within(dialog()).getByRole('button', { name: 'Aprovar viagem' })).toBeEnabled()
+  })
+
+  it('sessão expirada pede um novo login em vez de falar em senha inválida', async () => {
+    renderPage(makeService({ listTrips: vi.fn().mockRejectedValue(new InvalidCredentialsError()) }))
+
+    expect(await screen.findByText('Sua sessão expirou. Entre novamente para continuar.')).toBeInTheDocument()
+    expect(screen.queryByText('E-mail ou senha inválidos.')).not.toBeInTheDocument()
+  })
+
+  it('falha ao carregar mostra o erro e "Atualizar" tenta de novo', async () => {
+    const user = userEvent.setup()
+    const service = makeService({ listTrips: vi.fn().mockRejectedValueOnce(new ApiError('A API respondeu com erro.', 500)).mockResolvedValue([brasilia]) })
+    renderPage(service)
+
+    expect(await screen.findByText('A API respondeu com erro.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Atualizar' }))
+    await screen.findByRole('region', { name: 'Aguardando' })
+    expect(card('Aguardando', 'Brasília')).toBeInTheDocument()
+    expect(screen.queryByText('A API respondeu com erro.')).not.toBeInTheDocument()
+  })
+
+  it('sem os nomes da equipe, o card mostra "Colaborador"', async () => {
+    renderPage(makeService({ listTeamMembers: vi.fn().mockRejectedValue(new ApiError('Você não tem permissão para realizar esta ação.', 403)) }))
+    await screen.findByRole('region', { name: 'Aguardando' })
+
+    expect(within(column('Aguardando')).getAllByText('Colaborador')).toHaveLength(3)
+  })
+
+  it('clicar fora do detalhe não fecha o diálogo', async () => {
+    const user = userEvent.setup()
+    const { container } = renderPage(makeService())
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    await within(dialog()).findByText('Hospedagem')
+    await user.click(container.ownerDocument.querySelector('.dialog-backdrop') as HTMLElement)
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('Esc com motivo digitado não descarta o texto', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService())
+    await user.click(await screen.findByRole('button', { name: /Saída de São Paulo/ }))
+    await user.click(await within(dialog()).findByRole('button', { name: 'Rejeitar viagem' }))
+    await user.type(within(dialog()).getByLabelText('Motivo da rejeição'), 'Sem comprovante')
+    await user.keyboard('{Escape}')
+
+    expect(within(dialog()).getByLabelText('Motivo da rejeição')).toHaveValue('Sem comprovante')
+  })
+
+  it('mostra quantos caracteres o motivo já tem', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService())
+    await user.click(await screen.findByRole('button', { name: /Saída de São Paulo/ }))
+    await user.click(await within(dialog()).findByRole('button', { name: 'Rejeitar viagem' }))
+    await user.type(within(dialog()).getByLabelText('Motivo da rejeição'), 'abc')
+
+    expect(within(dialog()).getByText('3 de 500 caracteres')).toBeInTheDocument()
+  })
+
+  it('falha ao rejeitar mostra o erro e mantém o motivo digitado', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService({ rejectTrip: vi.fn().mockRejectedValue(new ApiError('Não foi possível concluir a solicitação.', 500)) }))
+    await user.click(await screen.findByRole('button', { name: /Saída de São Paulo/ }))
+    await user.click(await within(dialog()).findByRole('button', { name: 'Rejeitar viagem' }))
+    await user.type(within(dialog()).getByLabelText('Motivo da rejeição'), 'Sem comprovante')
+    await user.click(within(dialog()).getByRole('button', { name: 'Confirmar rejeição' }))
+
+    expect(await within(dialog()).findByText('Não foi possível concluir a solicitação.')).toBeInTheDocument()
+    expect(within(dialog()).getByLabelText('Motivo da rejeição')).toHaveValue('Sem comprovante')
+  })
+
+  it('decisão recusada com 404 avisa e recarrega o quadro', async () => {
+    const user = userEvent.setup()
+    const service = makeService({ approveTrip: vi.fn().mockRejectedValue(new ApiError('Viagem não encontrada', 404)) })
+    renderPage(service)
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    vi.mocked(service.listTrips).mockResolvedValue([saoPaulo])
+    await user.click(await within(dialog()).findByRole('button', { name: 'Aprovar viagem' }))
+
+    expect(await screen.findByText('Viagem não encontrada')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Saída de Brasília/ })).not.toBeInTheDocument())
+  })
+
+  it('a decisão aparece no quadro mesmo se a recarga seguinte falhar', async () => {
+    const user = userEvent.setup()
+    const service = makeService()
+    renderPage(service)
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    vi.mocked(service.listTrips).mockRejectedValue(new ApiError('A API respondeu com erro.', 500))
+    await user.click(await within(dialog()).findByRole('button', { name: 'Aprovar viagem' }))
+
+    expect(await screen.findByText('A API respondeu com erro.')).toBeInTheDocument()
+    expect(card('Aprovado', 'Brasília')).toBeInTheDocument()
+    expect(within(column('Em análise')).queryAllByRole('button')).toHaveLength(0)
+  })
+
+  it('usa o status mais recente do detalhe: viagem já decidida não oferece botões', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService({ getTripDetail: vi.fn().mockResolvedValue(detailOf({ ...brasilia, status: 'aprovada' })) }))
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+
+    expect(await within(dialog()).findByText('Viagem aprovada.')).toBeInTheDocument()
+    expect(within(dialog()).queryByRole('button', { name: 'Aprovar viagem' })).not.toBeInTheDocument()
+    expect(card('Aprovado', 'Brasília')).toBeInTheDocument()
+  })
+
+  it('só marca como em análise depois de carregar o detalhe', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService({ getTripDetail: vi.fn().mockRejectedValue(new ApiError('A API respondeu com erro.', 500)) }))
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+
+    expect(await within(dialog()).findByText('A API respondeu com erro.')).toBeInTheDocument()
+    expect(card('Aguardando', 'Brasília')).toBeInTheDocument()
+  })
+
+  it('uma lista antiga não sobrescreve a mais recente', async () => {
+    const user = userEvent.setup()
+    const afterDecision = deferred<Trip[]>()
+    const afterRefresh = deferred<Trip[]>()
+    const service = makeService()
+    renderPage(service)
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    vi.mocked(service.listTrips).mockReturnValueOnce(afterDecision.promise).mockReturnValueOnce(afterRefresh.promise)
+    await user.click(await within(dialog()).findByRole('button', { name: 'Aprovar viagem' }))
+    await user.click(await screen.findByRole('button', { name: 'Atualizar' }))
+
+    await act(async () => { afterRefresh.resolve([{ ...recife }]) })
+    await act(async () => { afterDecision.resolve([{ ...belo }]) })
+
+    await screen.findByRole('region', { name: 'Aprovado' })
+    expect(card('Aprovado', 'Recife')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Saída de Belo Horizonte/ })).not.toBeInTheDocument()
+  })
+
+  it('ao fechar o detalhe o foco volta para o card', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService())
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    await within(dialog()).findByText('Hospedagem')
+    await user.click(within(dialog()).getByRole('button', { name: 'Fechar' }))
+
+    expect(card('Em análise', 'Brasília')).toHaveFocus()
+  })
+})

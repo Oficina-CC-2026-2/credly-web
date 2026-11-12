@@ -1,0 +1,158 @@
+/* S5-09 · painel Kanban de aprovação. Usa os tokens de src/theme/tokens.css e
+   reaproveita status-badge, confirm-dialog e panel-state de sprint3.css. */
+
+.approval-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(220px, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.approval-column {
+  min-height: 220px;
+  padding: var(--space-4);
+  border-top: 4px solid var(--approval-column-color, var(--border-strong));
+  border-radius: 16px;
+  background: #f6f7fb;
+}
+
+.approval-column--em_analise { --approval-column-color: var(--brand-primary); }
+.approval-column--aprovado { --approval-column-color: var(--feedback-success); }
+.approval-column--rejeitado { --approval-column-color: var(--feedback-error); }
+
+.approval-column__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.approval-column__header h2 {
+  margin: 0;
+  color: var(--brand-ink);
+  font-size: 1rem;
+}
+
+.approval-column__count {
+  color: var(--approval-column-color, var(--text-secondary));
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.approval-column__list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.approval-column__empty {
+  margin: var(--space-2) 0 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.approval-card {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid #dde1ea;
+  border-radius: 12px;
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.approval-card:hover { border-color: var(--border-strong); }
+.approval-card:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.approval-card strong { color: var(--brand-ink); }
+.approval-card__meta { color: var(--text-secondary); font-size: 0.9rem; }
+.approval-card .status-badge { justify-self: start; margin-top: var(--space-1); }
+
+/* sprint3.css (.status-badge) carrega depois deste arquivo: seletor composto. */
+.approval-card .status-badge--analysis {
+  background: #eef0fd;
+  color: var(--brand-primary);
+}
+
+/* .confirm-dialog (sprint3.css) é carregado depois deste arquivo: o seletor
+   composto garante a largura do detalhe sem alterar o diálogo comum. */
+.confirm-dialog.approval-dialog {
+  width: min(760px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+
+.approval-dialog .button {
+  width: auto;
+  white-space: nowrap;
+}
+
+.approval-dialog .form-actions--spread {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.approval-dialog__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.confirm-dialog .approval-dialog__header h2 { margin: 0; }
+
+.confirm-dialog .approval-dialog__subtitle { margin-bottom: var(--space-5); }
+
+.approval-expenses {
+  width: 100%;
+  margin-bottom: var(--space-5);
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.approval-expenses th,
+.approval-expenses td {
+  padding: 10px 8px;
+  border-bottom: 1px solid #e5e7eb;
+  text-align: left;
+  vertical-align: top;
+}
+
+.approval-expenses th { color: var(--text-secondary); font-size: 0.8rem; font-weight: 700; }
+.approval-expenses .approval-expenses__amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.approval-expenses tfoot td { border-bottom: 0; color: var(--brand-ink); font-weight: 800; }
+
+.approval-expenses__reasons {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.confirm-dialog .approval-dialog__note { margin: 0 0 var(--space-4); color: var(--text-secondary); }
+
+.approval-reject-form { display: grid; gap: var(--space-3); }
+.approval-dialog .approval-reject-form .field-error { margin: 0; color: var(--feedback-error); }
+.approval-reject-form .field-group textarea {
+  min-height: 96px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-field);
+  font: inherit;
+  resize: vertical;
+}
+.approval-reject-form__counter { color: var(--text-secondary); font-size: 0.85rem; }
+
+@media (max-width: 1080px) {
+  .approval-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .approval-board { grid-template-columns: 1fr; }
+  .approval-column { min-height: 0; }
+}

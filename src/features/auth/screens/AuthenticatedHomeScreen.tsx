@@ -19,6 +19,7 @@ const sprintThreeLinks = {
     { to: '/app/admin/policies', label: 'Gestão de políticas', description: 'S3-17 · CRUD de regras integrado à API' },
     { to: '/app/admin/onboarding', label: 'Assistente de onboarding', description: 'S3-08 · quatro etapas com progresso recuperável' },
     { to: '/app/admin/policies/simulador', label: 'Simulador de política', description: 'S3-15 · formulário e resultado em API ou demonstração' },
+    { to: '/app/admin/aprovacoes', label: 'Aprovação de viagens', description: 'S5-09 · Kanban das viagens enviadas para aprovação' },
   ],
   super_admin: [
     { to: '/app/super-admin/tenants', label: 'Status dos tenants', description: 'S3-07 · busca, suspensão e reativação em API ou demonstração' },

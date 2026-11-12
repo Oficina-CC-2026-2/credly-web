@@ -1,6 +1,7 @@
 type SessionTokens = {
   accessToken: string
   refreshToken: string
+  demoUser?: string
 }
 
 const STORAGE_KEY = 'credly:auth:tokens:v1'
@@ -17,7 +18,11 @@ function read(): SessionTokens | null {
     const value = JSON.parse(raw) as Partial<SessionTokens>
     return typeof value.accessToken === 'string' && value.accessToken &&
       typeof value.refreshToken === 'string' && value.refreshToken
-      ? { accessToken: value.accessToken, refreshToken: value.refreshToken }
+      ? {
+          accessToken: value.accessToken,
+          refreshToken: value.refreshToken,
+          ...(typeof value.demoUser === 'string' && value.demoUser ? { demoUser: value.demoUser } : {}),
+        }
       : null
   } catch {
     storage()?.removeItem(STORAGE_KEY)
@@ -46,6 +51,7 @@ if (typeof globalThis.addEventListener === 'function') {
 export const tokenStore = {
   getAccessToken: () => tokens?.accessToken ?? null,
   getRefreshToken: () => tokens?.refreshToken ?? null,
+  getDemoUser: () => tokens?.demoUser ?? null,
   set(sessionTokens: SessionTokens) {
     tokens = sessionTokens
     persist(tokens)

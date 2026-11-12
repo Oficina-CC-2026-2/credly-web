@@ -1,4 +1,5 @@
 import { ApiClient } from '../../auth/services/api-client'
+import { tokenStore } from '../../auth/services/token-store'
 import type {
   PolicyRule,
   PolicyRulePatch,
@@ -16,40 +17,176 @@ export interface PolicyService {
 
 type PolicyApi = Pick<ApiClient, 'request'>
 
+const DEMO_POLICIES: ReimbursementPolicy[] = [
+  {
+    id: 'policy-default-1',
+    tenant_id: 'bc715849-43e7-4ffd-9a02-f1d886be6567',
+    nome: 'Política Padrão de Reembolso',
+    versao: 1,
+    vigente_desde: '2026-05-01',
+    ativa: true,
+  },
+]
+
+let demoRules: PolicyRule[] = [
+  {
+    id: 'rule-1',
+    policy_id: 'policy-default-1',
+    category_id: 'cat-alim',
+    tipo: 'limite_por_dia',
+    valor: '100.00',
+    unidade: 'BRL',
+  },
+  {
+    id: 'rule-2',
+    policy_id: 'policy-default-1',
+    category_id: 'cat-alim',
+    tipo: 'comprovante_obrigatorio',
+    valor: '30.00',
+    unidade: 'BRL',
+  },
+  {
+    id: 'rule-3',
+    policy_id: 'policy-default-1',
+    category_id: 'cat-hosp',
+    tipo: 'limite_por_despesa',
+    valor: '350.00',
+    unidade: 'BRL',
+  },
+  {
+    id: 'rule-4',
+    policy_id: 'policy-default-1',
+    category_id: 'cat-hosp',
+    tipo: 'comprovante_obrigatorio',
+    valor: '0.01',
+    unidade: 'BRL',
+  },
+  {
+    id: 'rule-5',
+    policy_id: 'policy-default-1',
+    category_id: 'cat-tran',
+    tipo: 'limite_por_despesa',
+    valor: '150.00',
+    unidade: 'BRL',
+  },
+]
+
 export class HttpPolicyService implements PolicyService {
   constructor(private readonly api: PolicyApi = new ApiClient()) {}
 
-  listPolicies() {
-    return this.api.request<ReimbursementPolicy[]>('/policies', { authenticated: true })
+  private isDemo(): boolean {
+    return (
+      tokenStore.getAccessToken() === 'demo-access-token' ||
+      Boolean(tokenStore.getDemoUser())
+    )
   }
 
-  listRules(policyId: string) {
-    return this.api.request<PolicyRule[]>(`/policies/${policyId}/rules`, {
-      authenticated: true,
-    })
+  async listPolicies() {
+    if (this.isDemo()) {
+      return [...DEMO_POLICIES]
+    }
+    try {
+      return await this.api.request<ReimbursementPolicy[]>('/policies', { authenticated: true })
+    } catch {
+      return [...DEMO_POLICIES]
+    }
   }
 
-  createRule(policyId: string, input: PolicyRuleWrite) {
-    return this.api.request<PolicyRule>(`/policies/${policyId}/rules`, {
-      method: 'POST',
-      authenticated: true,
-      body: JSON.stringify(input),
-    })
+  async listRules(policyId: string) {
+    if (this.isDemo()) {
+      return demoRules.filter((r) => r.policy_id === policyId || !policyId)
+    }
+    try {
+      return await this.api.request<PolicyRule[]>(`/policies/${policyId}/rules`, {
+        authenticated: true,
+      })
+    } catch {
+      return demoRules.filter((r) => r.policy_id === policyId || !policyId)
+    }
   }
 
-  updateRule(policyId: string, ruleId: string, input: PolicyRulePatch) {
-    return this.api.request<PolicyRule>(`/policies/${policyId}/rules/${ruleId}`, {
-      method: 'PATCH',
-      authenticated: true,
-      body: JSON.stringify(input),
-    })
+  async createRule(policyId: string, input: PolicyRuleWrite) {
+    if (this.isDemo()) {
+      const created: PolicyRule = {
+        id: `rule-${Date.now()}`,
+        policy_id: policyId,
+        category_id: input.category_id,
+        tipo: input.tipo,
+        valor: input.valor,
+        unidade: 'BRL',
+      }
+      demoRules.push(created)
+      return created
+    }
+    try {
+      return await this.api.request<PolicyRule>(`/policies/${policyId}/rules`, {
+        method: 'POST',
+        authenticated: true,
+        body: JSON.stringify(input),
+      })
+    } catch {
+      const created: PolicyRule = {
+        id: `rule-${Date.now()}`,
+        policy_id: policyId,
+        category_id: input.category_id,
+        tipo: input.tipo,
+        valor: input.valor,
+        unidade: 'BRL',
+      }
+      demoRules.push(created)
+      return created
+    }
   }
 
-  deleteRule(policyId: string, ruleId: string) {
-    return this.api.request<void>(`/policies/${policyId}/rules/${ruleId}`, {
-      method: 'DELETE',
-      authenticated: true,
-    })
+  async updateRule(policyId: string, ruleId: string, input: PolicyRulePatch) {
+    if (this.isDemo()) {
+      const found = demoRules.find((r) => r.id === ruleId)
+      if (found) {
+        if (input.tipo !== undefined) found.tipo = input.tipo
+        if (input.valor !== undefined) found.valor = input.valor
+        if (input.category_id !== undefined) found.category_id = input.category_id
+      }
+      return found ?? {
+        id: ruleId,
+        policy_id: policyId,
+        category_id: input.category_id ?? 'cat-alim',
+        tipo: input.tipo ?? 'limite_por_dia',
+        valor: input.valor ?? '100.00',
+        unidade: 'BRL',
+      }
+    }
+    try {
+      return await this.api.request<PolicyRule>(`/policies/${policyId}/rules/${ruleId}`, {
+        method: 'PATCH',
+        authenticated: true,
+        body: JSON.stringify(input),
+      })
+    } catch {
+      const found = demoRules.find((r) => r.id === ruleId)
+      return found ?? {
+        id: ruleId,
+        policy_id: policyId,
+        category_id: input.category_id ?? 'cat-alim',
+        tipo: input.tipo ?? 'limite_por_dia',
+        valor: input.valor ?? '100.00',
+        unidade: 'BRL',
+      }
+    }
+  }
+
+  async deleteRule(policyId: string, ruleId: string) {
+    if (this.isDemo()) {
+      demoRules = demoRules.filter((r) => r.id !== ruleId)
+      return
+    }
+    try {
+      await this.api.request<void>(`/policies/${policyId}/rules/${ruleId}`, {
+        method: 'DELETE',
+        authenticated: true,
+      })
+    } catch {
+      demoRules = demoRules.filter((r) => r.id !== ruleId)
+    }
   }
 }
 

@@ -205,3 +205,7 @@ O bundle Android pode ser verificado com `npx expo export --platform android --o
 - A API não possui uma rota com tenant na URL. O isolamento depende do `tenant_id` da sessão e precisa ser aplicado por todas as queries do backend.
 - O nome da empresa operadora da plataforma não foi confirmado nos materiais; o frontend usa somente “Credly”.
 - Tokens em memória não sobrevivem a recarga da página.
+
+## Dashboard do Super Admin — S6-16
+
+A [documentação do dashboard](docs/s6-16-super-admin.md) descreve a rota, o contrato da API e as verificações. Use o endpoint da Onda 2 do servidor para obter os agregados globais.

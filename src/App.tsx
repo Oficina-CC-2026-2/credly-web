@@ -17,6 +17,8 @@ import { OnboardingPage } from './features/onboarding/screens/OnboardingPage'
 import { PoliciesPage } from './features/policies/screens/PoliciesPage'
 import { PolicySimulatorPage } from './features/policies/screens/PolicySimulatorPage'
 
+import { SuperAdminDashboardPage } from './features/super-admin/SuperAdminDashboardPage'
+
 function RoleHomeRedirect() {
   const { user } = useAuth()
   return <Navigate to={user ? roleHomePath(user.role) : '/'} replace />
@@ -52,6 +54,7 @@ export function App() {
       <Route path="/app/admin/onboarding" element={<ProtectedRoute roles={['admin']}><OnboardingPage /></ProtectedRoute>} />
       <Route path="/app/financeiro" element={<ProtectedRoute roles={['financeiro']}><AuthenticatedHomeScreen /></ProtectedRoute>} />
       <Route path="/app/super-admin" element={<ProtectedRoute roles={['super_admin']}><AuthenticatedHomeScreen /></ProtectedRoute>} />
+      <Route path="/app/super-admin/dashboard" element={<ProtectedRoute roles={['super_admin']}><SuperAdminDashboardPage /></ProtectedRoute>} />
       <Route path="/app/super-admin/tenants" element={<ProtectedRoute roles={['super_admin']}><TenantStatusPage /></ProtectedRoute>} />
       <Route path="/app/admin-financeiro" element={<ProtectedRoute roles={['admin', 'financeiro']}><RoleHomeRedirect /></ProtectedRoute>} />
       <Route path="/app/superadmin" element={<ProtectedRoute roles={['super_admin']}><RoleHomeRedirect /></ProtectedRoute>} />

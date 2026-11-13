@@ -604,7 +604,7 @@ export function MobileWorkspace({ user, onLogout, services = defaultServices }: 
       <NewTripScreen
         services={services}
         onBack={goBack}
-        onSaved={(_created) => {
+        onSaved={() => {
           setStack([{ name: 'trips' }])
         }}
       />

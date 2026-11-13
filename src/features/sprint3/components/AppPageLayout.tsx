@@ -34,7 +34,7 @@ export function AppPageLayout({
   const links = user.role === 'admin'
     ? adminLinks
     : user.role === 'super_admin'
-      ? [{ to: '/app/super-admin/tenants', label: 'Tenants' }]
+      ? [{ to: '/app/super-admin/tenants', label: 'Tenants' }, { to: '/app/super-admin/dashboard', label: 'Dashboard' }]
       : []
 
   async function handleLogout() {

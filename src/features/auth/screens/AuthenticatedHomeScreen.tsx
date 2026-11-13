@@ -21,6 +21,7 @@ const sprintThreeLinks = {
     { to: '/app/admin/policies/simulador', label: 'Simulador de política', description: 'S3-15 · formulário e resultado em API ou demonstração' },
   ],
   super_admin: [
+    { to: '/app/super-admin/dashboard', label: 'Dashboard da plataforma', description: 'Empresas ativas, viagens por mês e falhas de OCR' },
     { to: '/app/super-admin/tenants', label: 'Status dos tenants', description: 'S3-07 · busca, suspensão e reativação em API ou demonstração' },
   ],
 } as const

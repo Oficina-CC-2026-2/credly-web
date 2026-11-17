@@ -31,7 +31,7 @@ describe('contratos de viagens e despesas', () => {
     const service = new HttpExpenseService(api(request))
     await expect(service.create({
       tripId: 'trip/1', categoryId: 'cat', amount: '42.50', expenseDate: '2026-10-16', objectKey: 'private-key',
-    })).resolves.toEqual({ id: 'e1', policyStatus: 'violacao', policyReasons: ['Fora da política.'], ocrStatus: 'pendente' })
+    })).resolves.toEqual({ id: 'e1', policyStatus: 'violacao', policyReasons: ['Fora da política.'], ocrStatus: 'pendente', status: 'registrada' })
     const [path, options] = request.mock.calls[0]
     expect(path).toBe('/trips/trip%2F1/expenses')
     expect(JSON.parse(options.body)).toEqual({

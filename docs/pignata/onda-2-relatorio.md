@@ -8,7 +8,7 @@ Este é o PR Web da Onda 2; S5-06 pertence ao servidor. Onda 1 não altera o Web
 
 A entrega anterior S6-16 foi preservada a partir de `0b6b030` (PR #9). Este PR a reorganiza para main e acrescenta tratamento específico de falhas e documentação corrigida. Os PRs antigos não foram fechados nem mesclados automaticamente.
 
-API: entrega da Onda 2 no servidor `pignata-onda2-main`, dependente da Onda 1 [PR #27](https://github.com/Oficina-CC-2026-2/credly-server/pull/27). Integrar os PRs do servidor antes de publicar esta tela.
+API: entrega da Onda 2 no servidor `pignata-onda2-main`, dependente da Onda 1 [PR #29](https://github.com/Oficina-CC-2026-2/credly-server/pull/29). Integrar os PRs do servidor antes de publicar esta tela.
 
 ## Implementação por issue
 

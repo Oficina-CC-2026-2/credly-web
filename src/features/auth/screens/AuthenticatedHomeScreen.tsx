@@ -85,7 +85,7 @@ export function AuthenticatedHomeScreen() {
             </div>
           </div>
 
-          {authenticatedRole === 'admin' ? <nav className="session-primary-actions" aria-label="Ações principais do gestor"><Link to="/app/admin/aprovacoes">Revisar aprovações →</Link><Link to="/app/admin/dashboard">Consultar gastos do time →</Link></nav> : null}
+          {authenticatedRole === 'admin' ? <nav className="session-primary-actions" aria-label="Ações principais do gestor"><Link to="/app/admin/aprovacoes">Revisar aprovações →</Link><Link to="/app/admin/dashboard">Consultar gastos do time →</Link></nav> : authenticatedRole === 'financeiro' ? <nav className="session-primary-actions" aria-label="Ações principais do financeiro"><Link to="/app/financeiro/dashboard">Consultar gastos do time →</Link></nav> : null}
 
           <dl className="session-identity">
             <div>

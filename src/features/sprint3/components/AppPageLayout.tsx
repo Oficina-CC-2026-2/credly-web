@@ -37,7 +37,9 @@ export function AppPageLayout({
     ? adminLinks
     : user.role === 'super_admin'
       ? [{ to: '/app/super-admin/tenants', label: 'Tenants' }]
-      : []
+      : user.role === 'financeiro'
+        ? [{ to: '/app/financeiro/dashboard', label: 'Visão geral' }]
+        : []
 
   async function handleLogout() {
     await logout()

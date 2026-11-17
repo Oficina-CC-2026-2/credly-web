@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthContextValue } from '../auth/auth-context-definition'
 import { ProtectedRoute } from '../auth/components/ProtectedRoute'
 import { SuperAdminDashboardPage } from './SuperAdminDashboardPage'
+import { ApiError, ApiUnavailableError, InvalidCredentialsError } from '../auth/services/auth-errors'
 import { HttpDashboardService, type DashboardMetrics } from './dashboard-service'
 
 const metrics: DashboardMetrics = {
@@ -52,6 +53,21 @@ describe('Dashboard do Super Admin', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
     expect(await screen.findByRole('table')).toBeInTheDocument()
     expect(service.load).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    [new InvalidCredentialsError(), 'Sua sessão expirou', 'login'],
+    [new ApiError('forbidden', 403), 'não tem permissão', 'denied'],
+    [new ApiUnavailableError(), 'Confira sua conexão', 'retry'],
+    [new ApiError('unavailable', 503), 'indisponíveis', 'retry'],
+  ])('distingue falha de sessão, autorização e disponibilidade: %s', async (failure, message, action) => {
+    show({ load: vi.fn().mockRejectedValue(failure) })
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    if (action === 'login') {
+      expect(screen.getByRole('link', { name: 'Entrar novamente' })).toHaveAttribute('href', '/login/superadmin')
+    }
+    expect(Boolean(screen.queryByRole('button', { name: 'Tentar novamente' }))).toBe(action === 'retry')
   })
 
   it.each(['admin', 'colaborador', 'financeiro'])('bloqueia acesso direto de %s', async (role) => {

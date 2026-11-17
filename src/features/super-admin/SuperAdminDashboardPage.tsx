@@ -1,26 +1,43 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ApiError, ApiUnavailableError, InvalidCredentialsError } from '../auth/services/auth-errors'
 import { Button } from '../../components/auth/Button'
 import { AppPageLayout } from '../sprint3/components/AppPageLayout'
 import { dashboardService, type DashboardMetrics, type DashboardService } from './dashboard-service'
 import './dashboard.css'
 
+type DashboardFailure = { message: string; action: 'login' | 'retry' | null }
+
+function dashboardFailure(error: unknown): DashboardFailure {
+  if (error instanceof InvalidCredentialsError || (error instanceof ApiError && error.status === 401)) {
+    return { message: 'Sua sessão expirou. Entre novamente para consultar as métricas.', action: 'login' }
+  }
+  if (error instanceof ApiError && error.status === 403) {
+    return { message: 'Seu usuário não tem permissão para consultar as métricas globais.', action: null }
+  }
+  if (error instanceof ApiUnavailableError) {
+    return { message: 'Não foi possível conectar ao Credly. Confira sua conexão e tente novamente.', action: 'retry' }
+  }
+  return { message: 'As métricas estão indisponíveis. Tente novamente em instantes.', action: 'retry' }
+}
+
 export function SuperAdminDashboardPage({ service = dashboardService }: { service?: DashboardService }) {
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<DashboardFailure | null>(null)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let active = true
     service.load().then(
       (data) => { if (active) setMetrics(data) },
-      () => { if (active) setError(true) },
+      (failure: unknown) => { if (active) setError(dashboardFailure(failure)) },
     )
     return () => { active = false }
   }, [service, attempt])
 
   function reload() {
     setMetrics(null)
-    setError(false)
+    setError(null)
     setAttempt((value) => value + 1)
   }
 
@@ -32,8 +49,9 @@ export function SuperAdminDashboardPage({ service = dashboardService }: { servic
     >
       {error ? (
         <section className="settings-card" role="alert">
-          <p>Não foi possível carregar as métricas. Confira sua conexão e permissão de acesso.</p>
-          <Button type="button" onClick={reload}>Tentar novamente</Button>
+          <p>{error.message}</p>
+          {error.action === 'retry' && <Button type="button" onClick={reload}>Tentar novamente</Button>}
+          {error.action === 'login' && <Link to="/login/superadmin">Entrar novamente</Link>}
         </section>
       ) : !metrics ? <p role="status">Carregando métricas…</p> : (
         <>

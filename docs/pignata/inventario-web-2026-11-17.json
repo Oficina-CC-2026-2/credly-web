@@ -1,0 +1,1043 @@
+{
+  "revision": "0b6b0301f973e4d5d420d0f1dbbf0229a28d5473",
+  "remote_branches": [
+    "origin/Prototipo_Final 40731beb5a38e2406c7ba53b14b1cb24190f0599",
+    "origin/S6-13 6701d32d0221d2617ac9bf2040a82fde6ae13c9d",
+    "origin/codex/auth-multitenant-access 37b7a38bd2095738351ef9ca2c5785891a80ebd6",
+    "origin/codex/credly-frontend-sprints 01e8bf5838578dc556a3025f72a87731da0f076a",
+    "origin/codex/sprint-4-pignata-mobile 83ee327b0ad0d4bb8acf0c0e6abf416c2f5ed960",
+    "origin/feat/S4-14-S4-17-offline-sync bd4c5967d08c71f1fee945e09bd8c81e001200b2",
+    "origin/feat/S5-09-painel-kanban-aprovacao 6db8ec47b0d8f325afd338a0431e83a84d9865ab",
+    "origin/feat/frontend-landing-api-integration 269065a3e3149f5f83e1d3bf3376d5a7dc70171b",
+    "origin/feat/onda2-s6-16-super-admin 0b6b0301f973e4d5d420d0f1dbbf0229a28d5473",
+    "origin/feat/s6-07-homolog 289568a5465ba3849b6679adf448cb4961d430c9",
+    "origin/feature/sprint-3-pignata-frontend 516e316dd3b4522a0b27a4720662c1fdd3068c77",
+    "origin/fix/sprint-4-pignata-s4-11-13-14 01844bab9fb155539a4c57315afe2b35266b0280",
+    "origin/main 905174ad5f5bab429d9dec0728894d42d7c9621a",
+    "origin/merge-Sprint-3 8f890073d5720d4714b82e9128f743924ee347d8",
+    "origin/merge-Sprint-4 241b3e52a3211a9c029dff9621490937cd7d8468"
+  ],
+  "commits": [
+    "0b6b0301f973e4d5d420d0f1dbbf0229a28d5473 2026-11-13T15:37:45-03:00 feat(super-admin): adiciona dashboard global da S6-16",
+    "40731beb5a38e2406c7ba53b14b1cb24190f0599 2026-11-12T10:09:28-03:00 docs: add sprint 5 and 6 features, dashboard, approvals and offline demo guide to README",
+    "91fdcd7db99d644a80569f2c9ae4ed872e0d7880 2026-11-12T09:55:16-03:00 feat(web): add offline demo fallbacks for empresa, politicas, onboarding, simulador and aprovacoes",
+    "7f4ff5d60de11b7ba033956cea76df5600a41db7 2026-11-12T09:36:09-03:00 Merge",
+    "80e547b466ddb77293547d3f0a62becc19417dba 2026-11-12T09:34:32-03:00 Merge",
+    "6701d32d0221d2617ac9bf2040a82fde6ae13c9d 2026-11-12T08:45:20-03:00 feat(analytics): adicionar tela do dashboard do gestor e grafico preditivo (S6-13, S6-06)",
+    "6db8ec47b0d8f325afd338a0431e83a84d9865ab 2026-11-12T00:10:08-03:00 feat(web): implementa painel Kanban de aprovação de viagens (S5-09)",
+    "01e8bf5838578dc556a3025f72a87731da0f076a 2026-11-11T12:19:38-03:00 feat(frontend): completa viagens mobile e painel de aprovação",
+    "289568a5465ba3849b6679adf448cb4961d430c9 2026-11-11T09:38:20-03:00 ci(homolog): publica o painel no GHCR, faz deploy e gera o APK de homologação (S6-07)",
+    "93ea1cf8b5ea2db005831c681c07f2298916b966 2026-11-11T09:33:24-03:00 docs(homolog): explica painel, build e distribuição do app de homologação (S6-07)",
+    "deaa0b922314ca6885dba197767238afd4cf68be 2026-11-11T09:32:26-03:00 feat(mobile): adiciona variante homolog via app.config.ts (S6-07)",
+    "e5de8ec76d0b1c144472ee7cc3e1bfcce4fa7067 2026-11-11T09:32:19-03:00 feat(painel): adiciona imagem Docker do painel com nginx e fallback de SPA (S6-07)",
+    "01844bab9fb155539a4c57315afe2b35266b0280 2026-10-20T08:55:40-03:00 fix(mobile): completa contratos e fluxos S4-11 S4-13 S4-14",
+    "dd085a3c4c720e58156f56520d7d873a15318869 2026-10-20T08:54:50-03:00 chore(web): inclui base existente de autenticação para main vazia",
+    "bd4c5967d08c71f1fee945e09bd8c81e001200b2 2026-10-19T23:36:12-03:00 S4-17-Registro offline com sincronização",
+    "241b3e52a3211a9c029dff9621490937cd7d8468 2026-10-19T23:32:19-03:00 feat(mobile): implementa abertura, detalhe e encerramento de viagem (S4-12, S4-15)",
+    "a85de754eddb707668ceafbea5badf64ec41bfd5 2026-10-19T22:07:13-03:00 feat(mobile): implementa despesas offline com sincronização",
+    "42b710b984ffa4108da1266919a78e07172dbdba 2026-10-19T23:16:03-03:00 feat(mobile): integra base mobile da sprint 4 de Pedro Pignata",
+    "83ee327b0ad0d4bb8acf0c0e6abf416c2f5ed960 2026-10-16T14:29:26-03:00 test(mobile): isola validação do login do fluxo assíncrono",
+    "85579c2f1e5ce573e3fc87cea2a6605c155f3b5f 2026-10-16T14:27:55-03:00 test(mobile): estabiliza espera do formulário de login no CI",
+    "bf2ecd17993355b255ec4071ba3b7497be6dd1f7 2026-10-16T14:26:27-03:00 feat(mobile): implementa fluxo de nota e despesa da sprint 4",
+    "8f890073d5720d4714b82e9128f743924ee347d8 2026-10-05T17:11:19-03:00 fix: alinha convites da S3-04 às roles públicas",
+    "516e316dd3b4522a0b27a4720662c1fdd3068c77 2026-10-05T14:59:38-03:00 fix: Correção tarefas S3 e S15 -- front, S7, S8 e S17",
+    "e9a264a065ec6d98dd8017a61ae7f3a880abe330 2026-09-30T15:38:20-03:00 feat(web): complete Sprint 3 frontend flows",
+    "37b7a38bd2095738351ef9ca2c5785891a80ebd6 2026-09-22T16:27:40-03:00 feat(auth): add multi-tenant access experiences",
+    "269065a3e3149f5f83e1d3bf3376d5a7dc70171b 2026-09-17T15:14:23-03:00 chore: connect feature to main base",
+    "905174ad5f5bab429d9dec0728894d42d7c9621a 2026-09-17T15:13:38-03:00 chore: initialize repository",
+    "36989e68c2dcb10b512516be7e2ecc5bbd890af7 2026-09-17T14:48:10-03:00 docs(frontend): document API integration and setup",
+    "74292be4880a2f8ec5c8aa01ca46f6fe8ee132e9 2026-09-17T14:47:52-03:00 feat(mobile): add secure Expo authentication flow",
+    "74edff114a9f30bf9d81dfdd2f522d25361eda76 2026-09-17T14:47:33-03:00 test(auth): cover web session and route protection",
+    "b443d964285b3415d31537202d9eca4827e07a67 2026-09-17T14:47:15-03:00 feat(web): add landing and responsive authentication flows"
+  ],
+  "files": [
+    {
+      "path": ".env.example",
+      "sha": "4665449d3f68b9a1e4f011c99bc1af1ee14a99f6",
+      "bytes": 182,
+      "text": true,
+      "lines": 3
+    },
+    {
+      "path": ".github/workflows/mobile.yml",
+      "sha": "d99e67d3afb6dd9e8129d08883b68307e00405c1",
+      "bytes": 701,
+      "text": true,
+      "lines": 33
+    },
+    {
+      "path": ".gitignore",
+      "sha": "532ddd1be2598060563ca6de10e109e707812615",
+      "bytes": 137,
+      "text": true,
+      "lines": 12
+    },
+    {
+      "path": ".nvmrc",
+      "sha": "2bd5a0a98a36cc08ada88b804d3be047e6aa5b8a",
+      "bytes": 3,
+      "text": true,
+      "lines": 1
+    },
+    {
+      "path": "README.md",
+      "sha": "2dea51cd5a122bfded02d529f05079d94adac89e",
+      "bytes": 12832,
+      "text": true,
+      "lines": 211
+    },
+    {
+      "path": "docs/s6-16-super-admin.md",
+      "sha": "81703f9d9e52f6bd511ded3db7d0aab23f10548b",
+      "bytes": 1836,
+      "text": true,
+      "lines": 18
+    },
+    {
+      "path": "docs/sprint-3-backend-integration.md",
+      "sha": "7defa579f9054fe6178b1a5fdb35904b08db3736",
+      "bytes": 7370,
+      "text": true,
+      "lines": 135
+    },
+    {
+      "path": "eslint.config.js",
+      "sha": "a7c0192b3f32337c87e223d52af280f3e23665d4",
+      "bytes": 768,
+      "text": true,
+      "lines": 30
+    },
+    {
+      "path": "index.html",
+      "sha": "ba6a1145b0832aec86a645f893bfea4b9dafcb2e",
+      "bytes": 480,
+      "text": true,
+      "lines": 17
+    },
+    {
+      "path": "mobile/.env.example",
+      "sha": "a15a55fd1beae93c03104a2dffb58372e66a9f34",
+      "bytes": 186,
+      "text": true,
+      "lines": 4
+    },
+    {
+      "path": "mobile/App.tsx",
+      "sha": "92bbf7d324501bcc0af8503d033d52a9554584ee",
+      "bytes": 316,
+      "text": true,
+      "lines": 12
+    },
+    {
+      "path": "mobile/README.md",
+      "sha": "2b29653d3e8b362c898fb16f6658333a8b09f2cd",
+      "bytes": 2981,
+      "text": true,
+      "lines": 43
+    },
+    {
+      "path": "mobile/app.json",
+      "sha": "fd67480f4e14f183dc0cb9a22d70f316b0cf7e9a",
+      "bytes": 758,
+      "text": true,
+      "lines": 31
+    },
+    {
+      "path": "mobile/assets/credly-wordmark.png",
+      "sha": "2bcea572254a7778fa0de53cbb66bb859f9dc0ad",
+      "bytes": 445021,
+      "text": false,
+      "lines": null
+    },
+    {
+      "path": "mobile/jest.config.js",
+      "sha": "f5ff99503ce04bcaa2ad0aa65bfbf779f519bcf3",
+      "bytes": 145,
+      "text": true,
+      "lines": 5
+    },
+    {
+      "path": "mobile/package-lock.json",
+      "sha": "3ae05ffa1c318571888596c306a1b54771a16ab9",
+      "bytes": 396459,
+      "text": true,
+      "lines": 10704
+    },
+    {
+      "path": "mobile/package.json",
+      "sha": "1f0ee47e0471574f95e1124262f09e47f36565c5",
+      "bytes": 1067,
+      "text": true,
+      "lines": 38
+    },
+    {
+      "path": "mobile/src/MobileAuthApp.test.tsx",
+      "sha": "2c418903c8f1894eb3ba985a828f95f0c1667dc5",
+      "bytes": 8480,
+      "text": true,
+      "lines": 144
+    },
+    {
+      "path": "mobile/src/MobileAuthApp.tsx",
+      "sha": "ce766288d2ceb54a04225cd743ac4f65e7bfe53f",
+      "bytes": 3123,
+      "text": true,
+      "lines": 89
+    },
+    {
+      "path": "mobile/src/assets.d.ts",
+      "sha": "467a835d0b10ca9af58adaf72a84ae57c2d80b51",
+      "bytes": 146,
+      "text": true,
+      "lines": 6
+    },
+    {
+      "path": "mobile/src/auth/access-control.ts",
+      "sha": "6ff8f1df974f51dff0cdc449e5a821b4fd12f556",
+      "bytes": 3530,
+      "text": true,
+      "lines": 91
+    },
+    {
+      "path": "mobile/src/auth/api-client.test.ts",
+      "sha": "48b3c82a56443a76c96ff258de80bb50d28281d8",
+      "bytes": 3730,
+      "text": true,
+      "lines": 87
+    },
+    {
+      "path": "mobile/src/auth/api-client.ts",
+      "sha": "54392d5beaf9c7db23cc2b3d866ddefee4276ac7",
+      "bytes": 4524,
+      "text": true,
+      "lines": 132
+    },
+    {
+      "path": "mobile/src/auth/auth-service.ts",
+      "sha": "abf156339ab9b6143a5e1496a052d0f0f895b57d",
+      "bytes": 3754,
+      "text": true,
+      "lines": 123
+    },
+    {
+      "path": "mobile/src/auth/errors.ts",
+      "sha": "386e53fd0e9f9f9c9ab72122032dc7e44925407d",
+      "bytes": 522,
+      "text": true,
+      "lines": 20
+    },
+    {
+      "path": "mobile/src/auth/secure-token-store.test.ts",
+      "sha": "8d07c068fc5221987cbf322ece83014706ddaba9",
+      "bytes": 2801,
+      "text": true,
+      "lines": 69
+    },
+    {
+      "path": "mobile/src/auth/secure-token-store.ts",
+      "sha": "914d7f6a6ec6c94013c595dece9ca328262fd289",
+      "bytes": 2767,
+      "text": true,
+      "lines": 99
+    },
+    {
+      "path": "mobile/src/auth/types.ts",
+      "sha": "aa8c6c289c63035d6e2850b4f0fa4ec8dc16f8d5",
+      "bytes": 1043,
+      "text": true,
+      "lines": 41
+    },
+    {
+      "path": "mobile/src/screens/AuthenticatedScreen.tsx",
+      "sha": "1bddd122a2c5d6dc7779b24f4a079bc88f1ec758",
+      "bytes": 7255,
+      "text": true,
+      "lines": 141
+    },
+    {
+      "path": "mobile/src/screens/LoginScreen.tsx",
+      "sha": "a1f4deb34ec8aef16af4a022ee584589875e6630",
+      "bytes": 12090,
+      "text": true,
+      "lines": 311
+    },
+    {
+      "path": "mobile/src/test/setup.ts",
+      "sha": "d11d5ee94a55659e8f92cadc0bf098bf2c6d20b7",
+      "bytes": 165,
+      "text": true,
+      "lines": 6
+    },
+    {
+      "path": "mobile/src/theme.ts",
+      "sha": "6382e9906a63ebf14ac52674d120931a37a40728",
+      "bytes": 348,
+      "text": true,
+      "lines": 18
+    },
+    {
+      "path": "mobile/src/travel/MobileWorkspace.test.tsx",
+      "sha": "ff953cb7a77304d591d22348b22a29972656c27f",
+      "bytes": 6375,
+      "text": true,
+      "lines": 178
+    },
+    {
+      "path": "mobile/src/travel/MobileWorkspace.tsx",
+      "sha": "dc4c31b89d4dbb29ad35b44dbfb02ae1ffb81856",
+      "bytes": 27289,
+      "text": true,
+      "lines": 673
+    },
+    {
+      "path": "mobile/src/travel/expense-service.ts",
+      "sha": "5d3c1924cc7bc433ce1a5685a053f564da04e023",
+      "bytes": 2313,
+      "text": true,
+      "lines": 71
+    },
+    {
+      "path": "mobile/src/travel/receipt-media.test.ts",
+      "sha": "67c80d1fab9815e17762081b84d33edb10ee9f37",
+      "bytes": 2145,
+      "text": true,
+      "lines": 44
+    },
+    {
+      "path": "mobile/src/travel/receipt-media.ts",
+      "sha": "ac80fdb8fa33c589181f4e5f5e707b185650c207",
+      "bytes": 2202,
+      "text": true,
+      "lines": 61
+    },
+    {
+      "path": "mobile/src/travel/receipt-service.ts",
+      "sha": "d5ef51ce2150199114a935ffd0fdef3ddfd0e8f7",
+      "bytes": 2142,
+      "text": true,
+      "lines": 53
+    },
+    {
+      "path": "mobile/src/travel/services.test.ts",
+      "sha": "c5b4588daf272cb9e78c8549ed1f8f61397cf6ce",
+      "bytes": 8562,
+      "text": true,
+      "lines": 197
+    },
+    {
+      "path": "mobile/src/travel/trip-service.ts",
+      "sha": "0fd71c81e417f39670e4e2708a01ecab71047005",
+      "bytes": 3629,
+      "text": true,
+      "lines": 126
+    },
+    {
+      "path": "mobile/tsconfig.json",
+      "sha": "61d6b831501a136ff2ce94f70ddf4348dafe26b0",
+      "bytes": 211,
+      "text": true,
+      "lines": 9
+    },
+    {
+      "path": "package-lock.json",
+      "sha": "f5207ea4ce81805453943e4fabfb300e7d45c26c",
+      "bytes": 138265,
+      "text": true,
+      "lines": 3968
+    },
+    {
+      "path": "package.json",
+      "sha": "ab81ef77f603d30879ce41af772e993b958d701d",
+      "bytes": 1329,
+      "text": true,
+      "lines": 45
+    },
+    {
+      "path": "src/App.tsx",
+      "sha": "72fd5052a120e2973fe98056e5ba7219ebdcd104",
+      "bytes": 3964,
+      "text": true,
+      "lines": 65
+    },
+    {
+      "path": "src/assets/credly-wordmark.png",
+      "sha": "2bcea572254a7778fa0de53cbb66bb859f9dc0ad",
+      "bytes": 445021,
+      "text": false,
+      "lines": null
+    },
+    {
+      "path": "src/components/ScrollToTop.tsx",
+      "sha": "424e7fa19ed4fd4528d2ae4e0a29e1224d48838b",
+      "bytes": 232,
+      "text": true,
+      "lines": 12
+    },
+    {
+      "path": "src/components/auth/AuthCard.tsx",
+      "sha": "0c7bc17e70040fa43fecfba0f1a29cddc1f4b34b",
+      "bytes": 296,
+      "text": true,
+      "lines": 13
+    },
+    {
+      "path": "src/components/auth/AuthHeader.tsx",
+      "sha": "114422e4a9d68767dc48dda4a645acb011df5eca",
+      "bytes": 814,
+      "text": true,
+      "lines": 33
+    },
+    {
+      "path": "src/components/auth/AuthLayout.tsx",
+      "sha": "09f5b1a3a921b29162ebb0d710bb5739086d5f62",
+      "bytes": 619,
+      "text": true,
+      "lines": 23
+    },
+    {
+      "path": "src/components/auth/BrandLogo.tsx",
+      "sha": "77430af5a2b7a781a86a57bde4e6f5ff2e743613",
+      "bytes": 331,
+      "text": true,
+      "lines": 17
+    },
+    {
+      "path": "src/components/auth/Button.tsx",
+      "sha": "d6e7db8740cdc654c595b156059f931a970c0ca1",
+      "bytes": 722,
+      "text": true,
+      "lines": 31
+    },
+    {
+      "path": "src/components/auth/FeedbackMessage.tsx",
+      "sha": "59d6153129c17e7bd9e830d4a3e74e9255b7fdfb",
+      "bytes": 478,
+      "text": true,
+      "lines": 18
+    },
+    {
+      "path": "src/components/auth/FormField.tsx",
+      "sha": "fb42044c954a107b186f483370a051ff50c85395",
+      "bytes": 1201,
+      "text": true,
+      "lines": 39
+    },
+    {
+      "path": "src/components/auth/PasswordField.tsx",
+      "sha": "9481700a9518e0def9ec2e70cb258b84f37fd5fb",
+      "bytes": 1018,
+      "text": true,
+      "lines": 35
+    },
+    {
+      "path": "src/components/auth/auth-components.css",
+      "sha": "6fa220db21cee361a3b5370d5f56074bf6e8cd2e",
+      "bytes": 13554,
+      "text": true,
+      "lines": 769
+    },
+    {
+      "path": "src/components/auth/icons.tsx",
+      "sha": "bd6cfc3c95744d6ed4ff3cc171abc9f040dd0682",
+      "bytes": 1696,
+      "text": true,
+      "lines": 71
+    },
+    {
+      "path": "src/components/landing/AccessLevelsSection.tsx",
+      "sha": "5b6c4bfe935c2029907633992405dcee4d8bd353",
+      "bytes": 2849,
+      "text": true,
+      "lines": 68
+    },
+    {
+      "path": "src/components/landing/CtaSection.tsx",
+      "sha": "425bd47efd8f20541505ff2e608535c8aab886bf",
+      "bytes": 789,
+      "text": true,
+      "lines": 22
+    },
+    {
+      "path": "src/components/landing/FeatureSection.tsx",
+      "sha": "487a0afabaf23e277ea3712c1241d2f3debf82bf",
+      "bytes": 1862,
+      "text": true,
+      "lines": 57
+    },
+    {
+      "path": "src/components/landing/HeroSection.tsx",
+      "sha": "8f51c36b1072d43ae54aa8a90059a094b6042ed2",
+      "bytes": 1067,
+      "text": true,
+      "lines": 30
+    },
+    {
+      "path": "src/components/landing/LandingFooter.tsx",
+      "sha": "729f77498073cde4fce8faf2bc3e26b0e6acce8e",
+      "bytes": 1079,
+      "text": true,
+      "lines": 29
+    },
+    {
+      "path": "src/components/landing/LandingHeader.tsx",
+      "sha": "ec9b152763d920579b4fc2f3ac195bc28c3442aa",
+      "bytes": 2789,
+      "text": true,
+      "lines": 74
+    },
+    {
+      "path": "src/components/landing/ProductMockup.tsx",
+      "sha": "cb0d643eea6453bdf82c69c3272801bcde05ff49",
+      "bytes": 581,
+      "text": true,
+      "lines": 19
+    },
+    {
+      "path": "src/components/landing/TestimonialsSection.tsx",
+      "sha": "fa5e4186cf71eaf469d5034a5932aa6248dbcbf5",
+      "bytes": 850,
+      "text": true,
+      "lines": 23
+    },
+    {
+      "path": "src/components/landing/TrustStrip.tsx",
+      "sha": "d94b4329d2a34012759467c22852b5cb6af558da",
+      "bytes": 517,
+      "text": true,
+      "lines": 16
+    },
+    {
+      "path": "src/components/landing/landing-data.ts",
+      "sha": "c230bec69dc74677304810e666e12be59fbd5b0f",
+      "bytes": 1422,
+      "text": true,
+      "lines": 41
+    },
+    {
+      "path": "src/components/landing/landing.css",
+      "sha": "c08229b2185e2de041f3e62d16f917ada24c085c",
+      "bytes": 16127,
+      "text": true,
+      "lines": 958
+    },
+    {
+      "path": "src/features/auth/AuthProvider.tsx",
+      "sha": "3f7accab80dbffe09ca20d2dcb2ec9bae6ac865a",
+      "bytes": 3219,
+      "text": true,
+      "lines": 119
+    },
+    {
+      "path": "src/features/auth/access-control.ts",
+      "sha": "a5f1bddf7e394661d80bad864a4cd44c0e9f4065",
+      "bytes": 8716,
+      "text": true,
+      "lines": 288
+    },
+    {
+      "path": "src/features/auth/auth-context-definition.ts",
+      "sha": "bce769696996edb870332231d3bf39a50552ed0a",
+      "bytes": 726,
+      "text": true,
+      "lines": 26
+    },
+    {
+      "path": "src/features/auth/auth.test.tsx",
+      "sha": "bd9c1237d1e26b6c9020a13fa0879f00e3915d5f",
+      "bytes": 14674,
+      "text": true,
+      "lines": 356
+    },
+    {
+      "path": "src/features/auth/components/LoginForm.tsx",
+      "sha": "ddc0e91fdd95b091c4c6d0a7726395faf7ecd70e",
+      "bytes": 5862,
+      "text": true,
+      "lines": 185
+    },
+    {
+      "path": "src/features/auth/components/ProtectedRoute.tsx",
+      "sha": "5497aa8470e1a1c681444193b07d450419dbe444",
+      "bytes": 1426,
+      "text": true,
+      "lines": 49
+    },
+    {
+      "path": "src/features/auth/components/RecoveryCodeForm.tsx",
+      "sha": "936c7d6d96df1b7696e8d1f02cba38d3decf6cc9",
+      "bytes": 6006,
+      "text": true,
+      "lines": 153
+    },
+    {
+      "path": "src/features/auth/components/RecoveryForm.tsx",
+      "sha": "113a8cdc8f31815d4b4f6b85a5d58f3fac08200c",
+      "bytes": 2825,
+      "text": true,
+      "lines": 93
+    },
+    {
+      "path": "src/features/auth/components/ResetPasswordForm.tsx",
+      "sha": "bc4d419bcfc89f5e8f58ceff21906737cb21c0a5",
+      "bytes": 3888,
+      "text": true,
+      "lines": 90
+    },
+    {
+      "path": "src/features/auth/config.ts",
+      "sha": "2226874c0de882624509f9977ae5e52ee900d723",
+      "bytes": 1023,
+      "text": true,
+      "lines": 39
+    },
+    {
+      "path": "src/features/auth/guards.test.tsx",
+      "sha": "844e6a1b50280a1e121ad39234cd56c054dea80a",
+      "bytes": 4865,
+      "text": true,
+      "lines": 129
+    },
+    {
+      "path": "src/features/auth/role-routing.ts",
+      "sha": "d0aba74c64eda3db3965b68a0e77b21a911a93cb",
+      "bytes": 648,
+      "text": true,
+      "lines": 21
+    },
+    {
+      "path": "src/features/auth/screens/AccessDeniedScreen.tsx",
+      "sha": "784fe777219b5291ec9813c1cc59a564c2d5b5a0",
+      "bytes": 985,
+      "text": true,
+      "lines": 26
+    },
+    {
+      "path": "src/features/auth/screens/AuthenticatedHomeScreen.tsx",
+      "sha": "0e30b6cb91b97e084b5079b76fc04fdc61ad968b",
+      "bytes": 7764,
+      "text": true,
+      "lines": 187
+    },
+    {
+      "path": "src/features/auth/screens/LoginScreen.tsx",
+      "sha": "ab6dca8bf238c8132c1e122c18ba23b4cc56ea9d",
+      "bytes": 851,
+      "text": true,
+      "lines": 29
+    },
+    {
+      "path": "src/features/auth/screens/RecoveryCodeScreen.tsx",
+      "sha": "f22e92f816ae048cfe6b8fc82baee7b8ccd854b2",
+      "bytes": 855,
+      "text": true,
+      "lines": 20
+    },
+    {
+      "path": "src/features/auth/screens/RecoveryScreen.tsx",
+      "sha": "f4afb5cda08c630babe2b4eefb30ba51d40e6b67",
+      "bytes": 1029,
+      "text": true,
+      "lines": 29
+    },
+    {
+      "path": "src/features/auth/screens/ResetPasswordScreen.tsx",
+      "sha": "0408e158dc42bce057df95c132ae80551a8499cf",
+      "bytes": 794,
+      "text": true,
+      "lines": 20
+    },
+    {
+      "path": "src/features/auth/services/api-client.test.ts",
+      "sha": "e78df7b88c107c8bd81af6b191ede5fdfc437d63",
+      "bytes": 7428,
+      "text": true,
+      "lines": 165
+    },
+    {
+      "path": "src/features/auth/services/api-client.ts",
+      "sha": "e8038a58e36366c94f98b3ebfd5bd9b9e45f916f",
+      "bytes": 4368,
+      "text": true,
+      "lines": 116
+    },
+    {
+      "path": "src/features/auth/services/auth-errors.ts",
+      "sha": "e608b7fdb5c051460dd196917b1f4b197ce4984a",
+      "bytes": 809,
+      "text": true,
+      "lines": 31
+    },
+    {
+      "path": "src/features/auth/services/auth-service.ts",
+      "sha": "632211c5fc21460f5b3c6fbac727f3ad84c392d5",
+      "bytes": 3022,
+      "text": true,
+      "lines": 97
+    },
+    {
+      "path": "src/features/auth/services/token-store.ts",
+      "sha": "91e3059b6556817cde890d49ddeb42012432c67b",
+      "bytes": 2082,
+      "text": true,
+      "lines": 72
+    },
+    {
+      "path": "src/features/auth/types/auth.ts",
+      "sha": "d958e6bd496d52e2d48820ed539bf089a10ce961",
+      "bytes": 987,
+      "text": true,
+      "lines": 40
+    },
+    {
+      "path": "src/features/auth/use-auth.ts",
+      "sha": "6af5cc1f7290a350ad18f84dffb690519e20233a",
+      "bytes": 261,
+      "text": true,
+      "lines": 8
+    },
+    {
+      "path": "src/features/auth/validation.ts",
+      "sha": "29f293f8cbf9938d36aa92af0bde5a099cc9f369",
+      "bytes": 700,
+      "text": true,
+      "lines": 24
+    },
+    {
+      "path": "src/features/onboarding/categories/CategoryManager.tsx",
+      "sha": "31ed3a45383f698ce5d716ba1998668c1a79939a",
+      "bytes": 6350,
+      "text": true,
+      "lines": 59
+    },
+    {
+      "path": "src/features/onboarding/categories/category-service.ts",
+      "sha": "b26d67700e53f55df2ceaffd95d1aff62c391324",
+      "bytes": 1687,
+      "text": true,
+      "lines": 22
+    },
+    {
+      "path": "src/features/onboarding/categories/types.ts",
+      "sha": "ce2a0ef46fd5eb111f52b19bb3b9b4ff45d7f59d",
+      "bytes": 282,
+      "text": true,
+      "lines": 4
+    },
+    {
+      "path": "src/features/onboarding/invitations/InvitationManager.tsx",
+      "sha": "2515355b62943790d472222005fa8b3cd31370bb",
+      "bytes": 4850,
+      "text": true,
+      "lines": 59
+    },
+    {
+      "path": "src/features/onboarding/invitations/invitation-service.ts",
+      "sha": "c73e7922318bdf12fb9e310d097e3acad1e235f0",
+      "bytes": 796,
+      "text": true,
+      "lines": 16
+    },
+    {
+      "path": "src/features/onboarding/invitations/types.ts",
+      "sha": "e575dc803fada98910da708b04e08034eeabecd7",
+      "bytes": 358,
+      "text": true,
+      "lines": 4
+    },
+    {
+      "path": "src/features/onboarding/onboarding-progress.ts",
+      "sha": "dc2b963034b87e5f4ce25faee6dfbb7e8561124a",
+      "bytes": 528,
+      "text": true,
+      "lines": 16
+    },
+    {
+      "path": "src/features/onboarding/onboarding-service.ts",
+      "sha": "3bf848fd0ac14c33e58b8f16f89478268e488a11",
+      "bytes": 1736,
+      "text": true,
+      "lines": 22
+    },
+    {
+      "path": "src/features/onboarding/screens/OnboardingPage.tsx",
+      "sha": "e9a12e721b0c9db2de69e6833b9f5864325dbc82",
+      "bytes": 8091,
+      "text": true,
+      "lines": 121
+    },
+    {
+      "path": "src/features/policies/components/PolicyReadinessSummary.tsx",
+      "sha": "efde1e27a740ad07d63eb3fe3a630aed2b14103f",
+      "bytes": 1966,
+      "text": true,
+      "lines": 52
+    },
+    {
+      "path": "src/features/policies/components/PolicyRuleGroups.tsx",
+      "sha": "6367bd131cd088c1aaa76bec6dead46eae0a1106",
+      "bytes": 3415,
+      "text": true,
+      "lines": 104
+    },
+    {
+      "path": "src/features/policies/components/RuleForm.tsx",
+      "sha": "4eedbc405c134e89ab7698925db9307f528c4078",
+      "bytes": 5255,
+      "text": true,
+      "lines": 120
+    },
+    {
+      "path": "src/features/policies/screens/PoliciesPage.test.tsx",
+      "sha": "8b3744cbf76fb1b0964891fcfcaca6002eed6e43",
+      "bytes": 7260,
+      "text": true,
+      "lines": 166
+    },
+    {
+      "path": "src/features/policies/screens/PoliciesPage.tsx",
+      "sha": "1fa6691ebc0a10111033e1c035c16ea19fc8d85c",
+      "bytes": 12075,
+      "text": true,
+      "lines": 306
+    },
+    {
+      "path": "src/features/policies/screens/PolicySimulatorPage.tsx",
+      "sha": "7adb7bb12155521ea5bfa85b24b0030be953a4b4",
+      "bytes": 8682,
+      "text": true,
+      "lines": 82
+    },
+    {
+      "path": "src/features/policies/services/policy-service.test.ts",
+      "sha": "97595d74dd33e9ff721e6bcb3c022c55a63cac5a",
+      "bytes": 1591,
+      "text": true,
+      "lines": 38
+    },
+    {
+      "path": "src/features/policies/services/policy-service.ts",
+      "sha": "31604eb9edb5939942801f54fae311456ae62620",
+      "bytes": 1704,
+      "text": true,
+      "lines": 56
+    },
+    {
+      "path": "src/features/policies/simulation/policy-simulation-service.ts",
+      "sha": "7b1a931b1ee4fffa5f8331b58baadb0708c39cea",
+      "bytes": 898,
+      "text": true,
+      "lines": 10
+    },
+    {
+      "path": "src/features/policies/simulation/types.ts",
+      "sha": "0537cf4f77efadabfbfb2971fb68c193d579d893",
+      "bytes": 1296,
+      "text": true,
+      "lines": 9
+    },
+    {
+      "path": "src/features/policies/types.ts",
+      "sha": "7653d7d00a85d25cbccede368a4f0f1967a46e39",
+      "bytes": 1004,
+      "text": true,
+      "lines": 44
+    },
+    {
+      "path": "src/features/policies/validation.test.ts",
+      "sha": "3e96b262b702ca8d4a40070ddd3180dfc1c0dde6",
+      "bytes": 1609,
+      "text": true,
+      "lines": 55
+    },
+    {
+      "path": "src/features/policies/validation.ts",
+      "sha": "8492d76b4086e2e305ca87c9b9774f13515e78c9",
+      "bytes": 1947,
+      "text": true,
+      "lines": 62
+    },
+    {
+      "path": "src/features/sprint3/Sprint3Screens.test.tsx",
+      "sha": "85ccdf61e941ab939cb367ba0e4075dca2691e73",
+      "bytes": 12836,
+      "text": true,
+      "lines": 123
+    },
+    {
+      "path": "src/features/sprint3/Sprint3Services.test.ts",
+      "sha": "af58b01cc7c4930ee13c36c797ba6f62fdc0d2c2",
+      "bytes": 4749,
+      "text": true,
+      "lines": 61
+    },
+    {
+      "path": "src/features/sprint3/components/AppPageLayout.tsx",
+      "sha": "3308750c2d601b73652dac83c1e053edb3d8040c",
+      "bytes": 2419,
+      "text": true,
+      "lines": 80
+    },
+    {
+      "path": "src/features/sprint3/components/FeatureContractNotice.tsx",
+      "sha": "8be138e82b9ca0ec13b8ac3a639358c2f3cc2ab5",
+      "bytes": 689,
+      "text": true,
+      "lines": 30
+    },
+    {
+      "path": "src/features/sprint3/error-message.ts",
+      "sha": "c8b6027ce41a92cd6d3c075ec0baee1a6ff2ae23",
+      "bytes": 400,
+      "text": true,
+      "lines": 12
+    },
+    {
+      "path": "src/features/sprint3/sprint3.css",
+      "sha": "08b26a742cf4c907b00d3238e1af3cd881a414f8",
+      "bytes": 13412,
+      "text": true,
+      "lines": 769
+    },
+    {
+      "path": "src/features/super-admin/SuperAdminDashboardPage.tsx",
+      "sha": "e828234971510ccffdce3d2f753e232c57bf0ad5",
+      "bytes": 2913,
+      "text": true,
+      "lines": 63
+    },
+    {
+      "path": "src/features/super-admin/dashboard-service.ts",
+      "sha": "9161eb65083984d77126b4d9b70594c3dc72e047",
+      "bytes": 1334,
+      "text": true,
+      "lines": 34
+    },
+    {
+      "path": "src/features/super-admin/dashboard.css",
+      "sha": "0591cdb6950d16548216622224fb24ba610e3ab8",
+      "bytes": 427,
+      "text": true,
+      "lines": 5
+    },
+    {
+      "path": "src/features/super-admin/dashboard.test.tsx",
+      "sha": "a02044ff37488f24e7b70a0c498546debcbb46b7",
+      "bytes": 3681,
+      "text": true,
+      "lines": 77
+    },
+    {
+      "path": "src/features/tenants/components/TenantSettingsForm.tsx",
+      "sha": "3882d8fd52c8936c42c6bd5a1e3a140aee2f112a",
+      "bytes": 5259,
+      "text": true,
+      "lines": 87
+    },
+    {
+      "path": "src/features/tenants/screens/TenantSettingsPage.tsx",
+      "sha": "6b6d42f0dfadb1fb8a0b6036667a70cf8f125e48",
+      "bytes": 563,
+      "text": true,
+      "lines": 15
+    },
+    {
+      "path": "src/features/tenants/screens/TenantStatusPage.tsx",
+      "sha": "915cd2d849703ae1dcbb787bdd204cfe0fda7fef",
+      "bytes": 5094,
+      "text": true,
+      "lines": 66
+    },
+    {
+      "path": "src/features/tenants/services/tenant-service.ts",
+      "sha": "d8d8009a4e1952f4412b8376c8f3be90a4f8f69a",
+      "bytes": 1669,
+      "text": true,
+      "lines": 26
+    },
+    {
+      "path": "src/features/tenants/types.ts",
+      "sha": "4ee41008f2809ce000b820701ed844fe746f17cc",
+      "bytes": 599,
+      "text": true,
+      "lines": 10
+    },
+    {
+      "path": "src/main.tsx",
+      "sha": "659f96f18b8c2ccc754f787af66359f4a312b899",
+      "bytes": 398,
+      "text": true,
+      "lines": 15
+    },
+    {
+      "path": "src/pages/LandingPage.tsx",
+      "sha": "74d496d86ad0cf0a2072c25750f056e96e44b92e",
+      "bytes": 1026,
+      "text": true,
+      "lines": 27
+    },
+    {
+      "path": "src/pages/landing.test.tsx",
+      "sha": "f560d2dfc98b82db4df9e929e2853396ecff753b",
+      "bytes": 2815,
+      "text": true,
+      "lines": 76
+    },
+    {
+      "path": "src/styles/global.css",
+      "sha": "4d41a15cb2d17b1d64eeb655721469e0b4b9c6f9",
+      "bytes": 1265,
+      "text": true,
+      "lines": 83
+    },
+    {
+      "path": "src/test/setup.ts",
+      "sha": "09a7e8eb25778ebaffd5de6e1c795bb66b3f2982",
+      "bytes": 276,
+      "text": true,
+      "lines": 13
+    },
+    {
+      "path": "src/theme/tokens.css",
+      "sha": "f9cf3844f5b8a9a5a7b5f9f7d56b694b137fe9b1",
+      "bytes": 980,
+      "text": true,
+      "lines": 36
+    },
+    {
+      "path": "src/vite-env.d.ts",
+      "sha": "17aa3487966551cf43207b195e622bee1a799512",
+      "bytes": 161,
+      "text": true,
+      "lines": 9
+    },
+    {
+      "path": "tsconfig.app.json",
+      "sha": "613844c50b8886dd49088f2af2efd79abbfcb95e",
+      "bytes": 569,
+      "text": true,
+      "lines": 21
+    },
+    {
+      "path": "tsconfig.json",
+      "sha": "1ffef600d959ec9e396d5a260bd3f5b927b2cef8",
+      "bytes": 119,
+      "text": true,
+      "lines": 7
+    },
+    {
+      "path": "tsconfig.node.json",
+      "sha": "3137513afb30e8b0a6a0eeefaf9dd4e506c0f8ec",
+      "bytes": 361,
+      "text": true,
+      "lines": 15
+    },
+    {
+      "path": "vite.config.ts",
+      "sha": "6a5caa03875fad8081c145671126c1da6c4dd784",
+      "bytes": 638,
+      "text": true,
+      "lines": 28
+    }
+  ],
+  "scope": "Inventário completo da revisão e histórico remoto; revisão semântica concentrada nos contratos e fluxos afetados. Não equivale à inspeção manual linha a linha de todos os commits."
+}

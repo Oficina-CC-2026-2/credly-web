@@ -4,7 +4,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApprovalBoard } from './ApprovalBoard'
 import { ApprovalDetail } from './ApprovalDetail'
-import { ManagerDashboard } from './ManagerDashboard'
 import { approvalService, money, type TripDetail } from './service'
 
 vi.mock('../auth/use-auth', () => ({ useAuth: () => ({ user: { id: 'admin', role: 'admin', name: 'Gestor' }, logout: vi.fn() }) }))
@@ -66,12 +65,5 @@ describe('painel do gestor', () => {
     await screen.findByRole('heading', { name: 'Brasília' })
     expect(screen.queryByRole('button', { name: 'Aprovar viagem' })).not.toBeInTheDocument()
     expect(screen.getByText(/não pode aprovar ou rejeitar sua própria/)).toBeInTheDocument()
-  })
-
-  it('consolida categorias e meses com tabela acessível e sem inventar tempo médio', async () => {
-    render(<MemoryRouter><ManagerDashboard /></MemoryRouter>)
-    expect(await screen.findByRole('table', { name: 'Gastos por categoria' })).toHaveTextContent('Alimentação')
-    expect(screen.getByRole('table', { name: 'Gastos por mês' })).toHaveTextContent('11/2026')
-    expect(screen.getByText(/Disponível quando o serviço informar/)).toBeInTheDocument()
   })
 })

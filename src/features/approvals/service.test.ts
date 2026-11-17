@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ApiClient } from '../auth/services/api-client'
 import { ApiError } from '../auth/services/auth-errors'
-import { ApprovalService } from './service'
+import { ApprovalService, duration } from './service'
 
 function service(request: ReturnType<typeof vi.fn>) {
   return new ApprovalService({ request } as unknown as ApiClient)
@@ -39,5 +39,26 @@ describe('contratos de aprovação', () => {
     expect(request).toHaveBeenCalledWith('/uploads/receipts/read', {
       method: 'POST', authenticated: true, body: JSON.stringify({ object_key: 'tenant/receipts/nota.jpg' }),
     })
+  })
+
+  it('pede o dashboard agregado com o período em AAAA-MM e sem tenant na query (S6-06)', async () => {
+    const request = vi.fn().mockResolvedValue({})
+    const client = service(request)
+    await client.dashboard()
+    await client.dashboard('2026-06', '2026-11')
+    await client.dashboard('', '2026-11')
+    expect(request.mock.calls).toEqual([
+      ['/analytics/dashboard', { authenticated: true }],
+      ['/analytics/dashboard?from=2026-06&to=2026-11', { authenticated: true }],
+      ['/analytics/dashboard?to=2026-11', { authenticated: true }],
+    ])
+  })
+
+  it('formata o tempo de aprovação em minutos, horas ou dias', () => {
+    expect(duration(30)).toBe('1 min')
+    expect(duration(1800)).toBe('30 min')
+    expect(duration(5400)).toBe('1,5 h')
+    expect(duration(42000)).toBe('11,7 h')
+    expect(duration(3 * 86400)).toBe('3 dias')
   })
 })

@@ -14,6 +14,12 @@ beforeEach(() => {
   vi.spyOn(approvalService, 'list').mockResolvedValue([trip])
   vi.spyOn(approvalService, 'details').mockResolvedValue([trip])
   vi.spyOn(approvalService, 'people').mockResolvedValue([{ id: 'person', name: 'Pessoa Teste' }])
+  vi.spyOn(approvalService, 'dashboard').mockResolvedValue({
+    period: { start: '2026-06', end: '2026-11', timezone: 'America/Sao_Paulo' }, currency: 'BRL', amount: '0.00', expense_count: 0,
+    by_category: [], by_month: [{ month: '2026-11', amount: '0.00', expense_count: 0 }],
+    pending_approval: { count: 1, amount: '0.00', oldest: [{ trip_id: 't1', user_name: 'Pessoa Teste', origin_city: 'Recife', end_date: '2026-11-02', submitted_at: '2026-11-03T10:00:00Z', waiting_seconds: 7200, amount: '0.00' }] },
+    approval_time: { average_seconds: null, decided_trips: 0, by_month: [] },
+  })
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -42,7 +48,7 @@ describe('S6-14 acessibilidade das telas principais', () => {
   })
   it('dashboard expõe gráficos como tabelas acessíveis', async () => {
     render(<MemoryRouter><ManagerDashboard /></MemoryRouter>)
-    await screen.findByText('0 despesas · inclui todas as avaliações de política')
+    await screen.findByText('0 despesas · sem despesas ou viagens rejeitadas')
     await audit()
   })
   it('paleta de texto e estados tem contraste mínimo de 4,5:1', () => {

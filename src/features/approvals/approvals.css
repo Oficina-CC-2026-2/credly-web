@@ -82,9 +82,18 @@
 .approval-chart-table td { width: 60%; color: #14213d; text-align: right; }
 .approval-chart-track { display: block; height: 7px; border-radius: 4px; background: #eef0ff; margin-top: 10px; overflow: hidden; }
 .approval-chart-track > span { display: block; height: 100%; background: var(--brand-primary); border-radius: 4px; }
+.approval-period { margin: 16px 0 0; color: #536079; font-size: 13px; }
+.approval-queue { margin-top: 24px; }
+.approval-queue ul { list-style: none; margin: 16px 0 0; padding: 0; }
+.approval-queue li { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid #eef0f5; font-size: 13px; color: #14213d; }
+.approval-queue li > div { display: grid; gap: 4px; }
+.approval-queue li > div:nth-child(2) { text-align: right; }
+.approval-queue li span { color: #536079; }
 @media (max-width: 1150px) { .approval-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) {
   .approval-board, .approval-dashboard-grid, .approval-metrics { grid-template-columns: 1fr; }
+  .approval-queue li { grid-template-columns: 1fr; gap: 8px; }
+  .approval-queue li > div:nth-child(2) { text-align: left; }
   .approval-toolbar > label { flex: 1 1 100%; }
   .approval-toolbar > .button { width: 100%; }
   .approval-toolbar { padding: 16px; }

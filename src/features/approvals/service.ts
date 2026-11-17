@@ -20,6 +20,18 @@ export type OcrResult = {
   extraction: { amount: string | null; category_id: string | null; expense_date: string | null; confidence: string | number | null } | null
 }
 
+export type ManagerDashboardData = {
+  period: { start: string; end: string; timezone: string }
+  currency: 'BRL'; amount: string; expense_count: number
+  by_category: { category_id: string; category_name: string; amount: string; expense_count: number }[]
+  by_month: { month: string; amount: string; expense_count: number }[]
+  pending_approval: {
+    count: number; amount: string
+    oldest: { trip_id: string; user_name: string; origin_city: string; end_date: string | null; submitted_at: string | null; waiting_seconds: number | null; amount: string }[]
+  }
+  approval_time: { average_seconds: number | null; decided_trips: number; by_month: { month: string; average_seconds: number | null; decided_trips: number }[] }
+}
+
 export class ApprovalService {
   constructor(private readonly api = new ApiClient()) {}
 
@@ -34,6 +46,12 @@ export class ApprovalService {
       page += 1
     }
     return trips
+  }
+
+  // S6-06: indicadores agregados na API; `from`/`to` em AAAA-MM, vazio usa os últimos 6 meses.
+  dashboard(from = '', to = '') {
+    const query = new URLSearchParams(Object.entries({ from, to }).filter(([, value]) => value))
+    return this.api.request<ManagerDashboardData>(`/analytics/dashboard${query.size ? `?${query}` : ''}`, { authenticated: true })
   }
 
   people() { return this.api.request<Person[]>('/users', { authenticated: true }) }
@@ -78,6 +96,13 @@ export class ApprovalService {
 export const approvalService = new ApprovalService()
 export const money = (value: string | number) => Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 export const date = (value: string) => value.slice(0, 10).split('-').reverse().join('/')
+export const monthLabel = (value: string) => value.split('-').reverse().join('/')
+export function duration(seconds: number) {
+  const hours = seconds / 3600
+  if (hours < 1) return `${Math.max(1, Math.round(seconds / 60))} min`
+  const format = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+  return hours < 48 ? `${format(hours)} h` : `${format(hours / 24)} dias`
+}
 export const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Não foi possível concluir. Tente novamente.'
 export const statusLabels: Record<TripStatus, string> = {
   aberta: 'Aberta', encerrada: 'Encerrada', aguardando_aprovacao: 'Aguardando', em_analise: 'Em análise', aprovada: 'Aprovada', rejeitada: 'Rejeitada',

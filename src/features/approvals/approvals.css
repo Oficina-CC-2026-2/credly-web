@@ -1,7 +1,7 @@
 .approval-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; padding: 20px; background: #fff; border: 1px solid #e3e6f0; border-radius: 14px; }
 .approval-toolbar label, .approval-decision label { display: grid; gap: 8px; color: #334155; font-size: 13px; font-weight: 600; }
 .approval-search { flex: 1; min-width: 220px; }
-.approval-toolbar input, .approval-decision textarea { min-height: 44px; border: 1px solid #a6afc2; border-radius: 8px; padding: 10px 12px; color: #14213d; background: #fff; font: inherit; }
+.approval-toolbar input, .approval-decision textarea { min-height: 44px; border: 1px solid var(--border-input); border-radius: 8px; padding: 10px 12px; color: #14213d; background: #fff; font: inherit; }
 .approval-toolbar input { width: 100%; }
 .approval-toolbar > .button { width: auto; margin-left: auto; }
 .approval-text-button { min-height: 44px; border: 0; background: none; color: var(--brand-primary); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

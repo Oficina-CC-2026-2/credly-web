@@ -10,6 +10,8 @@
   --text-muted: #626a7a;
   --border-default: #bfbfbf;
   --border-strong: #9da4af;
+  /* S6-14 · WCAG 1.4.11: borda de campo com contraste >= 3:1 sobre o branco (3,35:1). */
+  --border-input: #868d98;
   --feedback-error: #b42318;
   --feedback-error-bg: #fff4f2;
   --feedback-success: #16734a;

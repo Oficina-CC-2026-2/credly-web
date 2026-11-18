@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { MemoryRouter } from 'react-router-dom'
@@ -60,5 +60,66 @@ describe('S6-14 acessibilidade das telas principais', () => {
       const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a)
       expect((values[0] + .05) / (values[1] + .05)).toBeGreaterThanOrEqual(4.5)
     }
+  })
+  it('borda dos campos (--border-input) tem contraste mínimo de 3:1 com o fundo', () => {
+    function luminance(hex: string) {
+      const channels = hex.match(/\w\w/g)!.map((value) => parseInt(value, 16) / 255).map((value) => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+      return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722
+    }
+    for (const [border, background] of [['868d98', 'ffffff'], ['868d98', 'f1f3f8']]) {
+      const values = [luminance(border), luminance(background)].sort((a, b) => b - a)
+      expect((values[0] + .05) / (values[1] + .05)).toBeGreaterThanOrEqual(3)
+    }
+  })
+  it('cada tela informa o próprio título na aba do navegador', async () => {
+    const { unmount } = render(<MemoryRouter><LoginScreen profile="adminFinance" /></MemoryRouter>)
+    expect(document.title).toBe('Entrar como Admin/Financeiro | Credly')
+    unmount()
+    const board = render(<MemoryRouter><ApprovalBoard /></MemoryRouter>)
+    await screen.findByRole('region', { name: 'Aguardando' })
+    expect(document.title).toBe('Aprovações | Credly')
+    board.unmount()
+    render(<MemoryRouter><ManagerDashboard /></MemoryRouter>)
+    await screen.findByText('0 despesas · sem despesas ou viagens rejeitadas')
+    expect(document.title).toBe('Gastos do seu time | Credly')
+  })
+  it('ao sair da tela, o título volta ao anterior em vez de ficar com um nome errado', () => {
+    document.title = 'Credly | Acesso'
+    const { unmount } = render(<MemoryRouter><LoginScreen profile="adminFinance" /></MemoryRouter>)
+    expect(document.title).toBe('Entrar como Admin/Financeiro | Credly')
+    unmount()
+    expect(document.title).toBe('Credly | Acesso')
+  })
+  it('telas internas têm atalho para o conteúdo, com cabeçalho e menu fora do main', async () => {
+    render(<MemoryRouter><ApprovalBoard /></MemoryRouter>)
+    await screen.findByRole('region', { name: 'Aguardando' })
+    expect(screen.getByRole('link', { name: 'Pular para o conteúdo' })).toHaveAttribute('href', '#main-content')
+    const main = screen.getByRole('main')
+    expect(main).toHaveAttribute('id', 'main-content')
+    expect(within(main).queryByRole('navigation')).not.toBeInTheDocument()
+    expect(within(main).getByRole('heading', { level: 1, name: 'Aprovações' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Credly, ir para a área inicial' })).toBeInTheDocument()
+  })
+  it('"Atualizar" do Kanban continua com o foco enquanto recarrega', async () => {
+    render(<MemoryRouter><ApprovalBoard /></MemoryRouter>)
+    await screen.findByRole('region', { name: 'Aguardando' })
+    vi.mocked(approvalService.list).mockReturnValueOnce(new Promise(() => {}))
+    const refresh = screen.getByRole('button', { name: 'Atualizar' })
+    await userEvent.click(refresh)
+    expect(refresh).toHaveAttribute('aria-disabled', 'true')
+    expect(refresh).toHaveFocus()
+    await userEvent.click(refresh)
+    expect(approvalService.list).toHaveBeenCalledTimes(2)
+  })
+  it('"Atualizar dados" do dashboard continua com o foco enquanto recarrega', async () => {
+    render(<MemoryRouter><ManagerDashboard /></MemoryRouter>)
+    await screen.findByText('0 despesas · sem despesas ou viagens rejeitadas')
+    vi.mocked(approvalService.dashboard).mockReturnValueOnce(new Promise(() => {}))
+    const refresh = screen.getByRole('button', { name: 'Atualizar dados' })
+    await userEvent.click(refresh)
+    expect(refresh).toHaveAttribute('aria-disabled', 'true')
+    expect(refresh).toHaveFocus()
+    await userEvent.click(refresh)
+    expect(approvalService.dashboard).toHaveBeenCalledTimes(2)
   })
 })

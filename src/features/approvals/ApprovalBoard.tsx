@@ -39,7 +39,7 @@ export function ApprovalBoard() {
 
   return (
     <AppPageLayout eyebrow="Gestão de reembolsos" title="Aprovações" description="Cada viagem, do envio à decisão. Revise os comprovantes e os pontos de atenção do seu time."
-      actions={<Button variant="secondary" onClick={reload} disabled={loading}>Atualizar</Button>}>
+      actions={<Button variant="secondary" onClick={() => { if (!loading) reload() }} aria-disabled={loading}>Atualizar</Button>}>
       <div className="approval-toolbar" role="search" aria-label="Filtrar aprovações">
         <label className="approval-search">Buscar viagem ou colaborador<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cidade ou nome do colaborador" type="search" /></label>
         <label>Início do período<input type="date" value={start} onChange={(event) => setStart(event.target.value)} /></label>

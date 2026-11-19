@@ -1,8 +1,8 @@
 import { MobileApiClient, mobileApiClient } from '../auth/api-client'
 import type { PolicyStatus } from './expense-service'
 
-/** Estados da nota publicados pelo servidor (S5-03): `receipt.ocr_status`. */
-export type OcrStatus = 'pendente' | 'processando' | 'concluido' | 'falhou'
+/** Estados da nota publicados pelo servidor (ReceiptOcrStatus): `receipt.ocr_status`. */
+export type OcrStatus = 'pendente' | 'processando' | 'concluido' | 'falhou' | 'erro'
 
 /** Sugestões normalizadas do OCR; campos não lidos chegam nulos. */
 export type OcrExtraction = {
@@ -67,7 +67,7 @@ type ExpenseResponse = {
   policy_reasons: unknown
 }
 
-const OCR_STATUSES: OcrStatus[] = ['pendente', 'processando', 'concluido', 'falhou']
+const OCR_STATUSES: OcrStatus[] = ['pendente', 'processando', 'concluido', 'falhou', 'erro']
 const POLICY_STATUSES: PolicyStatus[] = ['conforme', 'alerta', 'violacao']
 
 export function parseOcrStatus(value: unknown): OcrStatus | null {

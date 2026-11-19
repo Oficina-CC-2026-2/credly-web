@@ -1,0 +1,16 @@
+.tenant-pending-note {
+  max-width: 260px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.tenant-row .table-actions {
+  flex-wrap: wrap;
+}
+
+.tenant-row .table-actions .button {
+  width: auto;
+  margin-top: 0;
+}

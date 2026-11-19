@@ -16,6 +16,18 @@ export type ExpenseInput = {
   amount: string
   expenseDate: string
   objectKey?: string
+  /** UUID estável da tentativa de envio: o backend responde 200 repetido em vez de duplicar a despesa. */
+  idempotencyKey?: string
+}
+
+/** UUID v4 para `idempotency_key` (o Hermes pode não ter `crypto.randomUUID`). */
+export function newIdempotencyKey(): string {
+  const webCrypto = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto
+  if (typeof webCrypto?.randomUUID === 'function') return webCrypto.randomUUID()
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16)
+    return (char === 'x' ? random : (random & 0x3) | 0x8).toString(16)
+  })
 }
 
 type ExpenseResponse = {
@@ -52,6 +64,7 @@ export class HttpExpenseService implements ExpenseService {
           category_id: input.categoryId,
           amount: input.amount,
           expense_date: input.expenseDate,
+          ...(input.idempotencyKey ? { idempotency_key: input.idempotencyKey } : {}),
           ...(input.objectKey ? { object_key: input.objectKey, has_receipt: true } : { has_receipt: false }),
         }),
       },

@@ -1,0 +1,18 @@
+/* Campos dentro dos diálogos de confirmação (ModalDialog) */
+.confirm-dialog form .field-group {
+  margin-bottom: 14px;
+}
+
+.confirm-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 10px;
+  font-weight: 700;
+}
+
+.confirm-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand-primary);
+}

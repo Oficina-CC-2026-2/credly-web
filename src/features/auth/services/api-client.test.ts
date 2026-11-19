@@ -106,14 +106,31 @@ describe('integração HTTP de autenticação', () => {
     await expect(client.request('/auth/login')).rejects.toBeInstanceOf(ApiUnavailableError)
   })
 
-  it('trata 403 como bloqueio de autorização sem expor detalhes internos', async () => {
-    const fetcher = vi.fn().mockResolvedValue(jsonResponse({ detail: 'internal policy name' }, 403))
-    const client = new ApiClient('/api', fetcher as typeof fetch)
+  it('mostra o detalhe do backend em 403, 422 e 503', async () => {
+    const cases: Array<[number, unknown, string]> = [
+      [403, { detail: 'Tenant suspenso' }, 'Tenant suspenso'],
+      [403, { detail: 'O gestor não pode decidir a própria viagem' }, 'O gestor não pode decidir a própria viagem'],
+      [422, { detail: [{ loc: ['body', 'email'], msg: 'campo obrigatório' }, { loc: ['query', 'page'], msg: 'inválido' }] }, 'email: campo obrigatório; page: inválido'],
+      [503, { detail: 'Trilha de auditoria indisponível; a decisão não foi registrada' }, 'Trilha de auditoria indisponível; a decisão não foi registrada'],
+    ]
+    for (const [status, body, message] of cases) {
+      const fetcher = vi.fn().mockResolvedValue(jsonResponse(body, status))
+      const client = new ApiClient('/api', fetcher as typeof fetch)
+      await expect(client.request('/private')).rejects.toMatchObject({ status, message })
+    }
+  })
 
-    await expect(client.request('/private')).rejects.toMatchObject({
-      status: 403,
-      message: 'Você não tem permissão para realizar esta ação.',
-    })
+  it('usa texto genérico quando 403, 422 ou 503 vêm sem detalhe', async () => {
+    const cases: Array<[number, string]> = [
+      [403, 'Você não tem permissão para realizar esta ação.'],
+      [422, 'Confira os dados informados e tente novamente.'],
+      [503, 'O serviço está temporariamente indisponível. Tente novamente em instantes.'],
+    ]
+    for (const [status, message] of cases) {
+      const fetcher = vi.fn().mockResolvedValue(jsonResponse({}, status))
+      const client = new ApiClient('/api', fetcher as typeof fetch)
+      await expect(client.request('/private')).rejects.toMatchObject({ status, message })
+    }
   })
 
   it('cancela uma requisição que excede o timeout', async () => {
@@ -133,6 +150,26 @@ describe('integração HTTP de autenticação', () => {
       status: 502,
       message: 'A API retornou uma resposta inesperada.',
     })
+  })
+
+  it('não força Content-Type JSON em envio multipart', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => jsonResponse({ ok: true }))
+    const client = new ApiClient('/api', fetcher)
+    const body = new FormData()
+    body.append('file', new Blob(['nome,email'], { type: 'text/csv' }), 'usuarios.csv')
+
+    await client.request('/users/import', { method: 'POST', body })
+    await client.request('/other', { method: 'POST', body: JSON.stringify({ a: 1 }) })
+
+    expect((fetcher.mock.calls[0][1]?.headers as Headers).has('Content-Type')).toBe(false)
+    expect((fetcher.mock.calls[1][1]?.headers as Headers).get('Content-Type')).toBe('application/json')
+  })
+
+  it('trata 202 sem corpo como sucesso sem conteúdo', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 202 }))
+    const client = new ApiClient('/api', fetcher as typeof fetch)
+
+    await expect(client.request('/auth/password/forgot', { method: 'POST' })).resolves.toBeUndefined()
   })
 
   it('recusa uma role desconhecida e descarta os tokens', async () => {

@@ -31,14 +31,12 @@ export const mobileAccessProfiles: Record<BackendRole, MobileAccessProfile> = {
   financeiro: {
     label: 'Financeiro',
     statement: (user) => `Você está logado como Financeiro da empresa ${tenantLabel(user)}.`,
-    scope: (user) => `Operações financeiras exclusivas de ${tenantLabel(user)}.`,
+    scope: (user) => `Consulta de viagens e relatórios exclusivos de ${tenantLabel(user)}.`,
     demoPermissions: [
-      'demo:reimbursements:tenant',
-      'demo:payments:tenant',
-      'demo:second-approval:tenant',
+      'demo:trips:tenant',
       'demo:finance-summary:tenant',
     ],
-    allowedAreas: ['Fila de pagamentos', 'Segunda aprovação', 'Status financeiro', 'Resumo do tenant'],
+    allowedAreas: ['Viagens do tenant (leitura)', 'Resumo financeiro do tenant'],
     blockedAreas: ['Outros tenants', 'Administração global', 'Configurações da plataforma', 'Dados pessoais sem relação financeira'],
   },
   admin: {

@@ -34,7 +34,4 @@ export interface AuthService {
   getCurrentUser(): Promise<AuthUser>
   logout(): Promise<void>
   hasSession(): boolean
-  requestPasswordRecovery(email: string): Promise<void>
-  verifyRecoveryCode(email: string, code: string): Promise<void>
-  resetPassword(email: string, newPassword: string): Promise<void>
 }

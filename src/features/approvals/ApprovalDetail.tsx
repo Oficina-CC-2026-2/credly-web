@@ -5,7 +5,8 @@ import { useAuth } from '../auth/use-auth'
 import { AppPageLayout } from '../sprint3/components/AppPageLayout'
 import { errorMessage, formatCurrency, formatDate, tripStatusLabels } from './format'
 import { approvalService } from './services/approval-service'
-import type { OcrResultDto, ReviewExpenseDto, TripReviewDto } from './types'
+import { TripDecisionInfo } from '../trips/components/TripDecisionInfo'
+import { tripFromDto, type OcrResultDto, type ReviewExpenseDto, type TripReviewDto } from './types'
 import './approvals.css'
 
 function Receipt({ objectKey }: { objectKey: string }) {
@@ -121,6 +122,10 @@ export function ApprovalDetail() {
         <div><span>Total solicitado</span><strong>{formatCurrency(detail.total)}</strong><span>{detail.expenses.length} despesas</span></div>
         {canDecide && actions('trips', detail.id, 'a viagem inteira')}
       </section>
+      <TripDecisionInfo
+        trip={tripFromDto(detail)}
+        onReopened={(reopened) => setDetail((current) => current ? { ...current, status: reopened.status, rejection_reason: reopened.rejectionReason ?? null, decided_at: null, decided_by: null } : current)}
+      />
       {detail.user_id === user?.id && <p className="approval-note">Você pode consultar esta viagem, mas não pode aprovar ou rejeitar sua própria solicitação.</p>}
       {detail.status === 'encerrada' && <p className="approval-note">Esta viagem está encerrada, mas ainda não está aguardando aprovação.</p>}
       {decision && <section className="approval-decision" ref={decisionRef} tabIndex={-1} aria-labelledby="decision-title">

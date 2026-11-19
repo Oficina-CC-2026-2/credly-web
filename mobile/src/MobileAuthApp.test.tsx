@@ -35,6 +35,7 @@ function createTravelServices(overrides: Partial<TravelServices> = {}): TravelSe
         status: 'encerrada',
         summary: { total: '0.00', expense_count: 0, totals_by_category: [], closed_at: '2026-10-22T10:00:00Z' },
       }),
+      reopen: jest.fn(),
     },
     expenses: {
       update: jest.fn(), remove: jest.fn(),

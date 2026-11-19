@@ -87,18 +87,13 @@ const areas = {
   },
   financialOperations: {
     id: 'financial-operations',
-    label: 'Operações financeiras',
-    description: 'Processar pagamentos e reembolsos já aprovados.',
+    label: 'Pagamentos e reembolsos',
+    description: 'Processar pagamentos e reembolsos (ainda sem módulo de pagamento).',
   },
-  secondApproval: {
-    id: 'second-approval',
-    label: 'Segunda aprovação financeira',
-    description: 'Revisar a etapa financeira posterior à aprovação administrativa.',
-  },
-  paymentStatus: {
-    id: 'payment-status',
-    label: 'Status de pagamentos',
-    description: 'Acompanhar pendências e liquidações financeiras da empresa atual.',
+  tenantTrips: {
+    id: 'tenant-trips',
+    label: 'Viagens do tenant (leitura)',
+    description: 'Consultar as viagens da empresa atual e a decisão do gestor, sem aprovar.',
   },
   financialReports: {
     id: 'financial-reports',
@@ -203,26 +198,22 @@ export const roleAccess: Record<BackendRole, RoleAccessDefinition> = {
   },
   financeiro: {
     label: 'Financeiro',
-    scope: 'Empresa atual · liquidação e relatórios',
-    summary: 'Opera reembolsos aprovados e consulta relatórios do próprio tenant.',
+    scope: 'Empresa atual · consulta e relatórios',
+    summary: 'Consulta as viagens e os relatórios financeiros do próprio tenant.',
     tenantRequirement: 'required',
     allowedAreas: [
-      areas.financialOperations,
-      areas.secondApproval,
-      areas.paymentStatus,
+      areas.tenantTrips,
       areas.financialReports,
     ],
     blockedAreas: [
-      areas.ownExpenses,
       areas.tenantApprovals,
       areas.tenantUsers,
+      areas.financialOperations,
       areas.platformTenants,
       areas.platformMetrics,
     ],
     fallbackPermissions: [
-      'demo:reimbursements:process-tenant',
-      'demo:payments:manage-tenant',
-      'demo:approvals:second-step-tenant',
+      'demo:trips:view-tenant',
       'demo:reports:view-financial-tenant',
     ],
   },

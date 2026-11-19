@@ -44,7 +44,7 @@ describe('contratos HTTP provisórios da Sprint 3', () => {
     const dto = { invitation_id: 'i1', email: 'maria@empresa.com', role: 'user' as const, expires_at: '2026-10-08T12:00:00Z', message: 'Convite enviado' }
     const request = vi.fn().mockResolvedValue(dto)
     const service = new HttpInvitationService({ request })
-    expect(await service.invite({ name: 'Maria', email: dto.email, role: dto.role })).toEqual({ name: 'Maria', email: dto.email, role: dto.role, id: 'i1', status: 'sent' })
+    expect(await service.invite({ email: dto.email, role: dto.role })).toEqual({ email: dto.email, role: dto.role, id: 'i1', status: 'sent' })
     expect(request).toHaveBeenCalledWith('/users', { method: 'POST', authenticated: true, body: JSON.stringify({ email: dto.email, role: dto.role }) })
   })
 

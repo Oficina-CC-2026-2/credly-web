@@ -1,0 +1,68 @@
+.trip-decision {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+  background: #fafbff;
+}
+
+.trip-decision h3 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+}
+
+.trip-decision p {
+  margin: 0 0 8px;
+  line-height: 1.5;
+}
+
+.trip-decision--rejected {
+  border-color: #efaaa3;
+  background: #fffafa;
+}
+
+.trip-decision--approved {
+  border-color: #a8d9c0;
+  background: #fbfffd;
+}
+
+.trip-decision__reason {
+  overflow-wrap: anywhere;
+}
+
+.trip-decision__meta {
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+}
+
+.trip-decision .button {
+  width: auto;
+  margin-top: 4px;
+}
+
+.trip-meta {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.trips-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.trips-filters .button {
+  width: auto;
+  margin-top: 0;
+}
+
+@media (max-width: 800px) {
+  .trips-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+}

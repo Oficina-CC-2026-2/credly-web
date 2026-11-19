@@ -17,9 +17,9 @@ const accessLevels = [
   },
   {
     role: 'Financeiro',
-    audience: 'Para quem conduz a etapa financeira dos reembolsos.',
-    scope: 'Pagamentos e visão financeira restritos à empresa atual.',
-    areas: ['Reembolsos aprovados', 'Segunda aprovação', 'Pagamentos pendentes'],
+    audience: 'Para quem acompanha os gastos de viagem da empresa.',
+    scope: 'Consulta de viagens e visão financeira restritas à empresa atual.',
+    areas: ['Viagens da empresa', 'Decisões dos gestores', 'Indicadores financeiros'],
     loginPath: '/login/admin-financeiro',
   },
   {

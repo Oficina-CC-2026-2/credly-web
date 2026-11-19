@@ -84,4 +84,25 @@ describe('MobileApiClient', () => {
     expect(storage.clear).toHaveBeenCalledTimes(1)
     expect(await storage.hasSession()).toBe(false)
   })
+
+  it('mostra o detalhe do backend em 403, 422 e 503', async () => {
+    const cases: Array<[number, unknown, string]> = [
+      [403, { detail: 'Tenant suspenso' }, 'Tenant suspenso'],
+      [422, { detail: [{ loc: ['body', 'amount'], msg: 'deve ser maior que zero' }] }, 'amount: deve ser maior que zero'],
+      [503, { detail: 'Resultado do OCR indisponível' }, 'Resultado do OCR indisponível'],
+    ]
+    for (const [status, body, message] of cases) {
+      const fetcher = jest.fn().mockResolvedValue(jsonResponse(body, status))
+      const client = new MobileApiClient('http://api.test', new MemoryTokenStorage(), fetcher)
+      await expect(client.request('/private')).rejects.toMatchObject({ status, message })
+    }
+  })
+
+  it('usa texto genérico quando o erro vem sem detalhe', async () => {
+    const fetcher = jest.fn().mockResolvedValue(jsonResponse({}, 422))
+    const client = new MobileApiClient('http://api.test', new MemoryTokenStorage(), fetcher)
+    await expect(client.request('/private')).rejects.toMatchObject({
+      message: 'Confira os dados informados e tente novamente.',
+    })
+  })
 })

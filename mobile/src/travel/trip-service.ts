@@ -1,8 +1,17 @@
 import { MobileApiClient, mobileApiClient } from '../auth/api-client'
 
-export type TripStatus = 'aberta' | 'encerrada' | 'aguardando_aprovacao' | 'em_analise' | 'aprovada' | 'rejeitada'
+/** Valores de `TripStatus` do backend (`encerrada` é legado). */
+export type TripStatus = 'aberta' | 'encerrada' | 'aguardando_aprovacao' | 'aprovada' | 'rejeitada'
 
-export type TripSummary = {
+/** Dados da decisão do gestor, devolvidos em todas as respostas de viagem. */
+export type TripDecision = {
+  rejection_reason?: string | null
+  submitted_at?: string | null
+  decided_at?: string | null
+  decided_by?: { id: string; name: string } | null
+}
+
+export type TripSummary = TripDecision & {
   id: string
   origin_city: string
   start_date: string
@@ -34,7 +43,7 @@ export type CategoryTotal = {
   expense_count: number
 }
 
-export type TripDetail = {
+export type TripDetail = TripDecision & {
   id: string
   origin_city: string
   start_date: string
@@ -66,6 +75,8 @@ export interface TripService {
   create(input: { origin_city: string; start_date: string }): Promise<TripSummary>
   get(tripId: string): Promise<TripDetail>
   close(tripId: string, endDate?: string): Promise<TripCloseResult>
+  /** POST /trips/{id}/reopen: só o dono reabre uma viagem rejeitada (409 nos demais status). */
+  reopen(tripId: string): Promise<TripSummary>
 }
 
 export class HttpTripService implements TripService {
@@ -133,6 +144,17 @@ export class HttpTripService implements TripService {
       throw new Error('A API não confirmou o encerramento da viagem.')
     }
     return result
+  }
+
+  async reopen(tripId: string): Promise<TripSummary> {
+    const trip = await this.api.request<TripSummary>(`/trips/${encodeURIComponent(tripId)}/reopen`, {
+      method: 'POST',
+      authenticated: true,
+    })
+    if (!trip || !trip.id || trip.status !== 'aberta') {
+      throw new Error('A API não confirmou a reabertura da viagem.')
+    }
+    return trip
   }
 }
 

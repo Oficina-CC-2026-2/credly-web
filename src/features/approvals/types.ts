@@ -5,6 +5,8 @@
 export type TripStatus = 'aberta' | 'encerrada' | 'aguardando_aprovacao' | 'aprovada' | 'rejeitada'
 export type PolicyStatus = 'conforme' | 'alerta' | 'violacao'
 
+export type TripDecisionMaker = { id: string; name: string }
+
 export type TripDto = {
   id: string
   tenant_id: string
@@ -13,6 +15,11 @@ export type TripDto = {
   start_date: string
   end_date: string | null
   status: TripStatus
+  // Dados da decisão (TripResponse do backend): ausentes em respostas antigas.
+  rejection_reason?: string | null
+  submitted_at?: string | null
+  decided_at?: string | null
+  decided_by?: TripDecisionMaker | null
 }
 export type TripListDto = { items: TripDto[]; page: number; page_size: number; total: number }
 export type ExpenseDto = {
@@ -61,6 +68,10 @@ export type Trip = {
   startDate: string
   endDate: string | null
   status: TripStatus
+  rejectionReason?: string | null
+  submittedAt?: string | null
+  decidedAt?: string | null
+  decidedBy?: TripDecisionMaker | null
 }
 export type TripExpense = {
   id: string
@@ -82,6 +93,10 @@ export function tripFromDto(dto: TripDto): Trip {
     startDate: dto.start_date,
     endDate: dto.end_date,
     status: dto.status,
+    ...(dto.rejection_reason !== undefined ? { rejectionReason: dto.rejection_reason } : {}),
+    ...(dto.submitted_at !== undefined ? { submittedAt: dto.submitted_at } : {}),
+    ...(dto.decided_at !== undefined ? { decidedAt: dto.decided_at } : {}),
+    ...(dto.decided_by !== undefined ? { decidedBy: dto.decided_by } : {}),
   }
 }
 

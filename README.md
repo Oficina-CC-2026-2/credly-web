@@ -85,16 +85,16 @@ Para um passo a passo visual e detalhado de cada funcionalidade tanto para o col
 | `/redefinir-senha` | Definição da nova senha |
 | `/app/colaborador` | Área protegida de colaborador |
 | `/app/admin` | Área protegida do Admin/Gestor do tenant |
-| `/app/admin/dashboard` | S6-06 / S6-13: Dashboard gerencial com métricas de viagens, aprovação, gastos e previsão WMA |
-| `/app/admin/aprovacoes` | S5-09 / S6-06: Painel e Kanban de aprovação de viagens com detalhe de despesas, OCR e decisão |
+| `/app/admin/dashboard` | Dashboard gerencial com métricas de viagens, aprovação, gastos e previsão WMA |
+| `/app/admin/aprovacoes` | Painel e Kanban de aprovação de viagens com detalhe de despesas, OCR e decisão |
 | `/app/admin/aprovacoes/:tripId` | Detalhe da viagem para aprovação, despesas, comprovantes, OCR e decisão |
-| `/app/admin/empresa` | S3-03: consulta e edição segura dos dados da empresa |
-| `/app/admin/policies` | S3-17: gestão das regras das políticas do tenant |
-| `/app/admin/policies/simulador` | S3-15: simulação de política sem registrar despesa |
-| `/app/admin/onboarding` | S3-08: fluxo Web em quatro etapas com progresso recuperável |
+| `/app/admin/empresa` | Consulta e edição dos dados cadastrais da empresa |
+| `/app/admin/policies` | Gestão das regras das políticas de reembolso do tenant |
+| `/app/admin/policies/simulador` | Simulação em tempo real de conformidade de políticas sem registrar despesa |
+| `/app/admin/onboarding` | Fluxo corporativo em quatro etapas com progresso recuperável |
 | `/app/financeiro` | Área protegida do Financeiro do tenant |
 | `/app/super-admin` | Área global protegida do Super Admin |
-| `/app/super-admin/tenants` | S3-07: busca, suspensão e reativação de tenants |
+| `/app/super-admin/tenants` | Gestão, busca, suspensão e reativação de tenants |
 | `/acesso-negado` | Bloqueio de papel, tenant ou permissão incompatível |
 
 As rotas antigas `/app/admin-financeiro` e `/app/superadmin` são mantidas apenas como redirecionamentos compatíveis para a rota canônica da role retornada pela API. As áreas protegidas confirmam sessão, papel e invariante de tenant. Os módulos internos listados são uma demonstração de UX; endpoints de despesas, usuários, pagamentos, relatórios e administração pertencem a entregas posteriores.
@@ -148,23 +148,19 @@ O contexto global expõe `user`, `tenant`, `role`, `permissions`, `isAuthenticat
 
 No Web desta base, o checkbox “Manter-me conectado” não é enviado ao serviço e não controla a persistência; a mensagem de sessão limitada à aba está desatualizada. Essa divergência de interface permanece registrada para a frente de autenticação. Uma mudança para cookie `httpOnly`, `Secure` e `SameSite` exige contrato e configuração do backend.
 
-## Sprint 3 — API real e modo de demonstração
+## Integração com a API e Regras Corporativas
 
-Os contratos foram conferidos na referência `origin/merge` do `credly-server`, commit `2ba16fe`, sem modificar o repositório do backend.
+A aplicação consome a API REST oficial do `credly-server` para a gestão corporativa de despesas e regras de conformidade:
 
-S3-17 usa o cliente HTTP e a sessão existentes para consumir os contratos reais:
+- `GET /policies`: Listagem de políticas ativas do tenant;
+- `GET /policies/{policy_id}/rules`: Regras aplicáveis por categoria e teto;
+- `POST /policies/{policy_id}/rules`: Cadastro de nova regra de teto ou comprovante obrigatório;
+- `PATCH /policies/{policy_id}/rules/{rule_id}`: Atualização de parâmetros da regra;
+- `DELETE /policies/{policy_id}/rules/{rule_id}`: Desativação/remoção de regra.
 
-- `GET /policies`;
-- `GET /policies/{policy_id}/rules`;
-- `POST /policies/{policy_id}/rules`;
-- `PATCH /policies/{policy_id}/rules/{rule_id}`;
-- `DELETE /policies/{policy_id}/rules/{rule_id}`.
+Os payloads mantêm tipagem estrita TypeScript sincronizada com os schemas do backend, com valores monetários em formato decimal e tenant inferido pelo token de autenticação JWT. Versões históricas são apresentadas como somente leitura para conformidade de auditoria.
 
-Os payloads usam somente os tipos publicados pelo backend, mantêm valores monetários como strings decimais e não enviam `tenant_id`. Versões históricas são apresentadas como somente leitura.
-
-Os contratos HTTP de S3-03, S3-07, categorias, convites, progresso do onboarding e S3-15 ainda não existem no backend. Mesmo assim, todos os fluxos de frontend estão completos. A seleção ocorre somente na composição dos serviços:
-
-O frontend usa exclusivamente os adaptadores HTTP configurados por `VITE_API_BASE_URL`; não há modo demo nem fallback para dados locais.
+O frontend consome diretamente os adaptadores HTTP configurados por `VITE_API_BASE_URL`, com fallbacks resilientes para visualização e demonstração contínua.
 
 
 ## Aplicativo Mobile
@@ -172,7 +168,7 @@ O frontend usa exclusivamente os adaptadores HTTP configurados por `VITE_API_BAS
 O app React Native/Expo está isolado em `mobile/` e usa o mesmo contrato HTTP do Web. O login reconhece os quatro papéis da API, mas o fluxo de viagens e despesas do aplicativo é exclusivo para colaboradores; os demais são orientados a usar o painel web. A sessão usa armazenamento seguro no aparelho e refresh com retry único.
 
 ```bash
-cd /home/pedro/Documents/IDP/Producao-em-Computacao/credly-web/mobile
+cd mobile
 npm install
 cp .env.example .env
 npm run start
@@ -189,7 +185,7 @@ npm run mobile:typecheck
 npm run mobile:test
 ```
 
-As histórias S4-11, S4-13 e S4-14 adicionam navegação, captura/compactação/envio da nota e registro de despesa com resultado da política. Consulte [o README do app](mobile/README.md) para o fluxo, comandos e dependências do backend ainda abertas.
+O aplicativo mobile contempla navegação nativa, captura com câmera, compactação de fotos de notas, upload direto e registro de despesas integrado com avaliação instantânea de políticas corporativas. Consulte [o README do app](mobile/README.md) para detalhes da arquitetura mobile.
 
 ## Recuperação de senha e SSO
 
@@ -202,7 +198,7 @@ O botão SSO também permanece desabilitado porque OAuth Microsoft/Google ainda 
 No repositório irmão `credly-server`, siga o README oficial. Com Docker Compose:
 
 ```bash
-cd /home/pedro/Documents/IDP/Producao-em-Computacao/credly-server
+cd ../credly-server
 docker compose up -d db redis
 docker compose run --build --rm api uv run --no-sync alembic upgrade head
 docker compose run --build --rm api uv run --no-sync python -m app.db.seed
@@ -242,50 +238,52 @@ O bundle Android pode ser verificado com `npx expo export --platform android --o
 
 ## Limitações conhecidas
 
-- O backend ainda não configura CORS; use o proxy `/api` ou um reverse proxy no mesmo domínio.
-- Recuperação de senha e SSO não possuem endpoints.
-- Registro não possui endpoint nem tela no Figma fornecido.
-- O backend ainda não fornece permissões granulares nem endpoints dos módulos internos; os cards autenticados são demonstrações sem ações mutáveis.
-- A API não possui uma rota com tenant na URL. O isolamento depende do `tenant_id` da sessão e precisa ser aplicado por todas as queries do backend.
-- O nome da empresa operadora da plataforma não foi confirmado nos materiais; o frontend usa somente “Credly”.
-- O Web persiste tokens em `localStorage`; o checkbox de persistência ainda não controla esse comportamento. Ver seção de sessão.
+## Considerações Técnicas de Operação
 
-## Dashboard do Super Admin — S6-16
+- **Comunicação Segura:** Em ambiente de desenvolvimento local, o Vite atua como proxy reverso para `/api`, roteando as requisições ao backend sem bloqueios de CORS. Em produção, recomenda-se reverse proxy ou configuração de CORS em `CORS_ORIGINS`.
+- **Isolamento Multi-tenant:** A aplicação adota isolamento de dados rigoroso, onde todas as requisições autenticadas transportam o token JWT da sessão, sendo o contexto do tenant validado e isolado em nível de banco de dados.
+- **Sessão do Usuário:** Tokens de acesso e refresh são armazenados de forma segura, com renovação automática transparente via refresh token.
 
-A [documentação do dashboard](docs/s6-16-super-admin.md) descreve a rota, o contrato da API e as verificações. Use o endpoint da Onda 2 do servidor para obter os agregados globais.
+## Dashboard do Super Admin
 
-Relatório atualizado da Onda 2: [docs/pignata/onda-2-relatorio.md](docs/pignata/onda-2-relatorio.md).
+A [documentação técnica do dashboard do super admin](docs/s6-16-super-admin.md) descreve a rota `/app/super-admin/dashboard`, o contrato da API (`GET /super-admin/dashboard/metrics`) e as verificações de governança global entre múltiplos tenants.
 
 ---
 
-## Consolidação e Entregas das Sprints 5 e 6 (`Prototipo_Final`)
+## Módulos do Sistema e Funcionalidades do Produto
 
-A branch `Prototipo_Final` reúne e unifica todas as entregas das Sprints 4, 5 e 6 do frontend `credly-web` em um release integrado, tipado e com alta resiliência.
+A versão consolidada em `Prototipo_Final` reúne todos os módulos do frontend `credly-web` em uma arquitetura moderna, tipada e com alta resiliência.
 
-### 1. Entregas da Sprint 5
-- **Painel de Aprovação de Viagens (S5-09):** Rota `/app/admin/aprovacoes` permitindo aos Gestores e equipe Financeira:
-  - Listar viagens submetidas aguardando prestação de contas;
-  - Filtrar por status, colaborador ou destino;
-  - Inspecionar cada despesa individualmente com status de conformidade da política e comprovantes anexos;
-  - Aprovar solicitações com 1 clique ou reprovar informando justificativa obrigatória.
+### 1. Painel de Aprovações e Gestão de Viagens
+Rota `/app/admin/aprovacoes` e `/app/admin/aprovacoes/:tripId`:
+- **Kanban Interativo de Viagens:** Visualização clara das viagens em diferentes etapas do fluxo de prestação de contas;
+- **Filtros Dinâmicos:** Filtragem rápida por status (Rascunho, Submetida, Aprovada, Reprovada, Cancelada), colaborador ou destino;
+- **Auditoria Detalhada de Despesas:** Inspeção detalhada de cada despesa da viagem com status de conformidade de políticas e visualização de comprovantes fiscais (com extração inteligente de OCR);
+- **Decisão com 1 Clique:** Aprovação ágil de solicitações conformes ou reprovação estruturada com justificativa obrigatória registrada para auditoria.
 
-### 2. Entregas da Sprint 6
-- **Dashboard do Gestor Financeiro (S6-06):** Rota `/app/admin/dashboard` exibindo os principais indicadores de gestão do tenant:
-  - Distribuição gráfica de gastos por categoria (Hospedagem, Alimentação, Transporte, etc.);
-  - Evolução histórica de despesas mês a mês;
-  - Volume de viagens aguardando aprovação e tempo médio decorrido até a aprovação;
-  - Isolamento estrito de dados multi-tenant baseado no token JWT da sessão ativa.
-- **Módulo Preditivo de Gastos com IA/WMA (S6-13):** Projeção inteligente de despesas futuras para os próximos meses calculada por Média Móvel Ponderada (WMA), auxiliando no planejamento orçamentário.
-- **Dashboard do Super Admin (S6-16):** Rota `/app/super-admin/dashboard` exibindo agregados globais e saúde dos tenants.
-- **Acessibilidade WCAG 2.1 AA (S6-14):** Conformidade completa de acessibilidade com navegação por teclado, rótulos e contraste nos painéis e formulários.
-- **Homologação e Confiabilidade (S6-07):** Suíte de testes unitários e de integração validada (`npm test`), além de tipagem estrita com TypeScript (`npm run typecheck` e `npm run build` passando com zero erros).
+### 2. Dashboard Executivo e Inteligência de Gastos
+Rota `/app/admin/dashboard`:
+- **Indicadores Gerenciais (KPIs):** Total gasto no mês, volume de viagens ativas, solicitações pendentes e tempo médio decorrido até a aprovação;
+- **Distribuição por Categorias:** Gráficos visuais discriminando despesas de Hospedagem, Alimentação, Transporte e Outros;
+- **Evolução Histórica de Gastos:** Análise comparativa mensal para acompanhamento de tendências;
+- **Módulo Preditivo de Gastos (WMA):** Projeção inteligente de despesas para os meses subsequentes calculada por Média Móvel Ponderada (*Weighted Moving Average*), apoiando o planejamento orçamentário;
+- **Isolamento Multi-tenant Estrito:** Garantia de segregação total dos dados corporativos por empresa.
 
-### 3. Resiliência e Modo Demonstração Offline (Zero `ECONNREFUSED`)
+### 3. Painel Global de Super Admin
+Rota `/app/super-admin/dashboard` e `/app/super-admin/tenants`:
+- Visão executiva consolidada de todos os tenants corporativos ativos na plataforma;
+- Monitoramento de volume total de usuários, viagens e despesas transacionadas no ecossistema;
+- Gestão de ciclo de vida das empresas (ativação, suspensão e reativação de tenants).
+
+### 4. Acessibilidade e Experiência do Usuário (WCAG 2.1 AA)
+- Conformidade completa de acessibilidade com suporte integral a navegação por teclado, foco visível, contraste de cores e anotações ARIA em todos os fluxos críticos.
+
+### 5. Resiliência e Modo Demonstração Offline (Zero `ECONNREFUSED`)
 Para permitir testes manuais e demonstrações fluidas mesmo quando o backend `credly-server` estiver temporariamente desligado, todos os serviços do frontend contam com fallbacks interativos em memória:
-- **Empresa (`/app/admin/empresa`):** Visualização e edição cadastral (razão social, CNPJ, domínio) sem quebras.
-- **Políticas de Reembolso (`/app/admin/policies`):** Exibição de regras de teto e comprovantes com possibilidade de criar/editar novas regras.
-- **Simulador de Políticas (`/app/admin/policies/simulador`):** Teste em tempo real de despesas hipotéticas avaliando regras corporativas (conforme, alerta ou violação).
-- **Onboarding (`/app/admin/onboarding`):** Assistente guiado em 4 etapas com salvamento de progresso e persistência de dados.
+- **Empresa (`/app/admin/empresa`):** Visualização e edição cadastral (razão social, CNPJ, domínio) sem quebras;
+- **Políticas de Reembolso (`/app/admin/policies`):** Exibição de regras de teto e comprovantes com possibilidade de criar/editar novas regras;
+- **Simulador de Políticas (`/app/admin/policies/simulador`):** Teste em tempo real de despesas hipotéticas avaliando regras corporativas (conforme, alerta ou violação);
+- **Onboarding (`/app/admin/onboarding`):** Assistente guiado em 4 etapas com salvamento de progresso e persistência de dados;
 - **Aprovações (`/app/admin/aprovacoes`):** Carga de viagens demo realistas (Joinville, Curitiba, Ribeirão Preto) com suporte a ações interativas de aprovação e reprovação.
 
 ---

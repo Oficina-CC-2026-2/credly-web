@@ -17,6 +17,7 @@ async function reloadPage() {
 
 beforeEach(() => {
   localStorage.clear()
+  sessionStorage.clear()
 })
 
 describe('restauração da sessão ao recarregar a página', () => {
@@ -95,6 +96,19 @@ describe('restauração da sessão ao recarregar a página', () => {
     ])
 
     expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/auth/refresh'))).toHaveLength(1)
+  })
+
+  it('restaura a sessão de uma aba sem "Manter-me conectado" a partir do sessionStorage', async () => {
+    sessionStorage.setItem(REFRESH_KEY, 'refresh-aba')
+    const { ApiClient, tokenStore } = await reloadPage()
+    expect(tokenStore.hasSession()).toBe(true)
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ access_token: 'renewed' }))
+      .mockResolvedValueOnce(jsonResponse({ id: 'user-1' }))
+
+    await new ApiClient('/api', fetcher as typeof fetch).request('/auth/me', { authenticated: true })
+
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({ refresh_token: 'refresh-aba' })
   })
 
   it('requisição sem autenticação não dispara refresh', async () => {

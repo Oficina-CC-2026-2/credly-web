@@ -61,7 +61,7 @@ export function LoginForm({ profile }: LoginFormProps) {
 
     setSubmitting(true)
     try {
-      const user = await login(profile, { email, password, tenantCnpj: tenantCnpj || undefined })
+      const user = await login(profile, { email, password, tenantCnpj: tenantCnpj || undefined, rememberMe })
       navigate(roleHomePath(user.role), { replace: true })
     } catch (error) {
       if (error instanceof InvalidCredentialsError) setFeedback(error.message)
@@ -156,11 +156,11 @@ export function LoginForm({ profile }: LoginFormProps) {
         </Link>
       </div>
 
-      {rememberMe ? (
-        <p className="session-note" role="status">
-          Por segurança, esta versão mantém a sessão somente enquanto esta aba estiver aberta.
-        </p>
-      ) : null}
+      <p className="session-note" role="status">
+        {rememberMe
+          ? 'A sessão será mantida neste navegador por até 7 dias. Marque só em um computador seu.'
+          : 'A sessão será mantida somente enquanto esta aba estiver aberta.'}
+      </p>
 
       <FeedbackMessage tone="error">{feedback}</FeedbackMessage>
 

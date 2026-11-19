@@ -72,7 +72,11 @@ export class HttpAuthService implements AuthService {
         }),
         retryAfterRefresh: false,
       })
-      tokenStore.set({ accessToken: tokens.access_token, refreshToken: tokens.refresh_token })
+      tokenStore.set({
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token,
+        rememberMe: credentials.rememberMe,
+      })
       try {
         return { user: await this.getCurrentUser() }
       } catch (error) {

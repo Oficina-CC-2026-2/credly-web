@@ -4,6 +4,7 @@ export type LoginCredentials = {
   email: string
   password: string
   tenantCnpj?: string
+  rememberMe?: boolean
 }
 
 export type BackendRole = 'super_admin' | 'admin' | 'financeiro' | 'colaborador'

@@ -43,6 +43,26 @@ describe('integração HTTP de autenticação', () => {
     expect(localStorage.getItem('credly:auth:tokens:v1')).toBeNull()
   })
 
+  it.each([
+    ['localStorage', true],
+    ['sessionStorage', false],
+  ])('login guarda o refresh token no %s conforme "Manter-me conectado"', async (name, rememberMe) => {
+    sessionStorage.clear()
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ access_token: 'access-1', refresh_token: 'refresh-1', token_type: 'bearer', expires_in: 300 }))
+      .mockResolvedValueOnce(jsonResponse({
+        id: 'user-1', name: 'Admin A', email: 'admin@empresaa.com', role: 'admin',
+        tenant_id: 'tenant-a', tenant_name: 'Empresa A',
+      }))
+    const service = new HttpAuthService(new ApiClient('/api', fetcher as typeof fetch))
+
+    await service.login('adminFinance', { email: 'admin@empresaa.com', password: '123456', rememberMe })
+
+    const [kept, other] = name === 'localStorage' ? [localStorage, sessionStorage] : [sessionStorage, localStorage]
+    expect(kept.getItem('credly:auth:refresh:v1')).toBe('refresh-1')
+    expect(other.getItem('credly:auth:refresh:v1')).toBeNull()
+  })
+
   it('renova o token após 401 e repete a requisição uma única vez', async () => {
     tokenStore.set({ accessToken: 'expired', refreshToken: 'refresh-1' })
     const fetcher = vi.fn()
@@ -117,7 +137,7 @@ describe('integração HTTP de autenticação', () => {
     const REFRESH_KEY = 'credly:auth:refresh:v1'
 
     it('mantém a sessão quando a rede cai durante o refresh', async () => {
-      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1' })
+      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1', rememberMe: true })
       const onSessionCleared = vi.fn()
       const unsubscribe = tokenStore.subscribeToClear(onSessionCleared)
       const fetcher = vi.fn()
@@ -134,7 +154,7 @@ describe('integração HTTP de autenticação', () => {
     })
 
     it('mantém a sessão quando o refresh estoura o timeout', async () => {
-      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1' })
+      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1', rememberMe: true })
       const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
         if (!String(input).endsWith('/auth/refresh')) return Promise.resolve(jsonResponse({ detail: 'x' }, 401))
         return new Promise<Response>((_resolve, reject) => {
@@ -150,7 +170,7 @@ describe('integração HTTP de autenticação', () => {
     })
 
     it.each([500, 502, 503, 429])('mantém a sessão quando o refresh responde %i', async (status) => {
-      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1' })
+      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1', rememberMe: true })
       const fetcher = vi.fn()
         .mockResolvedValueOnce(jsonResponse({ detail: 'x' }, 401))
         .mockResolvedValueOnce(jsonResponse({ detail: 'Autenticação indisponível' }, status))
@@ -163,7 +183,7 @@ describe('integração HTTP de autenticação', () => {
     })
 
     it('a chamada seguinte renova com o mesmo refresh token quando a rede volta', async () => {
-      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1' })
+      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1', rememberMe: true })
       const fetcher = vi.fn()
         .mockResolvedValueOnce(jsonResponse({ detail: 'x' }, 401))
         .mockRejectedValueOnce(new TypeError('offline'))

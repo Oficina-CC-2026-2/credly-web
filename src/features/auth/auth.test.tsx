@@ -114,6 +114,26 @@ describe('fluxo de autenticação', () => {
     expect(screen.getByLabelText('E-mail corporativo')).toHaveFocus()
   })
 
+  it.each([false, true])('envia rememberMe=%s ao entrar e explica quanto tempo a sessão dura', async (rememberMe) => {
+    const login = vi.spyOn(authService, 'login').mockRejectedValueOnce(new InvalidCredentialsError())
+    const user = userEvent.setup()
+    renderAt()
+
+    expect(screen.getByRole('status')).toHaveTextContent('somente enquanto esta aba estiver aberta')
+    if (rememberMe) {
+      await user.click(screen.getByRole('checkbox', { name: 'Manter-me conectado' }))
+      expect(screen.getByRole('status')).toHaveTextContent('mantida neste navegador')
+    }
+    await user.type(screen.getByLabelText('E-mail corporativo'), 'pessoa@empresa.com.br')
+    await user.type(screen.getByLabelText('Senha'), 'uma-senha')
+    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+
+    await waitFor(() => expect(login).toHaveBeenCalledWith(
+      'collaborator',
+      expect.objectContaining({ email: 'pessoa@empresa.com.br', rememberMe }),
+    ))
+  })
+
   it('permite abrir a recuperação e voltar ao login', async () => {
     const user = userEvent.setup()
     renderAt()
@@ -369,7 +389,7 @@ describe('fluxo de autenticação', () => {
   })
 
   it('mantém a sessão salva e oferece nova tentativa quando a restauração falha por rede', async () => {
-    tokenStore.set({ accessToken: 'access', refreshToken: 'persistido' })
+    tokenStore.set({ accessToken: 'access', refreshToken: 'persistido', rememberMe: true })
     const getCurrentUser = vi.spyOn(authService, 'getCurrentUser')
       .mockRejectedValueOnce(new ApiUnavailableError())
       .mockResolvedValueOnce({

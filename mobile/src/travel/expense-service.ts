@@ -7,6 +7,8 @@ export type ExpenseResult = {
   policyStatus: PolicyStatus
   policyReasons: string[]
   ocrStatus: string | null
+  /** Decisão da despesa no servidor: `registrada`, `validado` ou `revisar`. */
+  status: string
 }
 export type ExpenseInput = {
   tripId: string
@@ -21,6 +23,7 @@ type ExpenseResponse = {
   policy_status: string
   policy_reasons: unknown
   ocr_status?: string | null
+  status?: string
 }
 
 export interface ExpenseService {
@@ -64,6 +67,7 @@ export class HttpExpenseService implements ExpenseService {
       policyStatus: response.policy_status as PolicyStatus,
       policyReasons: response.policy_reasons as string[],
       ocrStatus: response.ocr_status ?? null,
+      status: response.status ?? 'registrada',
     }
   }
 }

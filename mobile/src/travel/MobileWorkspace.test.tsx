@@ -96,6 +96,10 @@ function makeServices(overrides: Partial<TravelServices> = {}): TravelServices {
     receipts: {
       upload: jest.fn().mockResolvedValue('tenant-1/receipts/r.jpg'),
     },
+    ocr: {
+      get: jest.fn().mockRejectedValue(new Error('OCR não usado neste teste')),
+      correct: jest.fn().mockRejectedValue(new Error('OCR não usado neste teste')),
+    },
     ...overrides,
   }
 }

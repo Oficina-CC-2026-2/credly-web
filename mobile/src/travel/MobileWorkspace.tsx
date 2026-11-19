@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   BackHandler,
@@ -6,19 +6,26 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
 import type { AuthUser } from '../auth/types'
 import { ApiError } from '../auth/errors'
 import { theme } from '../theme'
+import { Button, Page, message, styles, validIsoDate } from './ui'
 import { expenseService, type ExpenseCategory, type ExpenseResult, type ExpenseService } from './expense-service'
+import { ocrService, type OcrService } from './ocr-service'
+import {
+  DEFAULT_OCR_POLL_INTERVAL_MS,
+  DEFAULT_OCR_POLL_MAX_ATTEMPTS,
+  OcrReviewScreen,
+  ReceiptStatusBadge,
+  useOcrStatusPolling,
+} from './OcrReview'
 import { receiptMedia, type PreparedReceipt, type ReceiptMedia } from './receipt-media'
 import { receiptUploader, type ReceiptUploader } from './receipt-service'
+import { isProcessing, receiptStatus, RECEIPT_STATUS_COPY } from './receipt-status'
 import { tripService, type TripDetail, type TripService, type TripSummary } from './trip-service'
 
 export type TravelServices = {
@@ -26,13 +33,22 @@ export type TravelServices = {
   expenses: ExpenseService
   media: ReceiptMedia
   receipts: ReceiptUploader
+  ocr: OcrService
 }
+
+export type OcrPolling = { intervalMs: number; maxAttempts: number }
 
 const defaultServices: TravelServices = {
   trips: tripService,
   expenses: expenseService,
   media: receiptMedia,
   receipts: receiptUploader,
+  ocr: ocrService,
+}
+
+const defaultPolling: OcrPolling = {
+  intervalMs: DEFAULT_OCR_POLL_INTERVAL_MS,
+  maxAttempts: DEFAULT_OCR_POLL_MAX_ATTEMPTS,
 }
 
 type Route =
@@ -42,54 +58,8 @@ type Route =
   | { name: 'receipt'; trip: TripSummary }
   | { name: 'expense'; trip: TripSummary; objectKey?: string }
   | { name: 'result'; trip: TripSummary; result: ExpenseResult }
+  | { name: 'ocr-review'; trip: TripSummary; expenseId: string }
 
-function message(error: unknown) {
-  return error instanceof Error ? error.message : 'Não foi possível concluir a operação. Tente novamente.'
-}
-
-function Button({ label, onPress, disabled = false, secondary = false }: {
-  label: string
-  onPress(): void
-  disabled?: boolean
-  secondary?: boolean
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [styles.button, secondary && styles.secondaryButton, pressed && styles.pressed, disabled && styles.disabled]}
-    >
-      <Text style={[styles.buttonText, secondary && styles.secondaryButtonText]}>{label}</Text>
-    </Pressable>
-  )
-}
-
-function Page({ title, subtitle, children, onBack }: {
-  title: string
-  subtitle?: string
-  children: React.ReactNode
-  onBack?: () => void
-}) {
-  return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-        {onBack ? <Button label="Voltar" onPress={onBack} secondary /> : null}
-        <Text style={styles.eyebrow}>Credly • Colaborador</Text>
-        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-        {children}
-      </ScrollView>
-    </SafeAreaView>
-  )
-}
-
-function validIsoDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const date = new Date(`${value}T00:00:00Z`)
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
-}
 
 function localToday() {
   const now = new Date()
@@ -229,11 +199,32 @@ function NewTripScreen({ services, onBack, onSaved }: {
   )
 }
 
-function TripDetailScreen({ trip, services, onBack, onAddExpense }: {
+function ExpenseReceiptStatus({ status, editable, onReview }: {
+  status: ReturnType<typeof receiptStatus>
+  editable: boolean
+  onReview(): void
+}) {
+  if (status === 'sem-nota') return null
+  return (
+    <View style={{ gap: 6 }}>
+      <ReceiptStatusBadge status={status} />
+      {status === 'revisar' ? (
+        <>
+          <Text style={[styles.body, { fontSize: 12 }]}>{RECEIPT_STATUS_COPY.revisar.description}</Text>
+          {editable ? <Button label="Conferir dados da nota" onPress={onReview} /> : null}
+        </>
+      ) : null}
+    </View>
+  )
+}
+
+function TripDetailScreen({ trip, services, polling, onBack, onAddExpense, onReview }: {
   trip: TripSummary
   services: TravelServices
+  polling: OcrPolling
   onBack(): void
   onAddExpense(trip: TripSummary): void
+  onReview(expenseId: string): void
 }) {
   const [detail, setDetail] = useState<TripDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -262,6 +253,25 @@ function TripDetailScreen({ trip, services, onBack, onAddExpense }: {
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [trip.id, services.trips])
+
+  // Enquanto alguma nota estiver em leitura, recarrega a viagem para refletir o novo status (S5-05).
+  const refreshAttempts = useRef(0)
+  const hasProcessing = Boolean(detail?.expenses.some((expense) =>
+    isProcessing(receiptStatus({ status: expense.status, ocrStatus: expense.ocr_status }))))
+  useEffect(() => {
+    if (!hasProcessing || refreshAttempts.current >= polling.maxAttempts) return
+    let active = true
+    const timer = setTimeout(() => {
+      refreshAttempts.current += 1
+      services.trips.get(trip.id)
+        .then((d) => { if (active) setDetail(d) })
+        .catch(() => { /* mantém a última leitura; o botão de atualizar continua disponível */ })
+    }, polling.intervalMs)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [detail, hasProcessing, polling, services.trips, trip.id])
 
   async function handleClose() {
     setClosing(true)
@@ -318,6 +328,9 @@ function TripDetailScreen({ trip, services, onBack, onAddExpense }: {
 
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Despesas ({detail.expenses.length})</Text>
+            {hasProcessing ? (
+              <Button label="Atualizar status das notas" onPress={() => void loadDetail()} disabled={loading} secondary />
+            ) : null}
             {detail.expenses.length === 0 ? (
               <Text style={styles.body}>Nenhuma despesa cadastrada ainda.</Text>
             ) : (
@@ -335,9 +348,11 @@ function TripDetailScreen({ trip, services, onBack, onAddExpense }: {
                   {exp.policy_reasons?.map((r, i) => (
                     <Text key={i} style={[styles.body, { fontSize: 12 }]}>• {r}</Text>
                   ))}
-                  {exp.ocr_status ? (
-                    <Text style={[styles.body, { fontSize: 12, color: '#4b5563' }]}>Comprovante: leitura {exp.ocr_status}</Text>
-                  ) : null}
+                  <ExpenseReceiptStatus
+                    status={receiptStatus({ status: exp.status, ocrStatus: exp.ocr_status })}
+                    editable={!isClosed}
+                    onReview={() => onReview(exp.id)}
+                  />
                 </View>
               ))
             )}
@@ -558,7 +573,54 @@ function ExpenseScreen({ trip, objectKey, services, onBack, onSaved }: {
   )
 }
 
-function ResultScreen({ result, onDone }: { result: ExpenseResult; onDone(): void }) {
+function ReceiptTracking({ result, services, polling, onReview }: {
+  result: ExpenseResult
+  services: TravelServices
+  polling: OcrPolling
+  onReview(): void
+}) {
+  const tracking = useOcrStatusPolling({
+    expenseId: result.id,
+    initial: receiptStatus({ status: result.status, ocrStatus: result.ocrStatus }),
+    ocr: services.ocr,
+    intervalMs: polling.intervalMs,
+    maxAttempts: polling.maxAttempts,
+  })
+  if (tracking.status === 'sem-nota') return null
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>Nota fiscal</Text>
+      <View style={styles.row}>
+        <ReceiptStatusBadge status={tracking.status} />
+        {isProcessing(tracking.status) && !tracking.gaveUp ? (
+          <ActivityIndicator accessibilityLabel="Lendo a nota fiscal" color={theme.colors.primary} />
+        ) : null}
+      </View>
+      <Text accessibilityLiveRegion="polite" style={styles.body}>{RECEIPT_STATUS_COPY[tracking.status].description}</Text>
+      {tracking.gaveUp ? (
+        <Text style={styles.body}>A leitura está demorando mais que o normal. Você pode sair desta tela; o status aparece no detalhe da viagem.</Text>
+      ) : null}
+      {tracking.status === 'revisar' ? <Button label="Conferir dados da nota" onPress={onReview} /> : null}
+      {isProcessing(tracking.status) ? (
+        <Button
+          label={tracking.refreshing ? 'Atualizando...' : 'Atualizar status'}
+          onPress={() => void tracking.refresh()}
+          disabled={tracking.refreshing}
+          secondary
+        />
+      ) : null}
+      {tracking.error ? <Text accessibilityLiveRegion="assertive" style={styles.error}>{tracking.error}</Text> : null}
+    </View>
+  )
+}
+
+function ResultScreen({ result, services, polling, onReview, onDone }: {
+  result: ExpenseResult
+  services: TravelServices
+  polling: OcrPolling
+  onReview(): void
+  onDone(): void
+}) {
   const receiptRequired = result.policyReasons.some((reason) => /nota|comprovante|recibo/i.test(reason))
   const details = {
     conforme: { label: 'Conforme', style: styles.conforme, text: 'Esta despesa está de acordo com a política.' },
@@ -573,17 +635,18 @@ function ResultScreen({ result, onDone }: { result: ExpenseResult; onDone(): voi
         <Text style={styles.body}>{details.text}</Text>
         {receiptRequired ? <Text style={styles.warning}>A política exige atenção ao comprovante desta despesa. Confira o motivo informado pela API abaixo.</Text> : null}
         {result.policyReasons.map((reason, index) => <Text key={`${index}-${reason}`} style={styles.body}>• {reason}</Text>)}
-        {result.ocrStatus ? <Text style={styles.body}>Leitura da nota: {result.ocrStatus}</Text> : null}
       </View>
+      <ReceiptTracking result={result} services={services} polling={polling} onReview={onReview} />
       <Button label="Voltar às viagens" onPress={onDone} />
     </Page>
   )
 }
 
-export function MobileWorkspace({ user, onLogout, services = defaultServices }: {
+export function MobileWorkspace({ user, onLogout, services = defaultServices, polling = defaultPolling }: {
   user: AuthUser
   onLogout(): Promise<void>
   services?: TravelServices
+  polling?: OcrPolling
 }) {
   const [stack, setStack] = useState<Route[]>([{ name: 'trips' }])
   const route = stack[stack.length - 1] ?? { name: 'trips' }
@@ -615,8 +678,10 @@ export function MobileWorkspace({ user, onLogout, services = defaultServices }: 
       <TripDetailScreen
         trip={route.trip}
         services={services}
+        polling={polling}
         onBack={goBack}
         onAddExpense={(trip) => push({ name: 'receipt', trip })}
+        onReview={(expenseId) => push({ name: 'ocr-review', trip: route.trip, expenseId })}
       />
     )
   }
@@ -627,7 +692,33 @@ export function MobileWorkspace({ user, onLogout, services = defaultServices }: 
     return <ExpenseScreen trip={route.trip} objectKey={route.objectKey} services={services} onBack={goBack} onSaved={(result) => push({ name: 'result', trip: route.trip, result })} />
   }
   if (route.name === 'result') {
-    return <ResultScreen result={route.result} onDone={() => setStack([{ name: 'trips' }])} />
+    return (
+      <ResultScreen
+        result={route.result}
+        services={services}
+        polling={polling}
+        onReview={() => push({ name: 'ocr-review', trip: route.trip, expenseId: route.result.id })}
+        onDone={() => setStack([{ name: 'trips' }])}
+      />
+    )
+  }
+  if (route.name === 'ocr-review') {
+    return (
+      <OcrReviewScreen
+        expenseId={route.expenseId}
+        trip={route.trip}
+        ocr={services.ocr}
+        expenses={services.expenses}
+        onBack={goBack}
+        onDone={() => setStack((current) => {
+          // Volta para o detalhe da viagem (recarregado ao montar); a partir do resultado, abre o detalhe.
+          const detailIndex = current.findIndex((item) => item.name === 'trip-detail')
+          return detailIndex >= 0
+            ? current.slice(0, detailIndex + 1)
+            : [{ name: 'trips' }, { name: 'trip-detail', trip: route.trip }]
+        })}
+      />
+    )
   }
   return (
     <TripsScreen
@@ -640,34 +731,3 @@ export function MobileWorkspace({ user, onLogout, services = defaultServices }: 
     />
   )
 }
-
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  safe: { flex: 1, backgroundColor: '#f7f8ff' },
-  page: { flexGrow: 1, padding: 20, gap: 14, backgroundColor: '#f7f8ff' },
-  eyebrow: { color: theme.colors.primary, fontSize: 12, fontWeight: '700', textTransform: 'uppercase' },
-  title: { color: theme.colors.ink, fontSize: 28, fontWeight: '700' },
-  subtitle: { color: theme.colors.secondary, fontSize: 14, lineHeight: 21 },
-  card: { padding: 18, gap: 12, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#dfe3f8' },
-  cardTitle: { color: theme.colors.ink, fontSize: 18, fontWeight: '700' },
-  body: { color: '#4b5563', fontSize: 14, lineHeight: 21 },
-  label: { color: theme.colors.ink, fontSize: 13, fontWeight: '600' },
-  notice: { padding: 14, gap: 10, borderRadius: 12, backgroundColor: '#eef0ff' },
-  warning: { color: '#925a00', fontSize: 13, lineHeight: 19 },
-  error: { color: theme.colors.error, fontSize: 13, lineHeight: 20 },
-  success: { color: '#16734a', fontSize: 13, lineHeight: 20, fontWeight: '700' },
-  button: { minHeight: 48, padding: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: theme.colors.primary },
-  secondaryButton: { backgroundColor: '#fff', borderWidth: 1, borderColor: theme.colors.primary },
-  pressed: { opacity: 0.8 },
-  disabled: { opacity: 0.5 },
-  buttonText: { color: '#fff', fontSize: 14, fontWeight: '700' },
-  secondaryButtonText: { color: theme.colors.primary },
-  preview: { height: 260, width: '100%', backgroundColor: '#f7f8ff' },
-  category: { padding: 12, borderWidth: 1, borderColor: '#dfe3f8', borderRadius: 10 },
-  categorySelected: { borderColor: theme.colors.primary, backgroundColor: '#eef0ff' },
-  input: { minHeight: 48, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 10, paddingHorizontal: 12, color: theme.colors.ink },
-  resultTitle: { fontSize: 22, fontWeight: '700' },
-  conforme: { color: '#16734a' },
-  alerta: { color: '#925a00' },
-  violacao: { color: theme.colors.error },
-})

@@ -47,6 +47,10 @@ function createTravelServices(overrides: Partial<TravelServices> = {}): TravelSe
       chooseFromGallery: jest.fn().mockResolvedValue({ kind: 'ready', receipt: { uri: 'file:///galeria.jpg', contentType: 'image/jpeg', sizeBytes: 1000 } }),
     },
     receipts: { upload: jest.fn().mockResolvedValue('tenant-a/receipts/nota.jpg') },
+    ocr: {
+      get: jest.fn().mockRejectedValue(new Error('OCR não usado neste teste')),
+      correct: jest.fn().mockRejectedValue(new Error('OCR não usado neste teste')),
+    },
     ...overrides,
   }
 }

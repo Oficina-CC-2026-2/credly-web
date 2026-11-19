@@ -18,20 +18,59 @@ Frontend React do Credly, com landing page responsiva, telas de autenticação e
 - npm
 - para autenticação real: `credly-server` executando em `http://127.0.0.1:8000`
 
-## Instalação e execução
+## ⚡ Guia de Setup Rápido do Zero (Zero to Running)
 
+### 1. Painel Web (React + Vite)
+Para rodar o painel no navegador:
 ```bash
-cd /home/pedro/Documents/IDP/Producao-em-Computacao/credly-web
+# Entrar no diretório do web
+cd credly-web
+
+# Instalar dependências
 npm install
-cp .env.example .env.local
+
+# Iniciar o servidor de desenvolvimento Vite
 npm run dev
 ```
+O painel estará disponível em: **[http://localhost:5173](http://localhost:5173)**.  
+O Vite encaminha chamadas para `/api/*` diretamente para o `credly-server` rodando em `http://127.0.0.1:8000`, evitando qualquer problema de CORS em desenvolvimento.
 
-O Vite abre o frontend em `http://127.0.0.1:5173` e encaminha `/api/*` para o backend local, removendo o prefixo `/api`. Isso evita depender de CORS durante o desenvolvimento.
+---
 
-Em produção, o proxy reverso deve encaminhar `/api` ao `credly-server`, ou o backend deverá publicar uma política CORS explícita antes de configurar uma URL em outro domínio.
+### 2. Aplicativo Mobile do Colaborador (React Native + Expo)
+Para rodar o aplicativo mobile no emulador ou aparelho físico:
+```bash
+# Entrar na pasta do mobile
+cd credly-web/mobile
 
-Na homologação, o painel roda pela imagem Docker deste repositório atrás do Caddy do `credly-server`, que faz exatamente esse encaminhamento. Painel, app de homologação e distribuição do APK: [`docs/homologacao-web.md`](docs/homologacao-web.md).
+# Instalar dependências
+npm install
+
+# Iniciar o bundler Expo
+npx expo start
+```
+- Pressione `a` para abrir no emulador Android, ou
+- Escaneie o QR Code exibido pelo Expo Go no seu smartphone conectado na mesma rede Wi-Fi.
+
+---
+
+## 🔑 Contas Pré-configuradas para Testes (Seed de Demonstração)
+
+Todas as contas utilizam a senha padrão: **`SenhaDemo123!`**.
+
+| Papel | E-mail | Onde Acessar | O que testar |
+| :--- | :--- | :--- | :--- |
+| **Colaborador** | `colaborador@aurora.example.com` | App Mobile ou `/login/colaborador` | Criar viagem, registrar despesa, foto de nota fiscal, correção manual e encerramento |
+| **Gestor / Admin** | `admin@aurora.example.com` | Web: `/login/admin-financeiro` | Kanban de aprovações (`/app/admin/aprovacoes`), Dashboard e previsão WMA (`/app/admin/dashboard`) |
+| **Financeiro** | `financeiro1@aurora.example.com` | Web: `/login/admin-financeiro` | Segunda aprovação e métricas financeiras consolidadas |
+| **Admin Outro Tenant**| `admin@boreal.example.com` | Web: `/login/admin-financeiro` | Teste de isolamento multi-tenant (não vê viagens da Aurora) |
+| **Super Admin** | `admin@credly.com` | Web: `/login/superadmin` | Dashboard global (`/app/super-admin/dashboard`) e status dos tenants |
+
+---
+
+## 📖 Guia do Usuário
+Para um passo a passo visual e detalhado de cada funcionalidade tanto para o colaborador quanto para o gestor, consulte o documento:
+👉 **[Guia Completo do Usuário (docs/GUIA_DO_USUARIO.md)](docs/GUIA_DO_USUARIO.md)**
 
 ## Rotas
 

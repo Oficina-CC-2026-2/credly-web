@@ -153,27 +153,28 @@ export function OcrReviewScreen({ expenseId, trip, ocr, expenses, onBack, onDone
   const [error, setError] = useState('')
   const [saved, setSaved] = useState<CorrectedExpense | null>(null)
 
-  async function load(active: () => boolean = () => true) {
+  const [attempt, setAttempt] = useState(0)
+
+  function reload() {
     setLoading(true)
     setError('')
-    try {
-      const [result, items] = await Promise.all([ocr.get(expenseId), expenses.listCategories()])
-      if (!active()) return
-      setData(result)
-      setCategories(items)
-      setForm(valuesFromSuggestion(result, items))
-    } catch (reason) {
-      if (active()) setError(message(reason))
-    } finally {
-      if (active()) setLoading(false)
-    }
+    setAttempt((value) => value + 1)
   }
 
+  // O estado inicial já é "carregando"; o efeito só altera estado quando a resposta chega.
   useEffect(() => {
     let active = true
-    void load(() => active)
+    Promise.all([ocr.get(expenseId), expenses.listCategories()])
+      .then(([result, items]) => {
+        if (!active) return
+        setData(result)
+        setCategories(items)
+        setForm(valuesFromSuggestion(result, items))
+      })
+      .catch((reason: unknown) => { if (active) setError(message(reason)) })
+      .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [expenseId, ocr, expenses])
+  }, [expenseId, ocr, expenses, attempt])
 
   const categoryName = (id: string | null | undefined) =>
     categories.find((category) => category.id === id)?.name ?? (id ? 'Categoria indisponível' : null)
@@ -302,7 +303,7 @@ export function OcrReviewScreen({ expenseId, trip, ocr, expenses, onBack, onDone
         {error ? (
           <View style={styles.notice}>
             <Text accessibilityLiveRegion="assertive" style={styles.error}>{error}</Text>
-            {!data ? <Button label="Tentar carregar novamente" onPress={() => void load()} secondary /> : null}
+            {!data ? <Button label="Tentar carregar novamente" onPress={reload} secondary /> : null}
           </View>
         ) : null}
       </Page>

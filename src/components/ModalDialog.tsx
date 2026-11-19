@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type PropsWithChildren } from 'react'
+import './modal-dialog.css'
 
 type ModalDialogProps = PropsWithChildren<{
   title: string

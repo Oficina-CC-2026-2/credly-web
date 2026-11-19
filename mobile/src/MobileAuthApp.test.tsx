@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
-import { ApiError, InvalidCredentialsError } from './auth/errors'
+import { ApiError, ApiUnavailableError, InvalidCredentialsError } from './auth/errors'
 import type { AuthUser, MobileAuthService } from './auth/types'
 import { MobileAuthApp } from './MobileAuthApp'
 import { LoginScreen } from './screens/LoginScreen'
@@ -80,6 +80,34 @@ describe('MobileAuthApp', () => {
     render(<MobileAuthApp service={service} travelServices={createTravelServices()} />)
     expect(await screen.findByRole('header', { name: 'Minhas viagens' })).toBeTruthy()
     fireEvent.press(screen.getByRole('button', { name: 'Sair com segurança' }))
+    expect(await screen.findByRole('header', { name: 'Entrar' })).toBeTruthy()
+    expect(service.logout).toHaveBeenCalledTimes(1)
+  })
+
+  it('mantém a sessão e oferece tentar de novo quando a restauração falha por falta de conexão', async () => {
+    const restoreSession = jest.fn()
+      .mockRejectedValueOnce(new ApiUnavailableError())
+      .mockResolvedValueOnce(collaborator)
+    const service = createService({ restoreSession })
+    render(<MobileAuthApp service={service} travelServices={createTravelServices()} />)
+
+    expect(await screen.findByRole('header', { name: 'Sem conexão' })).toBeTruthy()
+    expect(screen.queryByRole('header', { name: 'Entrar' })).toBeNull()
+    expect(service.logout).not.toHaveBeenCalled()
+
+    fireEvent.press(screen.getByRole('button', { name: 'Tentar novamente' }))
+
+    expect(await screen.findByRole('header', { name: 'Minhas viagens' })).toBeTruthy()
+    expect(restoreSession).toHaveBeenCalledTimes(2)
+  })
+
+  it('permite descartar a sessão salva e entrar com outra conta quando continua sem conexão', async () => {
+    const service = createService({ restoreSession: jest.fn().mockRejectedValue(new ApiUnavailableError()) })
+    render(<MobileAuthApp service={service} travelServices={createTravelServices()} />)
+
+    await screen.findByRole('header', { name: 'Sem conexão' })
+    fireEvent.press(screen.getByRole('button', { name: 'Entrar com outra conta' }))
+
     expect(await screen.findByRole('header', { name: 'Entrar' })).toBeTruthy()
     expect(service.logout).toHaveBeenCalledTimes(1)
   })

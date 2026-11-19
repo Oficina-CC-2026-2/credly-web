@@ -99,6 +99,87 @@ describe('integração HTTP de autenticação', () => {
     unsubscribe()
   })
 
+  it.each([400, 401, 403])('limpa a sessão quando o refresh responde %i', async (status) => {
+    tokenStore.set({ accessToken: 'expired', refreshToken: 'refresh-1' })
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ detail: 'expired' }, 401))
+      .mockResolvedValueOnce(jsonResponse({ detail: 'recusado' }, status))
+    const client = new ApiClient('/api', fetcher as typeof fetch)
+
+    await expect(client.request('/private', { authenticated: true })).rejects.toBeTruthy()
+
+    expect(tokenStore.hasSession()).toBe(false)
+    expect(localStorage.getItem('credly:auth:refresh:v1')).toBeNull()
+  })
+
+  // Regressão (revisão M1): uma falha transitória no refresh apagava o refresh token de 7 dias.
+  describe('falha transitória no refresh', () => {
+    const REFRESH_KEY = 'credly:auth:refresh:v1'
+
+    it('mantém a sessão quando a rede cai durante o refresh', async () => {
+      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1' })
+      const onSessionCleared = vi.fn()
+      const unsubscribe = tokenStore.subscribeToClear(onSessionCleared)
+      const fetcher = vi.fn()
+        .mockResolvedValueOnce(jsonResponse({ detail: 'x' }, 401))
+        .mockRejectedValueOnce(new TypeError('offline'))
+      const client = new ApiClient('/api', fetcher as typeof fetch)
+
+      await expect(client.request('/trips', { authenticated: true })).rejects.toBeInstanceOf(ApiUnavailableError)
+
+      expect(tokenStore.hasSession()).toBe(true)
+      expect(localStorage.getItem(REFRESH_KEY)).toBe('r1')
+      expect(onSessionCleared).not.toHaveBeenCalled()
+      unsubscribe()
+    })
+
+    it('mantém a sessão quando o refresh estoura o timeout', async () => {
+      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1' })
+      const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).endsWith('/auth/refresh')) return Promise.resolve(jsonResponse({ detail: 'x' }, 401))
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+        })
+      })
+      const client = new ApiClient('/api', fetcher as typeof fetch, 20)
+
+      await expect(client.request('/trips', { authenticated: true })).rejects.toBeInstanceOf(ApiUnavailableError)
+
+      expect(tokenStore.hasSession()).toBe(true)
+      expect(localStorage.getItem(REFRESH_KEY)).toBe('r1')
+    })
+
+    it.each([500, 502, 503, 429])('mantém a sessão quando o refresh responde %i', async (status) => {
+      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1' })
+      const fetcher = vi.fn()
+        .mockResolvedValueOnce(jsonResponse({ detail: 'x' }, 401))
+        .mockResolvedValueOnce(jsonResponse({ detail: 'Autenticação indisponível' }, status))
+      const client = new ApiClient('/api', fetcher as typeof fetch)
+
+      await expect(client.request('/trips', { authenticated: true })).rejects.toMatchObject({ status })
+
+      expect(tokenStore.hasSession()).toBe(true)
+      expect(localStorage.getItem(REFRESH_KEY)).toBe('r1')
+    })
+
+    it('a chamada seguinte renova com o mesmo refresh token quando a rede volta', async () => {
+      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1' })
+      const fetcher = vi.fn()
+        .mockResolvedValueOnce(jsonResponse({ detail: 'x' }, 401))
+        .mockRejectedValueOnce(new TypeError('offline'))
+        .mockResolvedValueOnce(jsonResponse({ detail: 'x' }, 401))
+        .mockResolvedValueOnce(jsonResponse({ access_token: 'a2' }))
+        .mockResolvedValueOnce(jsonResponse({ ok: true }))
+      const client = new ApiClient('/api', fetcher as typeof fetch)
+
+      await expect(client.request('/trips', { authenticated: true })).rejects.toBeInstanceOf(ApiUnavailableError)
+      await expect(client.request('/trips', { authenticated: true })).resolves.toEqual({ ok: true })
+
+      expect(JSON.parse(String(fetcher.mock.calls[3][1]?.body))).toEqual({ refresh_token: 'r1' })
+      expect(tokenStore.getAccessToken()).toBe('a2')
+    })
+  })
+
   it('mapeia indisponibilidade de rede para mensagem segura', async () => {
     const fetcher = vi.fn().mockRejectedValue(new TypeError('network down'))
     const client = new ApiClient('/api', fetcher as typeof fetch)

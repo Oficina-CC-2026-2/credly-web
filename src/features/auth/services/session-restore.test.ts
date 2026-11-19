@@ -55,6 +55,31 @@ describe('restauração da sessão ao recarregar a página', () => {
     expect(localStorage.getItem(REFRESH_KEY)).toBeNull()
   })
 
+  it('rede fora ao restaurar a sessão mantém o refresh persistido para tentar de novo', async () => {
+    localStorage.setItem(REFRESH_KEY, 'refresh-1')
+    const { ApiClient, tokenStore } = await reloadPage()
+    const fetcher = vi.fn().mockRejectedValue(new TypeError('offline'))
+    const client = new ApiClient('/api', fetcher as unknown as typeof fetch)
+
+    await expect(client.request('/auth/me', { authenticated: true })).rejects.toMatchObject({ name: 'ApiUnavailableError' })
+
+    expect(tokenStore.hasSession()).toBe(true)
+    expect(localStorage.getItem(REFRESH_KEY)).toBe('refresh-1')
+    expect((await reloadPage()).tokenStore.hasSession()).toBe(true)
+  })
+
+  it('503 do /auth/refresh ao restaurar a sessão mantém o refresh persistido', async () => {
+    localStorage.setItem(REFRESH_KEY, 'refresh-1')
+    const { ApiClient, tokenStore } = await reloadPage()
+    const fetcher = vi.fn().mockResolvedValue(jsonResponse({ detail: 'Autenticação indisponível' }, 503))
+    const client = new ApiClient('/api', fetcher as unknown as typeof fetch)
+
+    await expect(client.request('/auth/me', { authenticated: true })).rejects.toMatchObject({ status: 503 })
+
+    expect(tokenStore.hasSession()).toBe(true)
+    expect(localStorage.getItem(REFRESH_KEY)).toBe('refresh-1')
+  })
+
   it('chamadas simultâneas logo após recarregar compartilham um único refresh', async () => {
     localStorage.setItem(REFRESH_KEY, 'refresh-1')
     const { ApiClient } = await reloadPage()

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../../App'
-import { ApiError, InvalidCredentialsError } from './services/auth-errors'
+import { ApiError, ApiUnavailableError, InvalidCredentialsError } from './services/auth-errors'
 import { ApiClient } from './services/api-client'
 import { authService, HttpAuthService } from './services/auth-service'
 import { passwordRecoveryService } from './services/password-recovery-service'
@@ -366,6 +366,40 @@ describe('fluxo de autenticação', () => {
 
     expect(await screen.findByRole('heading')).toHaveTextContent('Acesse sua conta')
     expect(screen.queryByText('Olá, Pessoa Colaboradora')).not.toBeInTheDocument()
+  })
+
+  it('mantém a sessão salva e oferece nova tentativa quando a restauração falha por rede', async () => {
+    tokenStore.set({ accessToken: 'access', refreshToken: 'persistido' })
+    const getCurrentUser = vi.spyOn(authService, 'getCurrentUser')
+      .mockRejectedValueOnce(new ApiUnavailableError())
+      .mockResolvedValueOnce({
+        id: 'user-1',
+        name: 'Pessoa Colaboradora',
+        email: 'pessoa@empresa.com.br',
+        role: 'colaborador',
+        tenantId: 'tenant-1',
+        tenantName: 'Empresa A',
+      })
+    const user = userEvent.setup()
+    renderAt('/app/colaborador')
+
+    expect(await screen.findByRole('heading', { name: 'Sem conexão' })).toBeInTheDocument()
+    expect(tokenStore.hasSession()).toBe(true)
+    expect(localStorage.getItem('credly:auth:refresh:v1')).toBe('persistido')
+
+    await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+
+    expect(await screen.findByRole('heading', { name: 'Olá, Pessoa Colaboradora' })).toBeInTheDocument()
+    expect(getCurrentUser).toHaveBeenCalledTimes(2)
+  })
+
+  it('apaga a sessão salva quando o servidor recusa a restauração de forma definitiva', async () => {
+    tokenStore.set({ accessToken: 'access', refreshToken: 'vencido' })
+    vi.spyOn(authService, 'getCurrentUser').mockRejectedValueOnce(new InvalidCredentialsError())
+    renderAt('/app/colaborador')
+
+    expect(await screen.findByRole('heading')).toHaveTextContent('Acesse sua conta')
+    expect(tokenStore.hasSession()).toBe(false)
   })
 
   it('aceita navegação e envio por teclado', async () => {

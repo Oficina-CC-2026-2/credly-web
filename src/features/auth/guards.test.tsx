@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { resolvePermissions } from './access-control'
@@ -77,6 +78,24 @@ describe('proteção de rotas', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('Validando sua sessão')
     expect(screen.queryByRole('heading', { name: 'Login administrativo' })).not.toBeInTheDocument()
+  })
+
+  it('mostra o estado sem conexão, sem ir ao login, quando a sessão salva não pôde ser validada', async () => {
+    const value = { ...contextFor(null), sessionUnavailable: true }
+    renderGuard(value)
+
+    expect(screen.getByRole('heading', { name: 'Sem conexão' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Login administrativo' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+    expect(value.refreshSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('"Sair" no estado sem conexão descarta a sessão salva', async () => {
+    const value = { ...contextFor(null), sessionUnavailable: true }
+    renderGuard(value)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sair' }))
+    expect(value.logout).toHaveBeenCalledTimes(1)
   })
 
   it('impede que uma role incompatível veja o conteúdo', () => {

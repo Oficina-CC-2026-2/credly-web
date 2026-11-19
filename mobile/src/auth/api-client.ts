@@ -1,11 +1,12 @@
 import type { ApiAccessTokenResponse, ApiErrorBody, ApiRefreshRequest } from '../api/contract'
-import { ApiError, ApiUnavailableError, InvalidCredentialsError } from './errors'
+import { ApiError, ApiUnavailableError, InvalidCredentialsError, isRefreshRejection, SessionExpiredError } from './errors'
 import { secureTokenStore } from './secure-token-store'
 import type { TokenStorage } from './types'
 
 type RequestOptions = RequestInit & {
   authenticated?: boolean
   retryAfterRefresh?: boolean
+  timeoutMs?: number
 }
 
 type ErrorBody = ApiErrorBody
@@ -53,7 +54,7 @@ export class MobileApiClient {
   }
 
   private async rawRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-    const { authenticated, retryAfterRefresh, ...requestInit } = options
+    const { authenticated, retryAfterRefresh, timeoutMs, ...requestInit } = options
     const headers = new Headers(options.headers)
     let requestAccessToken: string | null = null
     if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
@@ -63,7 +64,7 @@ export class MobileApiClient {
     }
 
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), this.timeoutMs)
+    const timeout = setTimeout(() => controller.abort(), timeoutMs ?? this.timeoutMs)
     let response: Response
     try {
       response = await this.fetcher(`${this.baseUrl}${path}`, {
@@ -91,6 +92,11 @@ export class MobileApiClient {
       return this.rawRequest<T>(path, { ...options, retryAfterRefresh: false })
     }
 
+    if (response.status === 401 && authenticated && retryAfterRefresh === false) {
+      await this.storage.clear()
+      throw new SessionExpiredError()
+    }
+
     if (!response.ok) return this.parseError(response)
     if (response.status === 204) return undefined as T
     try {
@@ -116,7 +122,9 @@ export class MobileApiClient {
         })
         await this.storage.setAccessToken(response.access_token)
       } catch (error) {
-        await this.storage.clear()
+        // Rede fora, timeout ou 5xx não invalidam o refresh token: sem conexão o app não
+        // pode perder a sessão. Só a recusa definitiva do servidor apaga os tokens.
+        if (isRefreshRejection(error)) await this.storage.clear()
         throw error
       }
     })()

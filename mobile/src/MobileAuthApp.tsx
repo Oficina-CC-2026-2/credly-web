@@ -15,6 +15,10 @@ type MobileAuthAppProps = {
 export function MobileAuthApp({ service = mobileAuthService, travelServices }: MobileAuthAppProps) {
   const [initializing, setInitializing] = useState(true)
   const [user, setUser] = useState<AuthUser | null>(null)
+  // restoreSession só rejeita quando não deu para validar a sessão salva (rede, timeout,
+  // 5xx): os tokens continuam no aparelho e a pessoa pode tentar de novo.
+  const [restoreFailed, setRestoreFailed] = useState(false)
+  const [restoreAttempt, setRestoreAttempt] = useState(0)
 
   useEffect(() => service.subscribeToSessionClear(() => setUser(null)), [service])
 
@@ -25,7 +29,7 @@ export function MobileAuthApp({ service = mobileAuthService, travelServices }: M
         if (active) setUser(restoredUser)
       })
       .catch(() => {
-        if (active) setUser(null)
+        if (active) setRestoreFailed(true)
       })
       .finally(() => {
         if (active) setInitializing(false)
@@ -33,13 +37,45 @@ export function MobileAuthApp({ service = mobileAuthService, travelServices }: M
     return () => {
       active = false
     }
-  }, [service])
+  }, [service, restoreAttempt])
 
   if (initializing) {
     return (
       <View style={styles.loading} accessibilityLabel="Carregando sessão">
         <ActivityIndicator color={theme.colors.primary} size="large" />
       </View>
+    )
+  }
+
+  if (restoreFailed) {
+    return (
+      <SafeAreaView style={styles.blocked}>
+        <Text accessibilityRole="header" style={styles.blockedTitle}>Sem conexão</Text>
+        <Text style={styles.blockedText}>
+          Não foi possível validar sua sessão agora. Ela continua salva neste aparelho; verifique a conexão e tente novamente.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setRestoreFailed(false)
+            setInitializing(true)
+            setRestoreAttempt((attempt) => attempt + 1)
+          }}
+          style={styles.logout}
+        >
+          <Text style={styles.logoutText}>Tentar novamente</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setRestoreFailed(false)
+            void service.logout().catch(() => undefined)
+          }}
+          style={styles.secondary}
+        >
+          <Text style={styles.secondaryText}>Entrar com outra conta</Text>
+        </Pressable>
+      </SafeAreaView>
     )
   }
 
@@ -86,4 +122,6 @@ const styles = StyleSheet.create({
   blockedText: { color: theme.colors.secondary, fontSize: 16, lineHeight: 23 },
   logout: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 10, backgroundColor: theme.colors.primary },
   logoutText: { color: '#fff', fontWeight: '700' },
+  secondary: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: theme.colors.primary },
+  secondaryText: { color: theme.colors.primary, fontWeight: '700' },
 })

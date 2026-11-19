@@ -1,10 +1,11 @@
-import { ApiError, ApiUnavailableError, InvalidCredentialsError } from './auth-errors'
+import { ApiError, ApiUnavailableError, InvalidCredentialsError, isRefreshRejection, SessionExpiredError } from './auth-errors'
 import { DEMO_REFRESH_TOKEN } from './demo-mode'
 import { tokenStore } from './token-store'
 
 type RequestOptions = RequestInit & {
   authenticated?: boolean
   retryAfterRefresh?: boolean
+  timeoutMs?: number
 }
 
 type ErrorBody = { detail?: string | Array<{ msg?: string; loc?: Array<string | number> }> }
@@ -56,7 +57,7 @@ export class ApiClient {
   }
 
   private async rawRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-    const { authenticated, retryAfterRefresh, ...requestInit } = options
+    const { authenticated, retryAfterRefresh, timeoutMs, ...requestInit } = options
     const headers = new Headers(options.headers)
     let requestAccessToken: string | null = null
     // FormData (upload de CSV) define o Content-Type com o boundary; só o JSON recebe o cabeçalho manual.
@@ -75,7 +76,7 @@ export class ApiClient {
     const controller = new AbortController()
     const abortFromCaller = () => controller.abort(options.signal?.reason)
     options.signal?.addEventListener('abort', abortFromCaller, { once: true })
-    const timeout = globalThis.setTimeout(() => controller.abort('timeout'), this.timeoutMs)
+    const timeout = globalThis.setTimeout(() => controller.abort('timeout'), timeoutMs ?? this.timeoutMs)
     let response: Response
     try {
       response = await this.fetcher(`${this.baseUrl}${path}`, {
@@ -104,6 +105,11 @@ export class ApiClient {
       return this.rawRequest<T>(path, { ...options, retryAfterRefresh: false })
     }
 
+    if (response.status === 401 && authenticated && retryAfterRefresh === false) {
+      tokenStore.clear()
+      throw new SessionExpiredError()
+    }
+
     if (!response.ok) return this.parseError(response)
     if (response.status === 204) return undefined as T
     try {
@@ -130,7 +136,9 @@ export class ApiClient {
         })
         tokenStore.setAccessToken(response.access_token)
       } catch (error) {
-        tokenStore.clear()
+        // Rede fora, timeout ou 5xx não invalidam o refresh token (7 dias): só o apaga
+        // quando o servidor o recusa de forma definitiva.
+        if (isRefreshRejection(error)) tokenStore.clear()
         throw error
       } finally {
         refreshInFlight = null

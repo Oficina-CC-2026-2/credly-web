@@ -16,6 +16,9 @@ export type AuthContextValue = {
   permissionsSource: PermissionsSource | null
   isAuthenticated: boolean
   isLoading: boolean
+  // A sessão persistida não pôde ser validada por falha de rede, timeout ou 5xx: os
+  // tokens continuam salvos e `refreshSession` tenta de novo.
+  sessionUnavailable?: boolean
   login(profile: AuthProfile, credentials: LoginCredentials): Promise<AuthUser>
   logout(): Promise<void>
   refreshSession(): Promise<AuthUser | null>

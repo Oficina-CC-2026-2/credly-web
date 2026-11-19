@@ -28,4 +28,9 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // Fast refresh é do Vite (web); o app mobile é Expo.
+    files: ['mobile/**/*.{ts,tsx}'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
 )

@@ -26,6 +26,7 @@ const sprintThreeLinks = {
     { to: '/app/financeiro/dashboard', label: 'Dashboard do Gestor', description: 'S6-06 · Gastos por categoria e previsão com média móvel ponderada' },
   ],
   super_admin: [
+    { to: '/app/super-admin/dashboard', label: 'Dashboard da plataforma', description: 'Empresas ativas, viagens por mês e falhas de OCR' },
     { to: '/app/super-admin/tenants', label: 'Status dos tenants', description: 'S3-07 · busca, suspensão e reativação em API ou demonstração' },
   ],
 } as const

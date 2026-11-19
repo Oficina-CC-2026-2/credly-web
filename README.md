@@ -95,9 +95,9 @@ Depois do login, o frontend consulta `/auth/me` e direciona o usuário pela `rol
 
 ### Sessão e segurança
 
-- access e refresh tokens ficam somente em memória;
-- `localStorage` e `sessionStorage` não recebem tokens;
-- a sessão termina ao recarregar/fechar a aplicação;
+- o `token-store.ts` mantém access e refresh tokens em memória e em `localStorage` (`credly:auth:tokens:v1`), quando esse storage está disponível;
+- a sessão pode ser restaurada após recarregar a página, respeitando a validade dos tokens;
+- logout e falha no refresh removem os tokens do storage e notificam o contexto;
 - uma resposta 401 em rota autenticada inicia no máximo um refresh compartilhado;
 - a requisição original é repetida apenas uma vez;
 - falha no refresh limpa a sessão local;
@@ -105,9 +105,9 @@ Depois do login, o frontend consulta `/auth/me` e direciona o usuário pela `rol
 - logout limpa primeiro o estado local e solicita a revogação do refresh token;
 - erros do servidor e de rede são convertidos em mensagens seguras para a interface.
 
-O contexto global expõe `user`, `tenant`, `role`, `permissions`, `isAuthenticated`, `isLoading`, `login`, `logout`, `refreshSession`, `hasRole` e `hasPermission`. As rotas não renderizam conteúdo protegido enquanto uma sessão em memória está sendo restaurada. Como o backend entrega refresh token no corpo, a sessão Web não sobrevive a um recarregamento completo; isso evita persistir tokens em storage inseguro.
+O contexto global expõe `user`, `tenant`, `role`, `permissions`, `isAuthenticated`, `isLoading`, `login`, `logout`, `refreshSession`, `hasRole` e `hasPermission`. As rotas não renderizam conteúdo protegido enquanto uma sessão está sendo restaurada. O uso existente de `localStorage` não oferece a proteção contra leitura por JavaScript de um cookie `httpOnly`. Esta entrega não altera o mecanismo de autenticação.
 
-A opção “Manter-me conectado” explica essa limitação na própria tela. Persistência segura no navegador exige uma decisão futura do backend, preferencialmente refresh token em cookie `httpOnly`, `Secure` e `SameSite`.
+No Web desta base, o checkbox “Manter-me conectado” não é enviado ao serviço e não controla a persistência; a mensagem de sessão limitada à aba está desatualizada. Essa divergência de interface permanece registrada para a frente de autenticação. Uma mudança para cookie `httpOnly`, `Secure` e `SameSite` exige contrato e configuração do backend.
 
 ## Sprint 3 — API real e modo de demonstração
 
@@ -209,7 +209,13 @@ O bundle Android pode ser verificado com `npx expo export --platform android --o
 - O backend ainda não fornece permissões granulares nem endpoints dos módulos internos; os cards autenticados são demonstrações sem ações mutáveis.
 - A API não possui uma rota com tenant na URL. O isolamento depende do `tenant_id` da sessão e precisa ser aplicado por todas as queries do backend.
 - O nome da empresa operadora da plataforma não foi confirmado nos materiais; o frontend usa somente “Credly”.
-- Tokens em memória não sobrevivem a recarga da página.
+- O Web persiste tokens em `localStorage`; o checkbox de persistência ainda não controla esse comportamento. Ver seção de sessão.
+
+## Dashboard do Super Admin — S6-16
+
+A [documentação do dashboard](docs/s6-16-super-admin.md) descreve a rota, o contrato da API e as verificações. Use o endpoint da Onda 2 do servidor para obter os agregados globais.
+
+Relatório atualizado da Onda 2: [docs/pignata/onda-2-relatorio.md](docs/pignata/onda-2-relatorio.md).
 
 ---
 
@@ -231,6 +237,8 @@ A branch `Prototipo_Final` reúne e unifica todas as entregas das Sprints 4, 5 e
   - Volume de viagens aguardando aprovação e tempo médio decorrido até a aprovação;
   - Isolamento estrito de dados multi-tenant baseado no token JWT da sessão ativa.
 - **Módulo Preditivo de Gastos com IA/WMA (S6-13):** Projeção inteligente de despesas futuras para os próximos meses calculada por Média Móvel Ponderada (WMA), auxiliando no planejamento orçamentário.
+- **Dashboard do Super Admin (S6-16):** Rota `/app/super-admin/dashboard` exibindo agregados globais e saúde dos tenants.
+- **Acessibilidade WCAG 2.1 AA (S6-14):** Conformidade completa de acessibilidade com navegação por teclado, rótulos e contraste nos painéis e formulários.
 - **Homologação e Confiabilidade (S6-07):** Suíte de testes unitários e de integração validada (`npm test`), além de tipagem estrita com TypeScript (`npm run typecheck` e `npm run build` passando com zero erros).
 
 ### 3. Resiliência e Modo Demonstração Offline (Zero `ECONNREFUSED`)

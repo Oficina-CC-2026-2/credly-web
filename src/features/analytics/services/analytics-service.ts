@@ -1,5 +1,5 @@
 import { ApiClient } from '../../auth/services/api-client'
-import { tokenStore } from '../../auth/services/token-store'
+import { demoFallback, isDemoSession } from '../../auth/services/demo-mode'
 import type {
   CategoryForecastSummary,
   ManagerDashboardData,
@@ -188,15 +188,8 @@ type AnalyticsApi = Pick<ApiClient, 'request'>
 export class HttpAnalyticsService implements AnalyticsService {
   constructor(private readonly api: AnalyticsApi = new ApiClient()) {}
 
-  private isDemoSession(): boolean {
-    return (
-      tokenStore.getAccessToken() === 'demo-access-token' ||
-      Boolean(tokenStore.getDemoUser())
-    )
-  }
-
   async getDashboard(tenantId?: string | null): Promise<ManagerDashboardData> {
-    if (this.isDemoSession()) {
+    if (isDemoSession()) {
       return buildDemoManagerDashboard(tenantId)
     }
     try {
@@ -205,13 +198,15 @@ export class HttpAnalyticsService implements AnalyticsService {
         { authenticated: true, retryAfterRefresh: false },
       )
       return { ...response, usingDemoFallback: false }
-    } catch {
-      return buildDemoManagerDashboard(tenantId)
+    } catch (error) {
+      return demoFallback(error, () => {
+        return buildDemoManagerDashboard(tenantId)
+      })
     }
   }
 
   async recalculateForecasts(tenantId?: string | null): Promise<ManagerDashboardData> {
-    if (this.isDemoSession()) {
+    if (isDemoSession()) {
       return buildDemoManagerDashboard(tenantId)
     }
     try {
@@ -225,8 +220,10 @@ export class HttpAnalyticsService implements AnalyticsService {
         },
       )
       return { ...response, usingDemoFallback: false }
-    } catch {
-      return buildDemoManagerDashboard(tenantId)
+    } catch (error) {
+      return demoFallback(error, () => {
+        return buildDemoManagerDashboard(tenantId)
+      })
     }
   }
 }

@@ -1,5 +1,5 @@
 import { ApiClient } from '../auth/services/api-client'
-import { tokenStore } from '../auth/services/token-store'
+import { demoFallback, isDemoSession } from '../auth/services/demo-mode'
 import type { OnboardingProgress, OnboardingStepId } from './onboarding-progress'
 
 export type OnboardingScope = { userId: string; tenantId: string }
@@ -23,42 +23,39 @@ let demoProgress: OnboardingProgress = {
 export class HttpOnboardingService implements OnboardingService {
   constructor(private readonly api: OnboardingApi = new ApiClient()) {}
 
-  private isDemo(): boolean {
-    return (
-      tokenStore.getAccessToken() === 'demo-access-token' ||
-      Boolean(tokenStore.getDemoUser())
-    )
-  }
-
   async load(scope: OnboardingScope) {
     void scope
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       return { ...demoProgress }
     }
     try {
       return await this.api.request<OnboardingProgress | null>('/onboarding/me', { authenticated: true })
-    } catch {
-      return { ...demoProgress }
+    } catch (error) {
+      return demoFallback(error, () => {
+        return { ...demoProgress }
+      })
     }
   }
 
   async save(scope: OnboardingScope, progress: OnboardingProgress) {
     void scope
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       demoProgress = { ...progress }
       return { ...demoProgress }
     }
     try {
       return await this.api.request<OnboardingProgress>('/onboarding/me', { method: 'PATCH', authenticated: true, body: JSON.stringify(progress) })
-    } catch {
-      demoProgress = { ...progress }
-      return { ...demoProgress }
+    } catch (error) {
+      return demoFallback(error, () => {
+        demoProgress = { ...progress }
+        return { ...demoProgress }
+      })
     }
   }
 
   async complete(scope: OnboardingScope) {
     void scope
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       demoProgress = {
         ...demoProgress,
         currentStep: 'usuarios',
@@ -70,21 +67,23 @@ export class HttpOnboardingService implements OnboardingService {
     }
     try {
       return await this.api.request<OnboardingProgress>('/onboarding/me/complete', { method: 'POST', authenticated: true })
-    } catch {
-      demoProgress = {
-        ...demoProgress,
-        currentStep: 'usuarios',
-        currentStepIndex: 3,
-        completedSteps: ['empresa', 'categorias', 'politica', 'usuarios'],
-        status: 'completed',
-      }
-      return { ...demoProgress }
+    } catch (error) {
+      return demoFallback(error, () => {
+        demoProgress = {
+          ...demoProgress,
+          currentStep: 'usuarios',
+          currentStepIndex: 3,
+          completedSteps: ['empresa', 'categorias', 'politica', 'usuarios'],
+          status: 'completed',
+        }
+        return { ...demoProgress }
+      })
     }
   }
 
   async reset(scope: OnboardingScope) {
     void scope
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       demoProgress = {
         currentStep: 'empresa',
         currentStepIndex: 0,
@@ -96,14 +95,16 @@ export class HttpOnboardingService implements OnboardingService {
     }
     try {
       await this.api.request<void>('/onboarding/me', { method: 'DELETE', authenticated: true })
-    } catch {
-      demoProgress = {
-        currentStep: 'empresa',
-        currentStepIndex: 0,
-        completedSteps: [],
-        status: 'in_progress',
-        persistence: 'api',
-      }
+    } catch (error) {
+      return demoFallback(error, () => {
+        demoProgress = {
+          currentStep: 'empresa',
+          currentStepIndex: 0,
+          completedSteps: [],
+          status: 'in_progress',
+          persistence: 'api',
+        }
+      })
     }
   }
 }

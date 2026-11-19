@@ -14,6 +14,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Os testes não dependem do .env local: o modo demonstração começa desligado.
+    env: { VITE_DEMO_MODE: 'false' },
     globals: true,
     setupFiles: './src/test/setup.ts',
     exclude: ['mobile/**', '**/node_modules/**', '**/dist/**'],

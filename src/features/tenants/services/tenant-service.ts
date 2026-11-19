@@ -1,5 +1,5 @@
 import { ApiClient } from '../../auth/services/api-client'
-import { tokenStore } from '../../auth/services/token-store'
+import { demoFallback, isDemoSession } from '../../auth/services/demo-mode'
 import { tenantFromDto, tenantUpdateToDto, type TenantDetails, type TenantDto, type TenantListQuery, type TenantStatus, type TenantUpdate } from '../types'
 
 export interface TenantService {
@@ -33,39 +33,36 @@ let currentDemoTenant: TenantDetails = { ...DEMO_TENANTS['bc715849-43e7-4ffd-9a0
 export class HttpTenantService implements TenantService {
   constructor(private readonly api: TenantApi = new ApiClient()) {}
 
-  private isDemo(): boolean {
-    return (
-      tokenStore.getAccessToken() === 'demo-access-token' ||
-      Boolean(tokenStore.getDemoUser())
-    )
-  }
-
   async getCurrentTenant() {
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       return { ...currentDemoTenant }
     }
     try {
       return tenantFromDto(await this.api.request<TenantDto>('/tenants/me', { authenticated: true }))
-    } catch {
-      return { ...currentDemoTenant }
+    } catch (error) {
+      return demoFallback(error, () => {
+        return { ...currentDemoTenant }
+      })
     }
   }
 
   async updateCurrentTenant(update: TenantUpdate) {
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       currentDemoTenant = { ...currentDemoTenant, ...update }
       return { ...currentDemoTenant }
     }
     try {
       return tenantFromDto(await this.api.request<TenantDto>('/tenants/me', { method: 'PATCH', authenticated: true, body: JSON.stringify(tenantUpdateToDto(update)) }))
-    } catch {
-      currentDemoTenant = { ...currentDemoTenant, ...update }
-      return { ...currentDemoTenant }
+    } catch (error) {
+      return demoFallback(error, () => {
+        currentDemoTenant = { ...currentDemoTenant, ...update }
+        return { ...currentDemoTenant }
+      })
     }
   }
 
   async listTenants(query: TenantListQuery = {}) {
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       const list = Object.values(DEMO_TENANTS)
       if (query.search?.trim()) {
         const q = query.search.trim().toLowerCase()
@@ -78,23 +75,27 @@ export class HttpTenantService implements TenantService {
       if (query.search?.trim()) params.set('search', query.search.trim())
       const response = await this.api.request<TenantDto[]>(`/tenants${params.size ? `?${params}` : ''}`, { authenticated: true })
       return response.map(tenantFromDto)
-    } catch {
-      return Object.values(DEMO_TENANTS)
+    } catch (error) {
+      return demoFallback(error, () => {
+        return Object.values(DEMO_TENANTS)
+      })
     }
   }
 
   async updateTenantStatus(tenantId: string, status: TenantStatus) {
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       const found = DEMO_TENANTS[tenantId]
       if (found) found.status = status
       return found ?? { ...currentDemoTenant, id: tenantId, status }
     }
     try {
       return tenantFromDto(await this.api.request<TenantDto>(`/tenants/${tenantId}/status`, { method: 'PATCH', authenticated: true, body: JSON.stringify({ status }) }))
-    } catch {
-      const found = DEMO_TENANTS[tenantId]
-      if (found) found.status = status
-      return found ?? { ...currentDemoTenant, id: tenantId, status }
+    } catch (error) {
+      return demoFallback(error, () => {
+        const found = DEMO_TENANTS[tenantId]
+        if (found) found.status = status
+        return found ?? { ...currentDemoTenant, id: tenantId, status }
+      })
     }
   }
 }

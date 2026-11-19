@@ -1,4 +1,5 @@
 import { ApiError, ApiUnavailableError, InvalidCredentialsError } from './auth-errors'
+import { DEMO_REFRESH_TOKEN } from './demo-mode'
 import { tokenStore } from './token-store'
 
 type RequestOptions = RequestInit & {
@@ -10,6 +11,12 @@ type ErrorBody = { detail?: string | Array<{ msg?: string }> }
 type RefreshResponse = { access_token: string }
 
 let refreshInFlight: Promise<void> | null = null
+
+// A sessão de demonstração tem um refresh token fictício que a API não conhece.
+function hasRealRefreshToken() {
+  const refreshToken = tokenStore.getRefreshToken()
+  return Boolean(refreshToken) && refreshToken !== DEMO_REFRESH_TOKEN
+}
 
 function apiMessage(status: number, body: ErrorBody): string {
   if (status === 403) return 'Você não tem permissão para realizar esta ação.'
@@ -41,6 +48,10 @@ export class ApiClient {
     let requestAccessToken: string | null = null
     if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
     if (authenticated) {
+      // Após recarregar a página só o refresh token foi persistido: renova antes de chamar.
+      if (!tokenStore.getAccessToken() && retryAfterRefresh !== false && hasRealRefreshToken()) {
+        await this.refreshAccessToken()
+      }
       requestAccessToken = tokenStore.getAccessToken()
       if (requestAccessToken) headers.set('Authorization', `Bearer ${requestAccessToken}`)
     }
@@ -67,8 +78,7 @@ export class ApiClient {
       response.status === 401 &&
       authenticated &&
       retryAfterRefresh !== false &&
-      tokenStore.getRefreshToken() &&
-      tokenStore.getRefreshToken() !== 'demo-refresh-token'
+      hasRealRefreshToken()
     ) {
       const latestAccessToken = tokenStore.getAccessToken()
       if (requestAccessToken && latestAccessToken && latestAccessToken !== requestAccessToken) {

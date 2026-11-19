@@ -72,7 +72,7 @@ export class HttpTripService implements TripService {
   constructor(private readonly api: MobileApiClient = mobileApiClient) {}
 
   async list(): Promise<TripSummary[]> {
-    const trips: TripSummary[] = []
+    const byId = new Map<string, TripSummary>()
     let page = 1
     while (true) {
       const response = await this.api.request<TripSummary[] | { items: TripSummary[]; total: number }>(
@@ -80,10 +80,14 @@ export class HttpTripService implements TripService {
       )
       const items = Array.isArray(response) ? response : response?.items
       if (!Array.isArray(items) || (!Array.isArray(response) && !Number.isFinite(response.total))) throw new Error('A API retornou viagens em formato inválido.')
-      trips.push(...items.filter((trip) => Boolean(trip && trip.id && trip.origin_city && trip.start_date)))
-      if (Array.isArray(response) || items.length === 0 || trips.length >= response.total) break
+      const before = byId.size
+      for (const trip of items) if (trip && trip.id && trip.origin_city && trip.start_date) byId.set(trip.id, trip)
+      if (Array.isArray(response) || items.length === 0 || byId.size >= response.total) break
+      // Página sem nenhuma viagem nova: o servidor ignorou `page`; não entre em laço nem duplique viagens.
+      if (byId.size === before) throw new Error('A API retornou paginação inconsistente de viagens.')
       page += 1
     }
+    const trips = [...byId.values()]
     return trips.sort((a, b) => Number(b.status === 'aberta') - Number(a.status === 'aberta') || b.start_date.localeCompare(a.start_date))
   }
 

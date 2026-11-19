@@ -118,6 +118,15 @@ describe('auditoria: rótulos e diferenças', () => {
     expect(lines).toEqual(['Nome: A → B', 'Ativa: sim → não'])
   })
 
+  it('ignora os identificadores do snapshot do backend (id, policy_id, tenant_id)', () => {
+    const lines = describeAuditChanges(entry({
+      action: 'criacao',
+      after: { id: 'p1', tenant_id: 't1', policy_id: 'p1', nome: 'Padrão', versao: 1 },
+    }))
+
+    expect(lines).toEqual(['Nome: Padrão', 'Versão: 1'])
+  })
+
   it('mostra os valores gravados na criação e os removidos na exclusão', () => {
     expect(describeAuditChanges(entry({ action: 'criacao', after: { nome: 'A', ativa: false } }))).toEqual(['Nome: A', 'Ativa: não'])
     expect(describeAuditChanges(entry({ action: 'desativacao', before: { nome: 'A' }, after: null }))).toEqual(['Nome: A'])

@@ -80,7 +80,7 @@ function formatAuditValue(value: unknown) {
 export function describeAuditChanges(entry: AuditEntry): string[] {
   const before = entry.before ?? {}
   const after = entry.after ?? {}
-  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => key !== 'id' && key !== 'policy_id')
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => !['id', 'policy_id', 'tenant_id'].includes(key))
   const lines: string[] = []
   for (const key of keys) {
     const label = auditFieldLabels[key] ?? key

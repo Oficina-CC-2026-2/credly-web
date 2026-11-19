@@ -9,6 +9,8 @@ import type { PolicyPatchInput, PolicyWriteInput } from './types'
 type PolicyFormDialogProps = {
   // Sem `policy` é uma criação; com `policy`, a edição envia só os campos alterados.
   policy: ReimbursementPolicy | null
+  // Versão sugerida na criação: o backend recusa (409) repetir uma versão já existente.
+  nextVersion?: number
   onCreate: (input: PolicyWriteInput) => Promise<void>
   onUpdate: (policyId: string, input: PolicyPatchInput) => Promise<void>
   onClose: () => void
@@ -16,10 +18,10 @@ type PolicyFormDialogProps = {
 
 type Errors = { nome?: string; vigente_desde?: string; versao?: string }
 
-export function PolicyFormDialog({ policy, onCreate, onUpdate, onClose }: PolicyFormDialogProps) {
+export function PolicyFormDialog({ policy, nextVersion, onCreate, onUpdate, onClose }: PolicyFormDialogProps) {
   const [nome, setNome] = useState(policy?.nome ?? '')
   const [vigenteDesde, setVigenteDesde] = useState(policy?.vigente_desde ?? '')
-  const [versao, setVersao] = useState(policy ? String(policy.versao) : '')
+  const [versao, setVersao] = useState(policy ? String(policy.versao) : nextVersion ? String(nextVersion) : '')
   const [ativa, setAtiva] = useState(policy?.ativa ?? false)
   const [errors, setErrors] = useState<Errors>({})
   const [error, setError] = useState('')
@@ -75,7 +77,7 @@ export function PolicyFormDialog({ policy, onCreate, onUpdate, onClose }: Policy
         <div className="field-group">
           <label htmlFor="policy-form-versao">Versão{policy ? '' : ' (opcional)'}</label>
           <input id="policy-form-versao" type="number" min={1} step={1} value={versao} onChange={(event) => setVersao(event.target.value)} aria-invalid={Boolean(errors.versao)} disabled={saving} />
-          {errors.versao ? <p className="field-error" role="alert">{errors.versao}</p> : <small>Sem informar, o backend usa a versão 1.</small>}
+          {errors.versao ? <p className="field-error" role="alert">{errors.versao}</p> : <small>Cada versão é única por empresa; vazio usa a versão 1.</small>}
         </div>
         <label className="confirm-check">
           <input type="checkbox" checked={ativa} onChange={(event) => setAtiva(event.target.checked)} disabled={saving} />

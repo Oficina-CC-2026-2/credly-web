@@ -69,7 +69,8 @@ describe('/app/admin/policies/gestao', () => {
 
     await user.type(within(dialog).getByLabelText('Nome'), 'Política 2027')
     await user.type(within(dialog).getByLabelText('Vigente desde'), '2027-01-01')
-    await user.type(within(dialog).getByLabelText(/Versão/), '3')
+    // a versão já vem sugerida (maior versão existente + 1), porque o backend recusa repetir uma versão
+    expect(within(dialog).getByLabelText(/Versão/)).toHaveValue(3)
     await user.click(within(dialog).getByLabelText('Política ativa'))
     await user.click(within(dialog).getByRole('button', { name: 'Criar política' }))
 

@@ -148,7 +148,13 @@ export function PolicyAdminPage({
       <PolicyAuditList service={service} policies={policies ?? []} userNames={userNames} refreshKey={auditKey} />
 
       {dialog?.kind === 'form' ? (
-        <PolicyFormDialog policy={dialog.policy} onCreate={create} onUpdate={update} onClose={() => setDialog(null)} />
+        <PolicyFormDialog
+          policy={dialog.policy}
+          nextVersion={Math.max(0, ...(policies ?? []).map((item) => item.versao)) + 1}
+          onCreate={create}
+          onUpdate={update}
+          onClose={() => setDialog(null)}
+        />
       ) : null}
       {dialog?.kind === 'delete' ? (
         <ModalDialog title={`Excluir ${dialog.policy.nome}?`} role="alertdialog" busy={deleting} onClose={() => setDialog(null)}>

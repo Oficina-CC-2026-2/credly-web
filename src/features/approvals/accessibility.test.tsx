@@ -3,10 +3,12 @@ import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { periodDashboard, windowDashboard } from '../analytics/dashboard-fixtures'
+import { ManagerDashboardPage } from '../analytics/screens/ManagerDashboardPage'
+import { analyticsService } from '../analytics/services/analytics-service'
 import { LoginScreen } from '../auth/screens/LoginScreen'
 import { ApprovalBoardPage } from './screens/ApprovalBoardPage'
-import { ManagerDashboard } from './ManagerDashboard'
-import { approvalService, type ApprovalBoardService } from './services/approval-service'
+import type { ApprovalBoardService } from './services/approval-service'
 import type { Trip } from './types'
 
 vi.mock('../auth/use-auth', () => ({ useAuth: () => ({ user: { id: 'admin', role: 'admin', tenantId: 'tenant-1' }, logout: vi.fn(), login: vi.fn() }) }))
@@ -21,12 +23,7 @@ const boardService = {
 beforeEach(() => {
   vi.mocked(boardService.listTrips).mockReset().mockResolvedValue([trip])
   vi.mocked(boardService.listTeamMembers).mockReset().mockResolvedValue([{ id: 'person', name: 'Pessoa Teste' }])
-  vi.spyOn(approvalService, 'getManagerDashboard').mockResolvedValue({
-    period: { start: '2026-06', end: '2026-11', timezone: 'America/Sao_Paulo' }, currency: 'BRL', amount: '0.00', expense_count: 0,
-    by_category: [], by_month: [{ month: '2026-11', amount: '0.00', expense_count: 0 }],
-    pending_approval: { count: 1, amount: '0.00', oldest: [{ trip_id: 't1', user_name: 'Pessoa Teste', origin_city: 'Recife', end_date: '2026-11-02', submitted_at: '2026-11-03T10:00:00Z', waiting_seconds: 7200, amount: '0.00' }] },
-    approval_time: { average_seconds: null, decided_trips: 0, by_month: [] },
-  })
+  vi.spyOn(analyticsService, 'getDashboard').mockResolvedValue(windowDashboard)
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -54,8 +51,15 @@ describe('S6-14 acessibilidade das telas principais', () => {
     await audit()
   })
   it('dashboard expõe gráficos como tabelas acessíveis', async () => {
-    render(<MemoryRouter><ManagerDashboard /></MemoryRouter>)
-    await screen.findByText('0 despesas · sem despesas ou viagens rejeitadas')
+    render(<MemoryRouter><ManagerDashboardPage /></MemoryRouter>)
+    await screen.findByRole('region', { name: 'Há mais tempo na fila' })
+    expect(screen.getByRole('table', { name: 'Previsão de gastos por categoria' })).toBeInTheDocument()
+    await audit()
+  })
+  it('dashboard de um período fechado também passa na auditoria', async () => {
+    vi.mocked(analyticsService.getDashboard).mockResolvedValue(periodDashboard)
+    render(<MemoryRouter><ManagerDashboardPage /></MemoryRouter>)
+    await screen.findByRole('region', { name: 'Tempo de aprovação por mês' })
     await audit()
   })
   it('paleta de texto e estados tem contraste mínimo de 4,5:1', () => {
@@ -86,8 +90,8 @@ describe('S6-14 acessibilidade das telas principais', () => {
     await screen.findByRole('region', { name: 'Aguardando' })
     expect(document.title).toBe('Aprovação de viagens | Credly')
     board.unmount()
-    render(<MemoryRouter><ManagerDashboard /></MemoryRouter>)
-    await screen.findByText('0 despesas · sem despesas ou viagens rejeitadas')
+    render(<MemoryRouter><ManagerDashboardPage /></MemoryRouter>)
+    await screen.findByRole('region', { name: 'Há mais tempo na fila' })
     expect(document.title).toBe('Gastos do seu time | Credly')
   })
   it('ao sair da tela, o título volta ao anterior em vez de ficar com um nome errado', () => {
@@ -119,14 +123,14 @@ describe('S6-14 acessibilidade das telas principais', () => {
     expect(boardService.listTrips).toHaveBeenCalledTimes(2)
   })
   it('"Atualizar dados" do dashboard continua com o foco enquanto recarrega', async () => {
-    render(<MemoryRouter><ManagerDashboard /></MemoryRouter>)
-    await screen.findByText('0 despesas · sem despesas ou viagens rejeitadas')
-    vi.mocked(approvalService.getManagerDashboard).mockReturnValueOnce(new Promise(() => {}))
+    render(<MemoryRouter><ManagerDashboardPage /></MemoryRouter>)
+    await screen.findByRole('region', { name: 'Há mais tempo na fila' })
+    vi.mocked(analyticsService.getDashboard).mockReturnValueOnce(new Promise(() => {}))
     const refresh = screen.getByRole('button', { name: 'Atualizar dados' })
     await userEvent.click(refresh)
     expect(refresh).toHaveAttribute('aria-disabled', 'true')
     expect(refresh).toHaveFocus()
     await userEvent.click(refresh)
-    expect(approvalService.getManagerDashboard).toHaveBeenCalledTimes(2)
+    expect(analyticsService.getDashboard).toHaveBeenCalledTimes(2)
   })
 })

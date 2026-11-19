@@ -152,6 +152,13 @@ describe('integração HTTP de autenticação', () => {
     })
   })
 
+  it('trata 202 sem corpo como sucesso sem conteúdo', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 202 }))
+    const client = new ApiClient('/api', fetcher as typeof fetch)
+
+    await expect(client.request('/auth/password/forgot', { method: 'POST' })).resolves.toBeUndefined()
+  })
+
   it('recusa uma role desconhecida e descarta os tokens', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ access_token: 'access', refresh_token: 'refresh' }))

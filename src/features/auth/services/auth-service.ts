@@ -1,6 +1,6 @@
 import type { AuthService, AuthUser, BackendRole, LoginCredentials } from '../types/auth'
 import { isBackendRole } from '../access-control'
-import { ApiError, ApiUnavailableError, UnsupportedOperationError } from './auth-errors'
+import { ApiError, ApiUnavailableError } from './auth-errors'
 import { ApiClient } from './api-client'
 import { tokenStore } from './token-store'
 
@@ -165,10 +165,6 @@ export class HttpAuthService implements AuthService {
   hasSession() {
     return tokenStore.hasSession()
   }
-
-  async requestPasswordRecovery(): Promise<void> { throw new UnsupportedOperationError() }
-  async verifyRecoveryCode(): Promise<void> { throw new UnsupportedOperationError() }
-  async resetPassword(): Promise<void> { throw new UnsupportedOperationError() }
 }
 
 export const authService: AuthService = new HttpAuthService()

@@ -22,10 +22,3 @@ export class ApiUnavailableError extends Error {
     this.name = 'ApiUnavailableError'
   }
 }
-
-export class UnsupportedOperationError extends Error {
-  constructor() {
-    super('A API atual ainda não oferece recuperação de senha. Fale com o administrador da sua empresa.')
-    this.name = 'UnsupportedOperationError'
-  }
-}

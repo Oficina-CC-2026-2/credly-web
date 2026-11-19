@@ -4,19 +4,20 @@ import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
 import { FormField } from '../../../components/auth/FormField'
 import { ArrowLeftIcon, MailIcon } from '../../../components/auth/icons'
-import { authService } from '../services/auth-service'
-import { UnsupportedOperationError } from '../services/auth-errors'
+import {
+  passwordRecoveryService,
+  requestResetErrorMessage,
+  type PasswordRecoveryService,
+} from '../services/password-recovery-service'
 import { validateEmail } from '../validation'
-
-const RECOVERY_SUCCESS =
-  'Se o e-mail estiver cadastrado, você receberá as instruções de recuperação.'
 
 type RecoveryFormProps = {
   loginRoute: string
   profileSlug: string
+  service?: PasswordRecoveryService
 }
 
-export function RecoveryForm({ loginRoute, profileSlug }: RecoveryFormProps) {
+export function RecoveryForm({ loginRoute, profileSlug, service = passwordRecoveryService }: RecoveryFormProps) {
   const navigate = useNavigate()
   const emailRef = useRef<HTMLInputElement>(null)
   const [email, setEmail] = useState('')
@@ -38,15 +39,10 @@ export function RecoveryForm({ loginRoute, profileSlug }: RecoveryFormProps) {
 
     setSubmitting(true)
     try {
-      await authService.requestPasswordRecovery(email.trim())
-      setFeedback(RECOVERY_SUCCESS)
+      await service.requestReset(email.trim())
       navigate(`/verificar-codigo?perfil=${profileSlug}&email=${encodeURIComponent(email.trim())}`)
-    } catch (error) {
-      setFeedback(
-        error instanceof UnsupportedOperationError
-          ? error.message
-          : 'Não foi possível solicitar a recuperação agora. Tente novamente.',
-      )
+    } catch (reason) {
+      setFeedback(requestResetErrorMessage(reason))
     } finally {
       setSubmitting(false)
     }
@@ -72,9 +68,7 @@ export function RecoveryForm({ loginRoute, profileSlug }: RecoveryFormProps) {
         }}
       />
 
-      <FeedbackMessage tone={feedback === RECOVERY_SUCCESS ? 'success' : 'info'}>
-        {feedback}
-      </FeedbackMessage>
+      <FeedbackMessage tone="error">{feedback}</FeedbackMessage>
 
       <Button type="submit" loading={submitting}>
         Enviar

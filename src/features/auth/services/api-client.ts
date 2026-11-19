@@ -94,7 +94,10 @@ export class ApiClient {
     if (!response.ok) return this.parseError(response)
     if (response.status === 204) return undefined as T
     try {
-      return await response.json() as T
+      const text = await response.text()
+      // 202/200 sem corpo (ex.: POST /auth/password/forgot) é sucesso sem conteúdo.
+      if (!text.trim()) return undefined as T
+      return JSON.parse(text) as T
     } catch {
       throw new ApiError('A API retornou uma resposta inesperada.', 502)
     }

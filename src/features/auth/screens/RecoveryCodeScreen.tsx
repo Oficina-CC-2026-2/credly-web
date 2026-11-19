@@ -12,7 +12,7 @@ export function RecoveryCodeScreen() {
   return (
     <AuthLayout>
       <AuthCard labelledBy="code-title">
-        <AuthHeader id="code-title" title="Verificar código" profile={`Acesso ${profile}`} description="Digite o código enviado por e-mail para verificação." />
+        <AuthHeader id="code-title" title="Confira seu e-mail" profile={`Acesso ${profile}`} description="Enviamos o link de redefinição de senha para o seu e-mail." />
         <RecoveryCodeForm />
       </AuthCard>
     </AuthLayout>

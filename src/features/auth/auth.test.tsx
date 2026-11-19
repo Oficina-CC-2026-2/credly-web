@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../../App'
-import { InvalidCredentialsError } from './services/auth-errors'
+import { ApiError, InvalidCredentialsError } from './services/auth-errors'
 import { ApiClient } from './services/api-client'
 import { authService, HttpAuthService } from './services/auth-service'
+import { passwordRecoveryService } from './services/password-recovery-service'
 import { tokenStore } from './services/token-store'
 
 function renderAt(route = '/login/colaborador') {
@@ -123,66 +124,65 @@ describe('fluxo de autenticação', () => {
     expect(screen.getByRole('heading')).toHaveTextContent('Acesse sua conta')
   })
 
-  it('avança para a verificação após uma solicitação aceita', async () => {
-    vi.spyOn(authService, 'requestPasswordRecovery').mockResolvedValueOnce()
+  it('pede o link de recuperação e avança para a confirmação do envio', async () => {
+    const requestReset = vi.spyOn(passwordRecoveryService, 'requestReset').mockResolvedValueOnce()
     const user = userEvent.setup()
     renderAt('/recuperar-senha')
 
     await user.type(screen.getByLabelText('E-mail corporativo'), 'pessoa@empresa.com.br')
     await user.click(screen.getByRole('button', { name: 'Enviar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Verificar código' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Confira seu e-mail' })).toBeInTheDocument()
+    expect(requestReset).toHaveBeenCalledWith('pessoa@empresa.com.br')
+    expect(screen.getByText(/pessoa@empresa.com.br estiver cadastrado/)).toBeInTheDocument()
   })
 
-  it('valida o código e avança para a redefinição de senha', async () => {
-    vi.spyOn(authService, 'verifyRecoveryCode').mockResolvedValueOnce()
+  it('mostra o erro quando o pedido de recuperação falha', async () => {
+    vi.spyOn(passwordRecoveryService, 'requestReset').mockRejectedValueOnce(
+      new ApiError('Muitas tentativas. Aguarde um pouco e tente novamente.', 429),
+    )
     const user = userEvent.setup()
-    renderAt('/verificar-codigo?perfil=colaborador&email=pessoa%40empresa.com.br')
+    renderAt('/recuperar-senha')
 
-    await user.type(screen.getByLabelText('Número 1 do código'), '1')
-    await user.type(screen.getByLabelText('Número 2 do código'), '2')
-    await user.type(screen.getByLabelText('Número 3 do código'), '3')
-    await user.type(screen.getByLabelText('Número 4 do código'), '4')
-    await user.click(screen.getByRole('button', { name: 'Verificar código' }))
+    await user.type(screen.getByLabelText('E-mail corporativo'), 'pessoa@empresa.com.br')
+    await user.click(screen.getByRole('button', { name: 'Enviar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Redefinir senha' })).toBeInTheDocument()
+    expect(await screen.findByText('Muitas tentativas. Aguarde um pouco e tente novamente.')).toBeInTheDocument()
+    expect(screen.getByRole('heading')).toHaveTextContent('Recuperar senha')
   })
 
-  it('aceita colar os quatro números do código de uma vez', async () => {
-    const user = userEvent.setup()
-    renderAt('/verificar-codigo?perfil=colaborador&email=pessoa%40empresa.com.br')
+  it('libera o reenvio do link depois da espera', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const requestReset = vi.spyOn(passwordRecoveryService, 'requestReset').mockResolvedValue()
+      renderAt('/verificar-codigo?perfil=colaborador&email=pessoa%40empresa.com.br')
 
-    const firstDigit = screen.getByLabelText('Número 1 do código')
-    await user.click(firstDigit)
-    await user.paste('1234')
+      const resend = screen.getByRole('button', { name: 'Reenviar link' })
+      expect(resend).toBeDisabled()
+      // um segundo por vez: cada tique renderiza de novo e agenda o seguinte
+      for (let second = 0; second < 61; second += 1) {
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      }
+      expect(resend).toBeEnabled()
 
-    expect(firstDigit).toHaveValue('1')
-    expect(screen.getByLabelText('Número 2 do código')).toHaveValue('2')
-    expect(screen.getByLabelText('Número 3 do código')).toHaveValue('3')
-    expect(screen.getByLabelText('Número 4 do código')).toHaveValue('4')
+      await act(async () => { resend.click() })
+      expect(requestReset).toHaveBeenCalledWith('pessoa@empresa.com.br')
+      expect(await screen.findByText('Enviamos um novo link para o seu e-mail.')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
-  it('não envia um código incompleto', async () => {
-    const user = userEvent.setup()
-    renderAt('/verificar-codigo?perfil=colaborador&email=pessoa%40empresa.com.br')
-
-    await user.type(screen.getByLabelText('Número 1 do código'), '1')
-    await user.click(screen.getByRole('button', { name: 'Verificar código' }))
-
-    expect(screen.getByText('Digite os quatro números do código.')).toBeInTheDocument()
-  })
-
-  it('bloqueia a verificação aberta diretamente sem contexto de recuperação', () => {
+  it('bloqueia a confirmação aberta diretamente sem contexto de recuperação', () => {
     renderAt('/verificar-codigo')
 
-    expect(screen.getByLabelText('Número 1 do código')).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Verificar código' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Reenviar link' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Solicitar recuperação' })).toBeEnabled()
   })
 
   it('impede a redefinição quando as senhas são diferentes', async () => {
     const user = userEvent.setup()
-    renderAt('/redefinir-senha?perfil=colaborador&email=pessoa%40empresa.com.br')
+    renderAt('/redefinir-senha?perfil=colaborador&token=token-do-link')
 
     await user.type(screen.getByLabelText('Nova senha'), 'NovaSenha123!')
     await user.type(screen.getByLabelText('Confirmar nova senha'), 'OutraSenha123!')
@@ -192,12 +192,57 @@ describe('fluxo de autenticação', () => {
     expect(screen.getByLabelText('Confirmar nova senha')).toHaveFocus()
   })
 
-  it('bloqueia a redefinição aberta diretamente sem código validado', () => {
+  it('redefine a senha com o token do link e volta ao login', async () => {
+    const resetPassword = vi.spyOn(passwordRecoveryService, 'resetPassword').mockResolvedValueOnce()
+    const user = userEvent.setup()
+    renderAt('/redefinir-senha?perfil=colaborador&token=token-do-link')
+
+    await user.type(screen.getByLabelText('Nova senha'), 'NovaSenha123!')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'NovaSenha123!')
+    await user.click(screen.getByRole('button', { name: 'Redefinir' }))
+
+    expect(await screen.findByText('Senha redefinida. Você já pode entrar com a nova senha.')).toBeInTheDocument()
+    expect(resetPassword).toHaveBeenCalledWith('token-do-link', 'NovaSenha123!')
+    expect(await screen.findByRole('heading', { name: /Acesse sua conta/ }, { timeout: 3000 })).toBeInTheDocument()
+  })
+
+  it('pede um novo link quando o backend recusa o token', async () => {
+    vi.spyOn(passwordRecoveryService, 'resetPassword').mockRejectedValueOnce(new ApiError('Token inválido', 400))
+    const user = userEvent.setup()
+    renderAt('/redefinir-senha?perfil=colaborador&token=token-vencido')
+
+    await user.type(screen.getByLabelText('Nova senha'), 'NovaSenha123!')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'NovaSenha123!')
+    await user.click(screen.getByRole('button', { name: 'Redefinir' }))
+
+    expect(await screen.findByText(/inválido ou expirou/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Nova senha')).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Solicitar novo link' }))
+    expect(await screen.findByRole('heading', { name: 'Recuperar senha' })).toBeInTheDocument()
+  })
+
+  it('mostra o detalhe da política de senha quando o backend responde 422', async () => {
+    vi.spyOn(passwordRecoveryService, 'resetPassword').mockRejectedValueOnce(
+      new ApiError('new_password: senha muito comum', 422),
+    )
+    const user = userEvent.setup()
+    renderAt('/redefinir-senha?token=token-do-link')
+
+    await user.type(screen.getByLabelText('Nova senha'), 'senha1234')
+    await user.type(screen.getByLabelText('Confirmar nova senha'), 'senha1234')
+    await user.click(screen.getByRole('button', { name: 'Redefinir' }))
+
+    expect(await screen.findByText('new_password: senha muito comum')).toBeInTheDocument()
+    expect(screen.getByLabelText('Nova senha')).toBeEnabled()
+  })
+
+  it('bloqueia a redefinição aberta diretamente sem o token do link', () => {
     renderAt('/redefinir-senha')
 
     expect(screen.getByLabelText('Nova senha')).toBeDisabled()
     expect(screen.getByLabelText('Confirmar nova senha')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Redefinir' })).toBeDisabled()
+    expect(screen.getByText(/link de redefinição está incompleto/)).toBeInTheDocument()
   })
 
   it.each([

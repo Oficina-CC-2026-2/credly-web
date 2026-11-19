@@ -131,6 +131,8 @@ export function PoliciesPage({ service = policyService, categoryService = defaul
       setEditingRule(null)
       setFeedback(editingRule ? 'Regra atualizada em uma nova versão da política.' : 'Regra criada com sucesso.')
       const selectedId = await loadPolicies(saved.policy_id)
+      // Um policy_id novo dispara o efeito que carrega suas regras; se o backend
+      // não versionar a mutação, recarregamos explicitamente o mesmo id.
       if (selectedId && selectedId === selectedPolicyId) await loadRules(selectedId)
     } catch (error) {
       setFormError(userFacingError(error))

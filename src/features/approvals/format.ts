@@ -23,8 +23,12 @@ export function formatPeriod(start: string, end: string | null) {
 }
 
 // A API devolve Decimal como texto ("120.00").
-export function formatCurrency(value: string | number) {
-  return currency.format(Number(value))
+export function formatCurrency(value: string | number | null | undefined) {
+  if (value === null || value === undefined) return '—'
+  const text = typeof value === 'string' ? value.trim() : String(value)
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return '—'
+  const amount = Number(text)
+  return Number.isFinite(amount) ? currency.format(amount) : '—'
 }
 
 // "AAAA-MM" vira "MM/AAAA".

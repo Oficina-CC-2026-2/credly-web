@@ -20,6 +20,12 @@ describe('S5-09 · formatação', () => {
     expect(plain(formatCurrency('75.5'))).toBe('R$ 75,50')
   })
 
+  it('mostra traço para valor ausente ou inválido', () => {
+    expect(formatCurrency(null)).toBe('—')
+    expect(formatCurrency('abc')).toBe('—')
+    expect(formatCurrency('1e3')).toBe('—')
+  })
+
   it('timestamp ISO usa só a data e o mês vira MM/AAAA', () => {
     expect(formatDate('2026-11-03T10:00:00Z')).toBe('03/11/2026')
     expect(formatMonth('2026-11')).toBe('11/2026')

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sumMoney } from './money'
+import { sumMoney, toCents } from './money'
 
 describe('soma de valores monetários', () => {
   it('soma Decimal em texto sem erro de ponto flutuante', () => {
@@ -14,8 +14,10 @@ describe('soma de valores monetários', () => {
     expect(sumMoney([])).toBe('0.00')
   })
 
-  it('trata valor negativo e ignora texto que não é número', () => {
+  it('trata valor negativo e rejeita texto que não é número', () => {
     expect(sumMoney(['-5.25', '2.00'])).toBe('-3.25')
-    expect(sumMoney(['abc', '1.00'])).toBe('1.00')
+    expect(toCents('abc')).toBeNull()
+    expect(sumMoney(['abc', '1.00'])).toBeNull()
+    expect(sumMoney(['1e3'])).toBeNull()
   })
 })

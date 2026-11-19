@@ -19,6 +19,9 @@ export type AuthContextValue = {
   // A sessão persistida não pôde ser validada por falha de rede, timeout ou 5xx: os
   // tokens continuam salvos e `refreshSession` tenta de novo.
   sessionUnavailable?: boolean
+  // O servidor deixou de aceitar a sessão que estava aberta: as rotas protegidas levam ao
+  // login com "Sua sessão expirou" (e não com "E-mail ou senha inválidos").
+  sessionExpired?: boolean
   login(profile: AuthProfile, credentials: LoginCredentials): Promise<AuthUser>
   logout(): Promise<void>
   refreshSession(): Promise<AuthUser | null>

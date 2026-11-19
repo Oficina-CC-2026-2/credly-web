@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiUnavailableError, InvalidCredentialsError } from './auth-errors'
+import { ApiUnavailableError, InvalidCredentialsError, SessionExpiredError } from './auth-errors'
 import { ApiClient } from './api-client'
 import { HttpAuthService } from './auth-service'
 import { tokenStore } from './token-store'
@@ -197,6 +197,96 @@ describe('integração HTTP de autenticação', () => {
 
       expect(JSON.parse(String(fetcher.mock.calls[3][1]?.body))).toEqual({ refresh_token: 'r1' })
       expect(tokenStore.getAccessToken()).toBe('a2')
+    })
+  })
+
+  // Regressão (revisão M5): um segundo 401, depois de o refresh dar certo, virava "E-mail ou senha
+  // inválidos." e deixava a sessão morta aberta.
+  describe('401 autenticado que sobrevive ao refresh', () => {
+    it('encerra a sessão e diz que ela expirou, sem a mensagem do login', async () => {
+      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1' })
+      const onSessionCleared = vi.fn()
+      const unsubscribe = tokenStore.subscribeToClear(onSessionCleared)
+      const fetcher = vi.fn()
+        .mockResolvedValueOnce(jsonResponse({ detail: 'x' }, 401))
+        .mockResolvedValueOnce(jsonResponse({ access_token: 'a2' }))
+        .mockResolvedValueOnce(jsonResponse({ detail: 'y' }, 401))
+      const client = new ApiClient('/api', fetcher as typeof fetch)
+
+      const error = await client.request('/trips', { authenticated: true }).catch((reason) => reason)
+
+      expect(error).toBeInstanceOf(SessionExpiredError)
+      if (!(error instanceof Error)) throw new Error('expected an Error')
+      expect(error.message).toBe('Sua sessão expirou. Entre novamente para continuar.')
+      expect(error.message).not.toMatch(/senha/i)
+      expect(tokenStore.hasSession()).toBe(false)
+      expect(onSessionCleared).toHaveBeenCalledOnce()
+      expect(onSessionCleared).toHaveBeenCalledWith('expired')
+      unsubscribe()
+    })
+
+    it('refresh recusado também termina em "sessão expirou" e avisa o motivo', async () => {
+      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1' })
+      const onSessionCleared = vi.fn()
+      const unsubscribe = tokenStore.subscribeToClear(onSessionCleared)
+      const fetcher = vi.fn()
+        .mockResolvedValueOnce(jsonResponse({ detail: 'x' }, 401))
+        .mockResolvedValueOnce(jsonResponse({ detail: 'inválido' }, 401))
+      const client = new ApiClient('/api', fetcher as typeof fetch)
+
+      await expect(client.request('/trips', { authenticated: true })).rejects.toMatchObject({
+        name: 'SessionExpiredError',
+        message: 'Sua sessão expirou. Entre novamente para continuar.',
+      })
+      expect(onSessionCleared).toHaveBeenCalledWith('expired')
+      unsubscribe()
+    })
+
+    it('401 sem refresh token para renovar também encerra a sessão', async () => {
+      tokenStore.clear()
+      const fetcher = vi.fn().mockResolvedValue(jsonResponse({ detail: 'x' }, 401))
+      const client = new ApiClient('/api', fetcher as typeof fetch)
+
+      await expect(client.request('/trips', { authenticated: true })).rejects.toBeInstanceOf(SessionExpiredError)
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    })
+
+    it('no login o 401 continua sendo "E-mail ou senha inválidos."', async () => {
+      const fetcher = vi.fn().mockResolvedValue(jsonResponse({ detail: 'x' }, 401))
+      const client = new ApiClient('/api', fetcher as typeof fetch)
+
+      const error = await client.request('/auth/login', { method: 'POST', retryAfterRefresh: false }).catch((reason) => reason)
+
+      expect(error).toBeInstanceOf(InvalidCredentialsError)
+      if (!(error instanceof Error)) throw new Error('expected an Error')
+      expect(error).not.toBeInstanceOf(SessionExpiredError)
+      expect(error.message).toBe('E-mail ou senha inválidos.')
+    })
+  })
+
+  describe('timeout por requisição', () => {
+    const slowFetcher = (delayMs: number) => vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
+      const timer = setTimeout(() => resolve(jsonResponse({ ok: true })), delayMs)
+      init?.signal?.addEventListener('abort', () => {
+        clearTimeout(timer)
+        reject(new DOMException('Aborted', 'AbortError'))
+      })
+    }))
+
+    it('usa o timeout do cliente quando a chamada não define um', async () => {
+      const client = new ApiClient('/api', slowFetcher(60) as unknown as typeof fetch, 10)
+      await expect(client.request('/slow')).rejects.toBeInstanceOf(ApiUnavailableError)
+    })
+
+    it('deixa uma chamada lenta terminar quando ela pede um timeout maior', async () => {
+      const client = new ApiClient('/api', slowFetcher(60) as unknown as typeof fetch, 10)
+      await expect(client.request('/slow', { timeoutMs: 500 })).resolves.toEqual({ ok: true })
+    })
+
+    it('não repassa timeoutMs ao fetch', async () => {
+      const fetcher = vi.fn().mockResolvedValue(jsonResponse({ ok: true }))
+      await new ApiClient('/api', fetcher as typeof fetch).request('/x', { timeoutMs: 500 })
+      expect(fetcher.mock.calls[0][1]).not.toHaveProperty('timeoutMs')
     })
   })
 

@@ -94,6 +94,20 @@ describe('token-store: access em memória, refresh persistido', () => {
     expect((await loadTokenStore()).hasSession()).toBe(false)
   })
 
+  it('clear repassa o motivo "expired" a quem escuta; sem motivo, é saída voluntária', async () => {
+    const store = await loadTokenStore()
+    const listener = vi.fn()
+    store.subscribeToClear(listener)
+
+    store.set({ accessToken: 'a', refreshToken: 'r' })
+    store.clear('expired')
+    store.set({ accessToken: 'a', refreshToken: 'r' })
+    store.clear()
+
+    expect(listener).toHaveBeenNthCalledWith(1, 'expired')
+    expect(listener).toHaveBeenNthCalledWith(2, undefined)
+  })
+
   it('clear apaga também um refresh token que sobrou nos dois storages', async () => {
     localStorage.setItem(REFRESH_KEY, 'velho-local')
     sessionStorage.setItem(REFRESH_KEY, 'velho-sessao')

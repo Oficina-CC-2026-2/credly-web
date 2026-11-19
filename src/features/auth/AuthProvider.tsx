@@ -16,6 +16,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [isLoading, setIsLoading] = useState(() => authService.hasSession())
   const [sessionUnavailable, setSessionUnavailable] = useState(false)
+  const [sessionExpired, setSessionExpired] = useState(false)
 
   const refreshSession = useCallback(async (): Promise<AuthUser | null> => {
     if (!authService.hasSession()) {
@@ -47,9 +48,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [])
 
   useEffect(() => {
-    const unsubscribe = tokenStore.subscribeToClear(() => {
+    const unsubscribe = tokenStore.subscribeToClear((reason) => {
       setUser(null)
       setSessionUnavailable(false)
+      // Só o servidor recusar a sessão conta como expirada; sair pelo botão ou trocar de
+      // conta não mostra o aviso no login.
+      setSessionExpired(reason === 'expired')
       setIsLoading(false)
     })
 
@@ -69,11 +73,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const result = await authService.login(profile, credentials)
     setUser(result.user)
     setSessionUnavailable(false)
+    setSessionExpired(false)
     return result.user
   }, [])
 
   const logout = useCallback(async () => {
     setUser(null)
+    setSessionExpired(false)
     setIsLoading(false)
     try { await authService.logout() } catch { /* a sessão local já foi encerrada */ }
   }, [])
@@ -110,6 +116,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     isAuthenticated: user !== null,
     isLoading,
     sessionUnavailable,
+    sessionExpired,
     login,
     logout,
     refreshSession,
@@ -122,6 +129,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     hasRole,
     isLoading,
     sessionUnavailable,
+    sessionExpired,
     login,
     logout,
     refreshSession,

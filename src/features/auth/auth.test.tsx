@@ -226,6 +226,13 @@ describe('fluxo de autenticação', () => {
     expect(await screen.findByRole('heading', { name: /Acesse sua conta/ }, { timeout: 3000 })).toBeInTheDocument()
   })
 
+  it('remove o token da URL assim que a tela de redefinição o lê', () => {
+    const replaceState = vi.spyOn(window.history, 'replaceState')
+    renderAt('/redefinir-senha?perfil=colaborador&token=token-do-link')
+
+    expect(replaceState).toHaveBeenCalledWith(null, '', expect.not.stringContaining('token='))
+  })
+
   it('pede um novo link quando o backend recusa o token', async () => {
     vi.spyOn(passwordRecoveryService, 'resetPassword').mockRejectedValueOnce(new ApiError('Token inválido', 400))
     const user = userEvent.setup()
@@ -386,6 +393,43 @@ describe('fluxo de autenticação', () => {
 
     expect(await screen.findByRole('heading')).toHaveTextContent('Acesse sua conta')
     expect(screen.queryByText('Olá, Pessoa Colaboradora')).not.toBeInTheDocument()
+  })
+
+  describe('sessão que o servidor deixou de aceitar', () => {
+    const collaborator = {
+      id: 'user-1',
+      name: 'Pessoa Colaboradora',
+      email: 'pessoa@empresa.com.br',
+      role: 'colaborador' as const,
+      tenantId: 'tenant-1',
+      tenantName: 'Empresa A',
+    }
+
+    async function openProtectedPage() {
+      tokenStore.set({ accessToken: 'access', refreshToken: 'refresh' })
+      vi.spyOn(authService, 'getCurrentUser').mockResolvedValue(collaborator)
+      renderAt('/app/colaborador')
+      expect(await screen.findByRole('heading', { name: 'Olá, Pessoa Colaboradora' })).toBeInTheDocument()
+    }
+
+    it('leva ao login do perfil e avisa que a sessão expirou, não que a senha está errada', async () => {
+      await openProtectedPage()
+
+      act(() => tokenStore.clear('expired'))
+
+      expect(await screen.findByRole('heading')).toHaveTextContent('Acesse sua conta')
+      expect(screen.getByText('Sua sessão expirou. Entre novamente para continuar.')).toBeInTheDocument()
+      expect(screen.queryByText('E-mail ou senha inválidos.')).not.toBeInTheDocument()
+    })
+
+    it('sair por vontade própria não mostra o aviso de sessão expirada', async () => {
+      await openProtectedPage()
+
+      act(() => tokenStore.clear())
+
+      expect(await screen.findByRole('heading')).toHaveTextContent('Acesse sua conta')
+      expect(screen.queryByText(/sessão expirou/)).not.toBeInTheDocument()
+    })
   })
 
   it('mantém a sessão salva e oferece nova tentativa quando a restauração falha por rede', async () => {

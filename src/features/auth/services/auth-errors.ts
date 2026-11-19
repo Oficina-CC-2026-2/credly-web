@@ -1,13 +1,18 @@
 export class InvalidCredentialsError extends Error {
-  constructor() {
-    super('E-mail ou senha inválidos.')
+  constructor(message = 'E-mail ou senha inválidos.') {
+    super(message)
     this.name = 'InvalidCredentialsError'
   }
 }
 
-export class SessionExpiredError extends Error {
+// Sessão já aberta que o servidor deixou de aceitar (refresh recusado, ou 401 mesmo depois de
+// renovar o token). Estende InvalidCredentialsError para que as telas que já tratam essa classe
+// como "sessão expirada" continuem funcionando; só o login mostra "E-mail ou senha inválidos."
+export const SESSION_EXPIRED_MESSAGE = 'Sua sessão expirou. Entre novamente para continuar.'
+
+export class SessionExpiredError extends InvalidCredentialsError {
   constructor() {
-    super('Sua sessão expirou. Entre novamente para continuar.')
+    super(SESSION_EXPIRED_MESSAGE)
     this.name = 'SessionExpiredError'
   }
 }

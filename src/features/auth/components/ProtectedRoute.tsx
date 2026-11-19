@@ -2,7 +2,7 @@ import { useState, type PropsWithChildren } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { Button } from '../../../components/auth/Button'
 import { useAuth } from '../use-auth'
-import { canAccess, roleLoginPath } from '../role-routing'
+import { canAccess, roleLoginPath, SESSION_EXPIRED_REASON } from '../role-routing'
 import { hasValidTenantInvariant } from '../access-control'
 import type { BackendRole } from '../types/auth'
 
@@ -49,6 +49,7 @@ export function ProtectedRoute({ children, roles, permission }: ProtectedRoutePr
     isAuthenticated,
     isLoading,
     sessionUnavailable,
+    sessionExpired,
     hasRole,
     hasPermission,
   } = useAuth()
@@ -66,7 +67,13 @@ export function ProtectedRoute({ children, roles, permission }: ProtectedRoutePr
   if (sessionUnavailable && !user) return <SessionUnavailableState />
 
   if (!isAuthenticated || !user) {
-    return <Navigate to={loginPath} replace state={{ from: location.pathname }} />
+    return (
+      <Navigate
+        to={loginPath}
+        replace
+        state={{ from: location.pathname, ...(sessionExpired ? { reason: SESSION_EXPIRED_REASON } : {}) }}
+      />
+    )
   }
 
   if (!hasValidTenantInvariant(user)) {

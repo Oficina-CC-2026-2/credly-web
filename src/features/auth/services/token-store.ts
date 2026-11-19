@@ -5,6 +5,11 @@ type SessionTokens = {
   rememberMe?: boolean
 }
 
+// Por que a sessão foi limpa: 'expired' quando o servidor deixou de aceitá-la (a tela de login
+// avisa "Sua sessão expirou"); sem motivo é saída voluntária ou descarte local.
+type ClearReason = 'expired'
+type ClearListener = (reason?: ClearReason) => void
+
 // Só o refresh token é persistido; o access token vive apenas em memória. Com "Manter-me
 // conectado" marcado ele vai para o localStorage (sobrevive ao fechar o navegador); sem
 // marcar, para o sessionStorage (vale só enquanto a aba estiver aberta). A leitura procura
@@ -64,7 +69,7 @@ for (const kind of ['local', 'session'] as const) {
 let accessToken: string | null = null
 let refreshToken: string | null = readRefreshToken()
 let demoUser: string | null = null
-const clearListeners = new Set<() => void>()
+const clearListeners = new Set<ClearListener>()
 
 export const tokenStore = {
   getAccessToken: () => accessToken,
@@ -80,17 +85,17 @@ export const tokenStore = {
   setAccessToken(nextAccessToken: string) {
     if (refreshToken) accessToken = nextAccessToken
   },
-  clear() {
+  clear(reason?: ClearReason) {
     const hadSession = refreshToken !== null || accessToken !== null
     accessToken = null
     refreshToken = null
     demoUser = null
     writeRefreshToken(null, false)
-    if (hadSession) clearListeners.forEach((listener) => listener())
+    if (hadSession) clearListeners.forEach((listener) => listener(reason))
   },
   // Basta o refresh token: após recarregar, o access token ainda será renovado.
   hasSession: () => Boolean(refreshToken),
-  subscribeToClear(listener: () => void) {
+  subscribeToClear(listener: ClearListener) {
     clearListeners.add(listener)
     return () => {
       clearListeners.delete(listener)
@@ -98,4 +103,4 @@ export const tokenStore = {
   },
 }
 
-export type { SessionTokens }
+export type { ClearReason, SessionTokens }

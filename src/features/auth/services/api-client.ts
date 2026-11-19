@@ -105,8 +105,11 @@ export class ApiClient {
       return this.rawRequest<T>(path, { ...options, retryAfterRefresh: false })
     }
 
-    if (response.status === 401 && authenticated && retryAfterRefresh === false) {
-      tokenStore.clear()
+    // 401 numa chamada autenticada que não pode (mais) ser renovada: o servidor recusou a
+    // sessão mesmo com o token novo (usuário desativado, sessão revogada, tenant suspenso).
+    // Não é "E-mail ou senha inválidos": encerra a sessão local, o que leva ao login do perfil.
+    if (response.status === 401 && authenticated) {
+      tokenStore.clear('expired')
       throw new SessionExpiredError()
     }
 
@@ -125,7 +128,7 @@ export class ApiClient {
   private async refreshAccessToken(): Promise<void> {
     if (refreshInFlight) return refreshInFlight
     const refreshToken = tokenStore.getRefreshToken()
-    if (!refreshToken) throw new InvalidCredentialsError()
+    if (!refreshToken) throw new SessionExpiredError()
 
     refreshInFlight = (async () => {
       try {
@@ -138,7 +141,10 @@ export class ApiClient {
       } catch (error) {
         // Rede fora, timeout ou 5xx não invalidam o refresh token (7 dias): só o apaga
         // quando o servidor o recusa de forma definitiva.
-        if (isRefreshRejection(error)) tokenStore.clear()
+        if (isRefreshRejection(error)) {
+          tokenStore.clear('expired')
+          throw new SessionExpiredError()
+        }
         throw error
       } finally {
         refreshInFlight = null

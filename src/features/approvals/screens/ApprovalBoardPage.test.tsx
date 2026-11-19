@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthContextValue } from '../../auth/auth-context-definition'
 import { ApiError, InvalidCredentialsError } from '../../auth/services/auth-errors'
 import type { AnalysisStorage } from '../analysis-store'
-import type { ApprovalService } from '../services/approval-service'
+import type { ApprovalBoardService } from '../services/approval-service'
 import type { Trip, TripDetail } from '../types'
 import { ApprovalBoardPage } from './ApprovalBoardPage'
 
@@ -40,7 +40,7 @@ function detailOf(item: Trip, total = '1455.40'): TripDetail {
   }
 }
 
-function makeService(overrides: Partial<ApprovalService> = {}): ApprovalService {
+function makeService(overrides: Partial<ApprovalBoardService> = {}): ApprovalBoardService {
   return {
     listTrips: vi.fn().mockResolvedValue([brasilia, saoPaulo, curitiba, recife, belo, goiania, portoAlegre]),
     getTripDetail: vi.fn(async (id: string) => detailOf([brasilia, saoPaulo, curitiba, recife, belo].find((t) => t.id === id) ?? brasilia)),
@@ -63,7 +63,7 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-function renderPage(service: ApprovalService, storage: AnalysisStorage = memoryStorage()) {
+function renderPage(service: ApprovalBoardService, storage: AnalysisStorage = memoryStorage()) {
   const ui: ReactNode = <AuthContext.Provider value={authValue()}><MemoryRouter><ApprovalBoardPage service={service} storage={storage} /></MemoryRouter></AuthContext.Provider>
   return render(ui)
 }

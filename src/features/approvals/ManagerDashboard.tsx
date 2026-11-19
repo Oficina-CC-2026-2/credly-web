@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom'
 import { Button } from '../../components/auth/Button'
 import { useAuth } from '../auth/use-auth'
 import { AppPageLayout } from '../sprint3/components/AppPageLayout'
-import { approvalService, date, duration, errorMessage, money, monthLabel, type ManagerDashboardData } from './service'
+import { errorMessage, formatCurrency, formatDate, formatDuration, formatMonth } from './format'
+import { approvalService } from './services/approval-service'
+import type { ManagerDashboardData } from './types'
 import './approvals.css'
 
 // S6-06: os indicadores vêm agregados da API (GET /analytics/dashboard), já sem
@@ -21,7 +23,7 @@ export function ManagerDashboard() {
 
   useEffect(() => {
     let active = true
-    approvalService.dashboard(query.start, query.end)
+    approvalService.getManagerDashboard(query.start, query.end)
       .then((value) => { if (active) { setData(value); setError('') } })
       .catch((value: unknown) => { if (active) setError(errorMessage(value)) })
       .finally(() => { if (active) setLoading(false) })
@@ -38,7 +40,7 @@ export function ManagerDashboard() {
     const max = Math.max(1, ...rows.map((row) => Number(row.amount)))
     return rows.length ? <table className="approval-chart-table"><caption className="sr-only">{caption}</caption>
       <thead><tr><th scope="col">{heading}</th><th scope="col">Valor</th></tr></thead>
-      <tbody>{rows.map((row) => <tr key={row.label}><th scope="row">{row.label}</th><td><strong>{money(row.amount)}</strong><span className="approval-chart-track" aria-hidden="true"><span style={{ width: `${Number(row.amount) / max * 100}%` }} /></span></td></tr>)}</tbody>
+      <tbody>{rows.map((row) => <tr key={row.label}><th scope="row">{row.label}</th><td><strong>{formatCurrency(row.amount)}</strong><span className="approval-chart-track" aria-hidden="true"><span style={{ width: `${Number(row.amount) / max * 100}%` }} /></span></td></tr>)}</tbody>
     </table> : <p className="approval-empty">Nenhuma despesa neste período.</p>
   }
 
@@ -53,20 +55,20 @@ export function ManagerDashboard() {
     </form>
     {invalid && <p role="alert" className="approval-error">O mês final deve ser igual ou posterior ao inicial.</p>}
     {loading && !data ? <p role="status" className="approval-empty">Consolidando os gastos do seu time…</p> : error ? <div role="alert" className="approval-error"><p>{error}</p><Button onClick={apply}>Tentar novamente</Button></div> : data && <>
-      <p className="approval-period" role="status">Período: {monthLabel(data.period.start)} a {monthLabel(data.period.end)}{loading ? ' · atualizando…' : ''}</p>
+      <p className="approval-period" role="status">Período: {formatMonth(data.period.start)} a {formatMonth(data.period.end)}{loading ? ' · atualizando…' : ''}</p>
       <div className="approval-metrics">
-        <div><span>Gastos no período</span><strong>{money(data.amount)}</strong><small>{data.expense_count} despesas · sem despesas ou viagens rejeitadas</small></div>
-        <div><span>Aguardando aprovação</span><strong>{data.pending_approval.count}</strong><small>{money(data.pending_approval.amount)} na fila atual · todos os períodos</small></div>
-        <div><span>Tempo médio de aprovação</span><strong>{average == null ? '—' : duration(average)}</strong><small>{data.approval_time.decided_trips ? `Do envio à decisão · ${data.approval_time.decided_trips} viagens decididas no período` : 'Nenhuma viagem decidida no período.'}</small></div>
+        <div><span>Gastos no período</span><strong>{formatCurrency(data.amount)}</strong><small>{data.expense_count} despesas · sem despesas ou viagens rejeitadas</small></div>
+        <div><span>Aguardando aprovação</span><strong>{data.pending_approval.count}</strong><small>{formatCurrency(data.pending_approval.amount)} na fila atual · todos os períodos</small></div>
+        <div><span>Tempo médio de aprovação</span><strong>{average == null ? '—' : formatDuration(average)}</strong><small>{data.approval_time.decided_trips ? `Do envio à decisão · ${data.approval_time.decided_trips} viagens decididas no período` : 'Nenhuma viagem decidida no período.'}</small></div>
       </div>
       <div className="approval-dashboard-grid">
         <section className="approval-chart"><h2>Gastos por categoria</h2><p>Distribuição das despesas no período selecionado.</p>{chart(data.by_category.map((row) => ({ label: row.category_name, amount: row.amount })), 'Gastos por categoria', 'Categoria')}</section>
-        <section className="approval-chart"><h2>Gastos por mês</h2><p>Valores agrupados pela data de cada despesa.</p>{chart(data.by_month.map((row) => ({ label: monthLabel(row.month), amount: row.amount })), 'Gastos por mês', 'Mês')}</section>
+        <section className="approval-chart"><h2>Gastos por mês</h2><p>Valores agrupados pela data de cada despesa.</p>{chart(data.by_month.map((row) => ({ label: formatMonth(row.month), amount: row.amount })), 'Gastos por mês', 'Mês')}</section>
       </div>
       <section className="approval-chart approval-queue" aria-labelledby="oldest-pending"><h2 id="oldest-pending">Há mais tempo na fila</h2><p>Viagens aguardando aprovação, das mais antigas para as mais recentes.</p>
         {data.pending_approval.oldest.length ? <ul>{data.pending_approval.oldest.map((trip) => <li key={trip.trip_id}>
-          <div><strong>{trip.user_name}</strong><span>{trip.origin_city}{trip.end_date ? ` · encerrada em ${date(trip.end_date)}` : ''}</span></div>
-          <div><strong>{money(trip.amount)}</strong><span>{trip.waiting_seconds == null ? 'Envio sem data registrada' : `Aguardando há ${duration(trip.waiting_seconds)}`}</span></div>
+          <div><strong>{trip.user_name}</strong><span>{trip.origin_city}{trip.end_date ? ` · encerrada em ${formatDate(trip.end_date)}` : ''}</span></div>
+          <div><strong>{formatCurrency(trip.amount)}</strong><span>{trip.waiting_seconds == null ? 'Envio sem data registrada' : `Aguardando há ${formatDuration(trip.waiting_seconds)}`}</span></div>
           {canDecide && <Link className="approval-open" to={`/app/admin/aprovacoes/${trip.trip_id}`} aria-label={`Revisar viagem de ${trip.user_name}`}>Revisar →</Link>}
         </li>)}</ul> : <p className="approval-empty">Nenhuma viagem aguardando aprovação.</p>}
       </section>

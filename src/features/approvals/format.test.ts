@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCurrency, formatDate, formatPeriod } from './format'
+import { formatCurrency, formatDate, formatDuration, formatMonth, formatPeriod } from './format'
 
 // Intl usa espaço não separável depois de "R$".
 const plain = (text: string) => text.replace(/\u00a0/g, ' ')
@@ -18,5 +18,18 @@ describe('S5-09 · formatação', () => {
   it('valores decimais da API viram reais', () => {
     expect(plain(formatCurrency('1450.00'))).toBe('R$ 1.450,00')
     expect(plain(formatCurrency('75.5'))).toBe('R$ 75,50')
+  })
+
+  it('timestamp ISO usa só a data e o mês vira MM/AAAA', () => {
+    expect(formatDate('2026-11-03T10:00:00Z')).toBe('03/11/2026')
+    expect(formatMonth('2026-11')).toBe('11/2026')
+  })
+
+  it('formata o tempo de aprovação em minutos, horas ou dias', () => {
+    expect(formatDuration(30)).toBe('1 min')
+    expect(formatDuration(1800)).toBe('30 min')
+    expect(formatDuration(5400)).toBe('1,5 h')
+    expect(formatDuration(42000)).toBe('11,7 h')
+    expect(formatDuration(3 * 86400)).toBe('3 dias')
   })
 })

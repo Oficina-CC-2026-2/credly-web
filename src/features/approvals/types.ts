@@ -31,6 +31,43 @@ export type TripDetailDto = TripDto & {
 }
 export type TeamMemberDto = { id: string; name: string }
 
+// Tela de revisão da viagem (ApprovalDetail): usa os campos crus do backend que o
+// quadro não precisa, como a chave do comprovante e o status da leitura (OCR).
+export type ReviewExpenseDto = ExpenseDto & {
+  status: string
+  ocr_status: string | null
+  receipt: { object_key: string } | null
+}
+export type TripReviewDto = TripDto & {
+  total: string
+  expenses: ReviewExpenseDto[]
+  totals_by_category: (CategoryTotalDto & { expense_count: number })[]
+}
+export type OcrResultDto = {
+  amount: string
+  category_id: string
+  expense_date: string
+  status: string
+  ocr_status: string | null
+  extraction: { amount: string | null; category_id: string | null; expense_date: string | null; confidence: string | number | null } | null
+}
+// Indicadores agregados de GET /analytics/dashboard (S6-06, query from/to em AAAA-MM).
+export type ManagerDashboardData = {
+  period: { start: string; end: string; timezone: string }
+  currency: 'BRL'
+  amount: string
+  expense_count: number
+  by_category: { category_id: string; category_name: string; amount: string; expense_count: number }[]
+  by_month: { month: string; amount: string; expense_count: number }[]
+  pending_approval: {
+    count: number
+    amount: string
+    oldest: { trip_id: string; user_name: string; origin_city: string; end_date: string | null; submitted_at: string | null; waiting_seconds: number | null; amount: string }[]
+  }
+  approval_time: { average_seconds: number | null; decided_trips: number; by_month: { month: string; average_seconds: number | null; decided_trips: number }[] }
+}
+export type ExpenseDecisionResultDto = { status: string }
+
 export type Trip = {
   id: string
   tenantId: string

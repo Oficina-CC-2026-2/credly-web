@@ -1,9 +1,14 @@
 import { ApiClient } from '../../auth/services/api-client'
+import { ApiError } from '../../auth/services/auth-errors'
 import { tokenStore } from '../../auth/services/token-store'
+import { validateRejectionReason } from '../approval-board'
 import {
   teamMemberFromDto,
   tripDetailFromDto,
   tripFromDto,
+  type ExpenseDecisionResultDto,
+  type ManagerDashboardData,
+  type OcrResultDto,
   type TeamMember,
   type TeamMemberDto,
   type Trip,
@@ -11,15 +16,29 @@ import {
   type TripDetailDto,
   type TripDto,
   type TripListDto,
+  type TripReviewDto,
 } from '../types'
 
+// Único ponto de acesso à API de aprovação: quadro Kanban, tela de revisão da
+// viagem (fotos das notas, leitura do OCR, decisão por despesa) e indicadores.
 export interface ApprovalService {
   listTrips(): Promise<Trip[]>
   getTripDetail(tripId: string): Promise<TripDetail>
   listTeamMembers(): Promise<TeamMember[]>
   approveTrip(tripId: string): Promise<Trip>
   rejectTrip(tripId: string, reason: string): Promise<Trip>
+  getTripReview(tripId: string): Promise<TripReviewDto>
+  getExpenseOcr(expenseId: string): Promise<OcrResultDto>
+  readReceiptUrl(objectKey: string): Promise<string>
+  decideExpense(expenseId: string, decision: 'approve' | 'reject', reason?: string): Promise<ExpenseDecisionResultDto>
+  getManagerDashboard(from?: string, to?: string): Promise<ManagerDashboardData>
 }
+
+// O que o quadro Kanban consome; as telas recebem só a parte de que precisam.
+export type ApprovalBoardService = Pick<
+  ApprovalService,
+  'listTrips' | 'getTripDetail' | 'listTeamMembers' | 'approveTrip' | 'rejectTrip'
+>
 
 type ApprovalApi = Pick<ApiClient, 'request'>
 
@@ -32,7 +51,7 @@ const DEMO_USERS: TeamMember[] = [
   { id: '00000000-0000-0000-0000-000000000103', name: 'Colaborador A' },
 ]
 
-let demoTrips: Trip[] = [
+const demoTrips: Trip[] = [
   {
     id: 'trip-joinville-01',
     tenantId: 'bc715849-43e7-4ffd-9a02-f1d886be6567',
@@ -180,7 +199,10 @@ export class HttpApprovalService implements ApprovalService {
     }
   }
 
-  async rejectTrip(tripId: string, reason: string) {
+  async rejectTrip(tripId: string, rawReason: string) {
+    const validated = validateRejectionReason(rawReason)
+    if (!validated.ok) throw new Error(validated.message)
+    const reason = validated.reason
     if (this.isDemo()) {
       const trip = demoTrips.find((t) => t.id === tripId)
       if (trip) trip.status = 'rejeitada'
@@ -197,6 +219,56 @@ export class HttpApprovalService implements ApprovalService {
       if (trip) trip.status = 'rejeitada'
       return trip ?? { ...demoTrips[0], status: 'rejeitada' }
     }
+  }
+
+  getTripReview(tripId: string) {
+    return this.api.request<TripReviewDto>(tripPath(tripId), { authenticated: true })
+  }
+
+  getExpenseOcr(expenseId: string) {
+    return this.api.request<OcrResultDto>(`/expenses/${encodeURIComponent(expenseId)}/ocr`, { authenticated: true })
+  }
+
+  async readReceiptUrl(objectKey: string) {
+    const result = await this.api.request<{ read_url: string }>('/uploads/receipts/read', {
+      method: 'POST',
+      authenticated: true,
+      body: JSON.stringify({ object_key: objectKey }),
+    })
+    if (!result.read_url || !/^https?:\/\//.test(result.read_url)) {
+      throw new Error('O comprovante está indisponível. Tente novamente.')
+    }
+    return result.read_url
+  }
+
+  async decideExpense(expenseId: string, decision: 'approve' | 'reject', rawReason = '') {
+    let body: { body: string } | undefined
+    if (decision === 'reject') {
+      const validated = validateRejectionReason(rawReason)
+      if (!validated.ok) throw new Error(validated.message)
+      body = { body: JSON.stringify({ reason: validated.reason }) }
+    }
+    try {
+      return await this.api.request<ExpenseDecisionResultDto>(`/expenses/${encodeURIComponent(expenseId)}/${decision}`, {
+        method: 'POST',
+        authenticated: true,
+        ...body,
+      })
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 405)) {
+        throw new Error('O serviço de aprovação ainda não está disponível neste ambiente. A decisão não foi salva.', { cause: error })
+      }
+      throw error
+    }
+  }
+
+  // `from`/`to` em AAAA-MM; vazio usa os últimos 6 meses.
+  getManagerDashboard(from = '', to = '') {
+    const query = new URLSearchParams(Object.entries({ from, to }).filter(([, value]) => value))
+    return this.api.request<ManagerDashboardData>(
+      `/analytics/dashboard${query.size ? `?${query}` : ''}`,
+      { authenticated: true },
+    )
   }
 }
 

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../../auth/services/auth-errors'
 import { HttpApprovalService } from './approval-service'
 import type { TripDetailDto, TripDto } from '../types'
 
@@ -108,5 +109,79 @@ describe('S5-09 · contrato HTTP do painel de aprovação', () => {
     const request = vi.fn().mockResolvedValue({ ...tripDto, status: 'aprovada' })
     await new HttpApprovalService({ request }).approveTrip('../users')
     expect(request).toHaveBeenCalledWith('/trips/..%2Fusers/approve', { method: 'POST', authenticated: true })
+  })
+
+  it('exige motivo na rejeição da viagem e envia o texto sem espaços nas pontas', async () => {
+    const request = vi.fn().mockResolvedValue({ ...tripDto, status: 'rejeitada' })
+    const service = new HttpApprovalService({ request })
+
+    await expect(service.rejectTrip('trip-1', '  ')).rejects.toThrow('motivo')
+    expect(request).not.toHaveBeenCalled()
+    await service.rejectTrip('trip-1', ' Nota ilegível ')
+    expect(request).toHaveBeenCalledWith('/trips/trip-1/reject', {
+      method: 'POST', authenticated: true, body: JSON.stringify({ reason: 'Nota ilegível' }),
+    })
+  })
+})
+
+describe('tela de revisão da viagem e indicadores (mesmo serviço do quadro)', () => {
+  it('busca a viagem com comprovantes e status da leitura em GET /trips/{id}', async () => {
+    const request = vi.fn().mockResolvedValue({ id: 'trip/1' })
+    await new HttpApprovalService({ request }).getTripReview('trip/1')
+    expect(request).toHaveBeenCalledWith('/trips/trip%2F1', { authenticated: true })
+  })
+
+  it('consulta a leitura da nota em GET /expenses/{id}/ocr', async () => {
+    const request = vi.fn().mockResolvedValue({ extraction: null })
+    await new HttpApprovalService({ request }).getExpenseOcr('exp/1')
+    expect(request).toHaveBeenCalledWith('/expenses/exp%2F1/ocr', { authenticated: true })
+  })
+
+  it('solicita leitura privada por POST sem colocar a chave na URL', async () => {
+    const request = vi.fn().mockResolvedValue({ read_url: 'https://storage.example/private' })
+    expect(await new HttpApprovalService({ request }).readReceiptUrl('tenant/receipts/nota.jpg')).toBe('https://storage.example/private')
+    expect(request).toHaveBeenCalledWith('/uploads/receipts/read', {
+      method: 'POST', authenticated: true, body: JSON.stringify({ object_key: 'tenant/receipts/nota.jpg' }),
+    })
+  })
+
+  it('recusa URL de leitura que não seja http(s)', async () => {
+    const request = vi.fn().mockResolvedValue({ read_url: 'javascript:alert(1)' })
+    await expect(new HttpApprovalService({ request }).readReceiptUrl('k')).rejects.toThrow('indisponível')
+  })
+
+  it('exige motivo e envia a rejeição da despesa no contrato da S5-08', async () => {
+    const request = vi.fn().mockResolvedValue({ status: 'rejeitada' })
+    const service = new HttpApprovalService({ request })
+    await expect(service.decideExpense('exp/1', 'reject', '  ')).rejects.toThrow('motivo')
+    expect(request).not.toHaveBeenCalled()
+    await service.decideExpense('exp/1', 'reject', ' Nota ilegível ')
+    expect(request).toHaveBeenCalledWith('/expenses/exp%2F1/reject', {
+      method: 'POST', authenticated: true, body: JSON.stringify({ reason: 'Nota ilegível' }),
+    })
+  })
+
+  it('aprova a despesa sem corpo', async () => {
+    const request = vi.fn().mockResolvedValue({ status: 'aprovada' })
+    await new HttpApprovalService({ request }).decideExpense('exp-1', 'approve')
+    expect(request).toHaveBeenCalledWith('/expenses/exp-1/approve', { method: 'POST', authenticated: true })
+  })
+
+  it('expõe indisponibilidade da decisão por despesa sem simular sucesso', async () => {
+    const request = vi.fn().mockRejectedValue(new ApiError('Not Found', 404))
+    await expect(new HttpApprovalService({ request }).decideExpense('1', 'approve')).rejects.toThrow('decisão não foi salva')
+  })
+
+  it('pede o dashboard agregado com o período em AAAA-MM e sem tenant na query (S6-06)', async () => {
+    const request = vi.fn().mockResolvedValue({})
+    const service = new HttpApprovalService({ request })
+    await service.getManagerDashboard()
+    await service.getManagerDashboard('2026-06', '2026-11')
+    await service.getManagerDashboard('', '2026-11')
+    expect(request.mock.calls).toEqual([
+      ['/analytics/dashboard', { authenticated: true }],
+      ['/analytics/dashboard?from=2026-06&to=2026-11', { authenticated: true }],
+      ['/analytics/dashboard?to=2026-11', { authenticated: true }],
+    ])
   })
 })

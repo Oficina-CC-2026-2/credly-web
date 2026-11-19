@@ -11,12 +11,12 @@ import { boardColumns, buildBoard, decisionAvailability, type BoardColumnId } fr
 import { TripDecisionActions } from '../components/TripDecisionActions'
 import { TripExpensesTable } from '../components/TripExpensesTable'
 import { formatPeriod } from '../format'
-import { approvalService, type ApprovalService } from '../services/approval-service'
+import { approvalService, type ApprovalBoardService } from '../services/approval-service'
 import type { Trip, TripDetail } from '../types'
 import '../approvals.css'
 
 type ApprovalBoardPageProps = {
-  service?: ApprovalService
+  service?: ApprovalBoardService
   storage?: AnalysisStorage | null
 }
 
@@ -205,7 +205,8 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
       eyebrow="Sprint 5 · S5-09"
       title="Aprovação de viagens"
       description="Acompanhe as viagens enviadas pela equipe e decida cada uma."
-      actions={<Button type="button" variant="secondary" onClick={() => void load()} disabled={loading}>Atualizar</Button>}
+      // aria-disabled (e não disabled) mantém o foco no botão enquanto recarrega (S6-14).
+      actions={<Button type="button" variant="secondary" onClick={() => { if (!loading) void load() }} aria-disabled={loading}>Atualizar</Button>}
     >
       <FeedbackMessage tone="success">{success}</FeedbackMessage>
       <FeedbackMessage tone="error">{error}</FeedbackMessage>

@@ -1,6 +1,6 @@
 import { ApiClient } from '../../auth/services/api-client'
 import { ApiError } from '../../auth/services/auth-errors'
-import { tokenStore } from '../../auth/services/token-store'
+import { demoFallback, isDemoSession } from '../../auth/services/demo-mode'
 import { validateRejectionReason } from '../approval-board'
 import {
   teamMemberFromDto,
@@ -84,15 +84,8 @@ const demoTrips: Trip[] = [
 export class HttpApprovalService implements ApprovalService {
   constructor(private readonly api: ApprovalApi = new ApiClient()) {}
 
-  private isDemo(): boolean {
-    return (
-      tokenStore.getAccessToken() === 'demo-access-token' ||
-      Boolean(tokenStore.getDemoUser())
-    )
-  }
-
   async listTrips() {
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       return [...demoTrips]
     }
     try {
@@ -105,13 +98,15 @@ export class HttpApprovalService implements ApprovalService {
           return [...trips.values()]
         }
       }
-    } catch {
-      return [...demoTrips]
+    } catch (error) {
+      return demoFallback(error, () => {
+        return [...demoTrips]
+      })
     }
   }
 
   async getTripDetail(tripId: string): Promise<TripDetail> {
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       const trip = demoTrips.find((t) => t.id === tripId) ?? demoTrips[0]
       return {
         trip,
@@ -146,64 +141,70 @@ export class HttpApprovalService implements ApprovalService {
     }
     try {
       return tripDetailFromDto(await this.api.request<TripDetailDto>(tripPath(tripId), { authenticated: true }))
-    } catch {
-      const trip = demoTrips.find((t) => t.id === tripId) ?? demoTrips[0]
-      return {
-        trip,
-        total: '1385.00',
-        expenses: [
-          {
-            id: 'exp-1',
-            date: '2026-10-22',
-            categoryName: 'Hospedagem',
-            amount: '890.00',
-            policyStatus: 'conforme',
-            policyReasons: [],
-          },
-          {
-            id: 'exp-2',
-            date: '2026-10-23',
-            categoryName: 'Alimentação',
-            amount: '310.00',
-            policyStatus: 'conforme',
-            policyReasons: [],
-          },
-        ],
-      }
+    } catch (error) {
+      return demoFallback(error, () => {
+        const trip = demoTrips.find((t) => t.id === tripId) ?? demoTrips[0]
+        return {
+          trip,
+          total: '1385.00',
+          expenses: [
+            {
+              id: 'exp-1',
+              date: '2026-10-22',
+              categoryName: 'Hospedagem',
+              amount: '890.00',
+              policyStatus: 'conforme',
+              policyReasons: [],
+            },
+            {
+              id: 'exp-2',
+              date: '2026-10-23',
+              categoryName: 'Alimentação',
+              amount: '310.00',
+              policyStatus: 'conforme',
+              policyReasons: [],
+            },
+          ],
+        }
+      })
     }
   }
 
   async listTeamMembers() {
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       return [...DEMO_USERS]
     }
     try {
       return (await this.api.request<TeamMemberDto[]>('/users', { authenticated: true })).map(teamMemberFromDto)
-    } catch {
-      return [...DEMO_USERS]
+    } catch (error) {
+      return demoFallback(error, () => {
+        return [...DEMO_USERS]
+      })
     }
   }
 
-  async approveTrip(tripId: string) {
-    if (this.isDemo()) {
+  async approveTrip(tripId: string): Promise<Trip> {
+    if (isDemoSession()) {
       const trip = demoTrips.find((t) => t.id === tripId)
       if (trip) trip.status = 'aprovada'
       return trip ?? { ...demoTrips[0], status: 'aprovada' }
     }
     try {
       return tripFromDto(await this.api.request<TripDto>(`${tripPath(tripId)}/approve`, { method: 'POST', authenticated: true }))
-    } catch {
-      const trip = demoTrips.find((t) => t.id === tripId)
-      if (trip) trip.status = 'aprovada'
-      return trip ?? { ...demoTrips[0], status: 'aprovada' }
+    } catch (error) {
+      return demoFallback(error, () => {
+        const trip = demoTrips.find((t) => t.id === tripId)
+        if (trip) trip.status = 'aprovada'
+        return trip ?? { ...demoTrips[0], status: 'aprovada' }
+      })
     }
   }
 
-  async rejectTrip(tripId: string, rawReason: string) {
+  async rejectTrip(tripId: string, rawReason: string): Promise<Trip> {
     const validated = validateRejectionReason(rawReason)
     if (!validated.ok) throw new Error(validated.message)
     const reason = validated.reason
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       const trip = demoTrips.find((t) => t.id === tripId)
       if (trip) trip.status = 'rejeitada'
       return trip ?? { ...demoTrips[0], status: 'rejeitada' }
@@ -214,10 +215,12 @@ export class HttpApprovalService implements ApprovalService {
         authenticated: true,
         body: JSON.stringify({ reason }),
       }))
-    } catch {
-      const trip = demoTrips.find((t) => t.id === tripId)
-      if (trip) trip.status = 'rejeitada'
-      return trip ?? { ...demoTrips[0], status: 'rejeitada' }
+    } catch (error) {
+      return demoFallback(error, () => {
+        const trip = demoTrips.find((t) => t.id === tripId)
+        if (trip) trip.status = 'rejeitada'
+        return trip ?? { ...demoTrips[0], status: 'rejeitada' }
+      })
     }
   }
 

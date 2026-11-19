@@ -7,6 +7,9 @@ COPY . .
 # Same-origin: o proxy reverso encaminha /api para a API (ver .env.example).
 ARG VITE_API_BASE_URL=/api
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+# Dados de demonstração só com --build-arg VITE_DEMO_MODE=true (nunca em homolog/produção).
+ARG VITE_DEMO_MODE=false
+ENV VITE_DEMO_MODE=$VITE_DEMO_MODE
 RUN npm run build
 
 FROM nginx:1.29-alpine

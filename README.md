@@ -53,6 +53,7 @@ A Empresa B (`admin@`, `financeiro@` e `colaborador@empresab.com`) serve para co
 | `VITE_API_PROXY_TARGET` | `http://127.0.0.1:8000` | `npm run dev` (shell ou `.env.local`) | Destino do proxy `/api` do Vite, quando a API roda em outra porta ou máquina. |
 | `VITE_DEMO_MODE` | `false` | build do painel | Só `true` liga o modo demonstração (abaixo). |
 | `API_UPSTREAM` | `http://api:8000` | container nginx (runtime) | Destino do proxy `/api` na imagem de produção, sem o `/api` no final. |
+| `CSP_EXTRA_ORIGINS` | `http://localhost:9000 http://127.0.0.1:9000` | container nginx (runtime) | Origens do MinIO/S3 liberadas em `img-src` e `connect-src` da CSP, separadas por espaço. Sem a origem do armazenamento, o navegador bloqueia as imagens dos comprovantes. |
 
 Exemplo: `VITE_API_PROXY_TARGET=http://192.168.0.10:8000 npm run dev`.
 
@@ -68,6 +69,24 @@ O `Dockerfile` faz o build do Vite e serve o resultado com nginx (`deploy/nginx.
 docker build -t credly-web .
 docker run -p 8080:80 -e API_UPSTREAM=http://api:8000 credly-web
 ```
+
+#### CSP e imagens dos comprovantes
+
+O nginx envia `Content-Security-Policy: default-src 'self'; img-src 'self' ${CSP_EXTRA_ORIGINS}; connect-src 'self' ${CSP_EXTRA_ORIGINS}; style-src 'self' 'unsafe-inline'`. Os comprovantes são servidos por URLs pré-assinadas do MinIO/S3, que ficam em outra origem; se ela não estiver em `CSP_EXTRA_ORIGINS`, o navegador bloqueia as imagens.
+
+- **Local:** o padrão da imagem (`http://localhost:9000 http://127.0.0.1:9000`) cobre o MinIO do `docker compose` do `credly-server`. Não precisa configurar nada.
+- **Homologação e produção:** defina `CSP_EXTRA_ORIGINS` no container com a origem pública do S3/MinIO, a mesma de `CREDLY_OBJECT_STORAGE_ENDPOINT` no `credly-server` (esquema, host e porta, sem caminho). O valor substitui o padrão, então não inclua `localhost` aqui. Mais de uma origem: separe por espaço.
+
+  ```bash
+  docker run -p 8080:80 \
+    -e API_UPSTREAM=http://api:8000 \
+    -e CSP_EXTRA_ORIGINS=https://s3.homolog.exemplo.com \
+    credly-web
+  ```
+
+  No Compose, use `environment: { CSP_EXTRA_ORIGINS: "https://${S3_DOMAIN}" }` no serviço do painel.
+
+Para conferir o cabeçalho gerado: `docker run --rm -e API_UPSTREAM=http://127.0.0.1:8000 credly-web nginx -T | grep -i content-security`.
 
 Homologação (Caddy, API, bancos, APK): veja [docs/homologacao-web.md](docs/homologacao-web.md).
 

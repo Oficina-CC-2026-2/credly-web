@@ -20,6 +20,7 @@ const adminLinks: NavItem[] = [
   { to: '/app/admin/dashboard', label: 'Dashboard' },
   { to: '/app/admin/aprovacoes', label: 'Aprovações', end: true },
   { to: '/app/admin/aprovacoes/fila', label: 'Fila de aprovação' },
+  { to: '/app/admin/usuarios', label: 'Usuários' },
   { to: '/app/admin/empresa', label: 'Empresa' },
   { to: '/app/admin/policies', label: 'Políticas' },
   { to: '/app/admin/onboarding', label: 'Onboarding' },

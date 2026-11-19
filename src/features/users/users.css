@@ -1,0 +1,58 @@
+.invite-form--users {
+  grid-template-columns: minmax(0, 1.6fr) minmax(150px, 0.7fr) auto;
+}
+
+.form-intro code,
+.csv-result code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #eef0ff;
+  font-size: 0.86em;
+}
+
+.form-intro {
+  margin: 0 0 16px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.csv-result {
+  margin-top: 16px;
+}
+
+.csv-result p {
+  margin: 0 0 12px;
+}
+
+.user-self {
+  color: var(--text-secondary);
+}
+
+.confirm-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 10px;
+  font-weight: 700;
+}
+
+.confirm-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand-primary);
+}
+
+.confirm-dialog form .field-group {
+  margin-bottom: 14px;
+}
+
+.table-actions .button {
+  width: auto;
+  margin-top: 0;
+}
+
+@media (max-width: 800px) {
+  .invite-form--users {
+    grid-template-columns: 1fr;
+  }
+}

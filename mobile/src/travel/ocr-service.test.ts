@@ -1,5 +1,5 @@
 import { MobileApiClient } from '../auth/api-client'
-import { HttpOcrService } from './ocr-service'
+import { HttpOcrService, parseOcrStatus } from './ocr-service'
 import { receiptStatus } from './receipt-status'
 
 function api(request: jest.Mock) {
@@ -86,10 +86,23 @@ describe('status da nota exibido ao colaborador (S5-05)', () => {
     [{ status: 'validado', ocrStatus: 'concluido' }, 'validado'],
     [{ status: 'revisar', ocrStatus: 'concluido' }, 'revisar'],
     [{ status: 'registrada', ocrStatus: 'falhou' }, 'falhou'],
+    [{ status: 'registrada', ocrStatus: 'erro' }, 'falhou'],
     [{ status: 'registrada', ocrStatus: 'concluido' }, 'lida'],
     [{ status: 'registrada', ocrStatus: 'desconhecido' }, 'sem-nota'],
   ])('%o → %s', (input, expected) => {
     expect(receiptStatus(input)).toBe(expected)
+  })
+
+  it('reconhece o estado `erro` do enum do backend ao ler a nota', async () => {
+    const request = jest.fn().mockResolvedValue({
+      expense_id: 'e', amount: '10.00', category_id: 'c', expense_date: '2026-10-21',
+      status: 'registrada', ocr_status: 'erro', extraction: null,
+    })
+
+    const result = await new HttpOcrService(api(request)).get('e')
+
+    expect(result.ocrStatus).toBe('erro')
+    expect(parseOcrStatus('erro')).toBe('erro')
   })
 
   it('a decisão da despesa prevalece sobre o andamento da leitura', () => {

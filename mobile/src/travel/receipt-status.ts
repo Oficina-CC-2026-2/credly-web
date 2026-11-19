@@ -16,7 +16,8 @@ export function receiptStatus(expense: { status: string; ocrStatus: string | nul
   const ocr = parseOcrStatus(expense.ocrStatus)
   if (ocr === null) return 'sem-nota'
   if (ocr === 'pendente' || ocr === 'processando') return 'processando'
-  if (ocr === 'falhou') return 'falhou'
+  // O backend define `falhou` e `erro` no enum; a leitura que não terminou tem o mesmo tratamento.
+  if (ocr === 'falhou' || ocr === 'erro') return 'falhou'
   // Leitura concluída sem decisão: ocorre quando a nota chega com a viagem já encerrada.
   return 'lida'
 }

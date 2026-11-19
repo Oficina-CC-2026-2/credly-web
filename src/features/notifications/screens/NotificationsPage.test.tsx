@@ -118,6 +118,16 @@ describe('/app/notificacoes', () => {
     expect(screen.queryByRole('link', { name: 'Abrir viagem' })).not.toBeInTheDocument()
   })
 
+  it('o subtítulo fala das viagens da equipe para o gestor e das suas viagens para o colaborador', async () => {
+    const { unmount } = renderWithAuth(<NotificationsPage service={makeService()} />, 'admin')
+    expect(await screen.findByText('Acompanhe o envio e a decisão das viagens da sua equipe.')).toBeInTheDocument()
+    unmount()
+
+    renderWithAuth(<NotificationsPage service={makeService()} />, 'colaborador')
+    expect(await screen.findByText('Acompanhe o envio e a decisão das suas viagens.')).toBeInTheDocument()
+    expect(screen.queryByText(/da sua equipe/)).not.toBeInTheDocument()
+  })
+
   it('mostra o estado vazio', async () => {
     renderWithAuth(<NotificationsPage service={makeService({ list: vi.fn().mockResolvedValue(pageOf([])) })} />)
 

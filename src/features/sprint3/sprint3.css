@@ -525,6 +525,10 @@ select:disabled,
 .simulation-result h3 { margin: 20px 0 8px; font-size: .95rem; }
 .simulation-result ul { padding-left: 20px; line-height: 1.55; }
 .simulation-result__privacy { font-weight: 750; }
+.simulation-result .simulation-rules { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.simulation-rules li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.simulator-check { display: inline-flex; align-items: center; gap: 8px; }
+.simulator-check input { width: 18px; height: 18px; accent-color: var(--brand-primary); }
 
 .field-group label {
   font-weight: 750;

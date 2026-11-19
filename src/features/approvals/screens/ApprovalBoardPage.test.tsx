@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthContextValue } from '../../auth/auth-context-definition'
 import { ApiError, InvalidCredentialsError } from '../../auth/services/auth-errors'
 import type { AnalysisStorage } from '../analysis-store'
+import { BOARD_STATUS_LIMIT } from '../approval-board'
 import type { ApprovalBoardService } from '../services/approval-service'
 import type { Trip, TripDetail } from '../types'
 import { ApprovalBoardPage } from './ApprovalBoardPage'
@@ -383,6 +384,105 @@ describe('S5-09 · painel Kanban de aprovação', () => {
     await user.click(within(dialog()).getByRole('button', { name: 'Fechar' }))
 
     expect(card('Em análise', 'Brasília')).toHaveFocus()
+  })
+})
+
+describe('quadro Kanban · carga por status e filtro de período', () => {
+  async function filterPeriod(user: ReturnType<typeof userEvent.setup>, from: string, to: string) {
+    if (from) await user.type(screen.getByLabelText('Início a partir de'), from)
+    if (to) await user.type(screen.getByLabelText('Início até'), to)
+    await user.click(screen.getByRole('button', { name: 'Filtrar' }))
+  }
+
+  it('a primeira carga não envia período', async () => {
+    const service = makeService()
+    renderPage(service)
+    await screen.findByRole('region', { name: 'Aguardando' })
+
+    expect(service.listTrips).toHaveBeenCalledTimes(1)
+    expect(service.listTrips).toHaveBeenCalledWith({})
+  })
+
+  it('filtrar por período recarrega o quadro só com as viagens desse período', async () => {
+    const user = userEvent.setup()
+    const service = makeService()
+    renderPage(service)
+    await screen.findByRole('region', { name: 'Aguardando' })
+    vi.mocked(service.listTrips).mockResolvedValue([recife])
+
+    await filterPeriod(user, '2026-10-01', '2026-10-31')
+
+    await waitFor(() => expect(service.listTrips).toHaveBeenLastCalledWith({ from: '2026-10-01', to: '2026-10-31' }))
+    await screen.findByRole('region', { name: 'Aprovado' })
+    expect(card('Aprovado', 'Recife')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Saída de Brasília/ })).not.toBeInTheDocument()
+  })
+
+  it('período com só um limite envia apenas esse limite', async () => {
+    const user = userEvent.setup()
+    const service = makeService()
+    renderPage(service)
+    await screen.findByRole('region', { name: 'Aguardando' })
+
+    await filterPeriod(user, '2026-10-01', '')
+
+    await waitFor(() => expect(service.listTrips).toHaveBeenLastCalledWith({ from: '2026-10-01' }))
+  })
+
+  it('recusa período invertido sem consultar a API', async () => {
+    const user = userEvent.setup()
+    const service = makeService()
+    renderPage(service)
+    await screen.findByRole('region', { name: 'Aguardando' })
+
+    await filterPeriod(user, '2026-11-01', '2026-10-01')
+
+    expect(screen.getByText('A data inicial não pode ser depois da final.')).toBeInTheDocument()
+    expect(service.listTrips).toHaveBeenCalledTimes(1)
+  })
+
+  it('"Limpar" volta a carregar sem período', async () => {
+    const user = userEvent.setup()
+    const service = makeService()
+    renderPage(service)
+    await screen.findByRole('region', { name: 'Aguardando' })
+    await filterPeriod(user, '2026-10-01', '2026-10-31')
+    await waitFor(() => expect(service.listTrips).toHaveBeenLastCalledWith({ from: '2026-10-01', to: '2026-10-31' }))
+    await screen.findByRole('region', { name: 'Aguardando' })
+
+    await user.click(screen.getByRole('button', { name: 'Limpar' }))
+
+    await waitFor(() => expect(service.listTrips).toHaveBeenLastCalledWith({}))
+    expect(screen.getByLabelText('Início a partir de')).toHaveValue('')
+  })
+
+  it('a recarga depois de uma decisão mantém o período escolhido', async () => {
+    const user = userEvent.setup()
+    const service = makeService()
+    renderPage(service)
+    await screen.findByRole('region', { name: 'Aguardando' })
+    await filterPeriod(user, '2026-10-01', '2026-10-31')
+    await waitFor(() => expect(service.listTrips).toHaveBeenLastCalledWith({ from: '2026-10-01', to: '2026-10-31' }))
+
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    await user.click(await within(dialog()).findByRole('button', { name: 'Aprovar viagem' }))
+
+    expect(await screen.findByText('Viagem aprovada.')).toBeInTheDocument()
+    await waitFor(() => expect(service.listTrips).toHaveBeenCalledTimes(3))
+    expect(service.listTrips).toHaveBeenLastCalledWith({ from: '2026-10-01', to: '2026-10-31' })
+  })
+
+  it('avisa quando um status volta com a janela cheia e some o aviso com o quadro menor', async () => {
+    const user = userEvent.setup()
+    const many = Array.from({ length: BOARD_STATUS_LIMIT }, (_, index) => trip(`antiga-${index}`, { status: 'aprovada', originCity: `Cidade ${index}` }))
+    const service = makeService({ listTrips: vi.fn().mockResolvedValueOnce(many).mockResolvedValue([brasilia]) })
+    renderPage(service)
+
+    expect(await screen.findByText(`Cada coluna mostra as ${BOARD_STATUS_LIMIT} viagens mais recentes. Use o período para ver as demais.`)).toBeInTheDocument()
+
+    await filterPeriod(user, '2026-10-01', '')
+    await screen.findByRole('button', { name: /Saída de Brasília/ })
+    expect(screen.queryByText(/viagens mais recentes/)).not.toBeInTheDocument()
   })
 })
 

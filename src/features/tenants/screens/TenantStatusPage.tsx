@@ -47,7 +47,7 @@ export function TenantStatusPage({ service = tenantService }: { service?: Tenant
   }
 
   return (
-    <AppPageLayout eyebrow="Sprint 3 · S3-07" title="Gestão de tenants" description="Consulte empresas e controle seu status como Super Admin.">
+    <AppPageLayout eyebrow="Plataforma" title="Gestão de tenants" description="Consulte empresas e controle seu status como Super Admin.">
       <FeedbackMessage tone="success">{success}</FeedbackMessage><FeedbackMessage tone="error">{error}</FeedbackMessage>
       <section className="settings-card" aria-labelledby="tenant-list-title">
         <div className="section-heading"><div><p className="section-eyebrow">Plataforma</p><h2 id="tenant-list-title">Empresas cadastradas</h2></div><Button type="button" variant="secondary" onClick={() => void load()} disabled={loading}>Atualizar</Button></div>

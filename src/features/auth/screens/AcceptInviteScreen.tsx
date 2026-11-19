@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AuthCard } from '../../../components/auth/AuthCard'
 import { AuthHeader } from '../../../components/auth/AuthHeader'
@@ -9,6 +10,12 @@ import type { InviteAcceptanceService } from '../services/invite-acceptance-serv
 export function AcceptInviteScreen({ service }: { service?: InviteAcceptanceService }) {
   const [searchParams] = useSearchParams()
   const token = searchParams.get('token')?.trim() ?? ''
+  useEffect(() => {
+    if (!token) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete('token')
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+  }, [token])
   useDocumentTitle('Ativar conta')
 
   return (

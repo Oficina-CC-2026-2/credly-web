@@ -70,6 +70,13 @@ describe('/accept-invite', () => {
     expect(await screen.findByRole('heading', { name: 'Login colaborador' })).toBeInTheDocument()
   })
 
+  it('remove o token da URL assim que a tela o lê', () => {
+    const replaceState = vi.spyOn(window.history, 'replaceState')
+    renderScreen(makeService(vi.fn()))
+
+    expect(replaceState).toHaveBeenCalledWith(null, '', expect.not.stringContaining('token='))
+  })
+
   it.each([
     [404, /não é válido/],
     [409, /já foi usado/],

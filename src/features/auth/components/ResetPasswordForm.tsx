@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
@@ -29,6 +29,20 @@ export function ResetPasswordForm({ service = passwordRecoveryService }: { servi
   const [tokenRejected, setTokenRejected] = useState(false)
   const [done, setDone] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const redirectTimer = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (!token) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete('token')
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+    return () => {
+      if (redirectTimer.current !== null) {
+        window.clearTimeout(redirectTimer.current)
+        redirectTimer.current = null
+      }
+    }
+  }, [token])
 
   const requestNewLink = () => navigate(`/recuperar-senha?perfil=${profile.routeSlug}`, { replace: true })
 
@@ -54,7 +68,10 @@ export function ResetPasswordForm({ service = passwordRecoveryService }: { servi
       await service.resetPassword(token, password)
       setDone(true)
       setFeedback(SUCCESS_MESSAGE)
-      window.setTimeout(() => navigate(`/login/${profile.routeSlug}`, { replace: true }), 900)
+      redirectTimer.current = window.setTimeout(() => {
+        redirectTimer.current = null
+        navigate(`/login/${profile.routeSlug}`, { replace: true })
+      }, 900)
     } catch (reason) {
       setTokenRejected(isInvalidResetTokenError(reason))
       setFeedback(resetPasswordErrorMessage(reason))

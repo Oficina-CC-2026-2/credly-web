@@ -80,6 +80,7 @@ function makeServices(overrides: Partial<TravelServices> = {}): TravelServices {
           closed_at: '2026-10-23T18:00:00Z',
         },
       }),
+      reopen: jest.fn(),
     },
     expenses: {
       update: jest.fn().mockResolvedValue({ id: 'exp-1', policyStatus: 'alerta', policyReasons: ['Acima do limite.'], ocrStatus: 'pendente' }),

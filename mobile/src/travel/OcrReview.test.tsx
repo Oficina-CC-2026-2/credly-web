@@ -61,6 +61,7 @@ function makeServices(overrides: Partial<TravelServices> = {}): TravelServices {
         expense('exp-rev', { status: 'revisar', ocr_status: 'concluido' }),
       ])),
       close: jest.fn(),
+      reopen: jest.fn(),
     },
     expenses: {
       listCategories: jest.fn().mockResolvedValue(categories),

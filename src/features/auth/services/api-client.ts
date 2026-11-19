@@ -59,7 +59,10 @@ export class ApiClient {
     const { authenticated, retryAfterRefresh, ...requestInit } = options
     const headers = new Headers(options.headers)
     let requestAccessToken: string | null = null
-    if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+    // FormData (upload de CSV) define o Content-Type com o boundary; só o JSON recebe o cabeçalho manual.
+    if (options.body && !headers.has('Content-Type') && !(options.body instanceof FormData)) {
+      headers.set('Content-Type', 'application/json')
+    }
     if (authenticated) {
       // Após recarregar a página só o refresh token foi persistido: renova antes de chamar.
       if (!tokenStore.getAccessToken() && retryAfterRefresh !== false && hasRealRefreshToken()) {

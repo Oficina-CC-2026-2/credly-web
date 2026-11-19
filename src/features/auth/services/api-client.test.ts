@@ -152,6 +152,19 @@ describe('integração HTTP de autenticação', () => {
     })
   })
 
+  it('não força Content-Type JSON em envio multipart', async () => {
+    const fetcher = vi.fn(async () => jsonResponse({ ok: true }))
+    const client = new ApiClient('/api', fetcher as typeof fetch)
+    const body = new FormData()
+    body.append('file', new Blob(['nome,email'], { type: 'text/csv' }), 'usuarios.csv')
+
+    await client.request('/users/import', { method: 'POST', body })
+    await client.request('/other', { method: 'POST', body: JSON.stringify({ a: 1 }) })
+
+    expect((fetcher.mock.calls[0][1]?.headers as Headers).has('Content-Type')).toBe(false)
+    expect((fetcher.mock.calls[1][1]?.headers as Headers).get('Content-Type')).toBe('application/json')
+  })
+
   it('trata 202 sem corpo como sucesso sem conteúdo', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 202 }))
     const client = new ApiClient('/api', fetcher as typeof fetch)

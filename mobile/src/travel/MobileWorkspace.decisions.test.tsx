@@ -225,4 +225,83 @@ describe('MobileWorkspace: status, decisão e avisos', () => {
       idempotencyKey: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
     })))
   })
+
+  // Regressão (revisão M3): o servidor devolve a despesa antiga para uma chave repetida, sem
+  // comparar o payload; reaproveitar a chave depois de corrigir o valor gravava o valor errado.
+  describe('idempotency_key por payload', () => {
+    async function openExpenseForm(services: TravelServices) {
+      render(<MobileWorkspace user={user} onLogout={jest.fn()} services={services} />)
+      await screen.findByText('Curitiba')
+      fireEvent.press(screen.getByRole('button', { name: 'Registrar despesa em Curitiba' }))
+      fireEvent.press(await screen.findByRole('button', { name: 'Continuar sem nota' }))
+      fireEvent.press(await screen.findByText('Transporte'))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar despesa' }).props.accessibilityState.disabled).toBe(false))
+    }
+
+    const save = () => fireEvent.press(screen.getByRole('button', { name: 'Salvar despesa' }))
+    const keyOfCall = (services: TravelServices, call: number) =>
+      jest.mocked(services.expenses.create).mock.calls[call][0].idempotencyKey
+
+    function servicesFailingFirstSave() {
+      const base = makeServices()
+      return makeServices({
+        trips: {
+          ...base.trips,
+          list: jest.fn().mockResolvedValue([{ ...waiting, status: 'aberta' }]),
+          get: jest.fn(async () => detailOf({ ...waiting, status: 'aberta' })),
+        },
+        expenses: {
+          ...base.expenses,
+          create: jest.fn()
+            .mockRejectedValueOnce(new Error('Não foi possível conectar ao Credly.'))
+            .mockResolvedValue({ id: 'exp-new', policyStatus: 'conforme', policyReasons: [], ocrStatus: null, status: 'registrada' }),
+        },
+      })
+    }
+
+    it('reaproveita a chave no reenvio exato do mesmo payload', async () => {
+      const services = servicesFailingFirstSave()
+      await openExpenseForm(services)
+      fireEvent.changeText(screen.getByLabelText('Valor da despesa'), '10000')
+
+      save()
+      expect(await screen.findByText('Não foi possível conectar ao Credly.')).toBeTruthy()
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar despesa' }).props.accessibilityState.disabled).toBe(false))
+      save()
+
+      await waitFor(() => expect(services.expenses.create).toHaveBeenCalledTimes(2))
+      expect(keyOfCall(services, 1)).toBe(keyOfCall(services, 0))
+    })
+
+    it('gera uma chave nova quando o valor muda depois da tentativa que falhou', async () => {
+      const services = servicesFailingFirstSave()
+      await openExpenseForm(services)
+      fireEvent.changeText(screen.getByLabelText('Valor da despesa'), '10000')
+
+      save()
+      expect(await screen.findByText('Não foi possível conectar ao Credly.')).toBeTruthy()
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar despesa' }).props.accessibilityState.disabled).toBe(false))
+      fireEvent.changeText(screen.getByLabelText('Valor da despesa'), '1000')
+      save()
+
+      await waitFor(() => expect(services.expenses.create).toHaveBeenCalledTimes(2))
+      expect(keyOfCall(services, 1)).not.toBe(keyOfCall(services, 0))
+      expect(jest.mocked(services.expenses.create).mock.calls[1][0]).toMatchObject({ amount: '10.00' })
+    })
+
+    it('gera uma chave nova quando a data muda depois da tentativa que falhou', async () => {
+      const services = servicesFailingFirstSave()
+      await openExpenseForm(services)
+      fireEvent.changeText(screen.getByLabelText('Valor da despesa'), '10000')
+
+      save()
+      expect(await screen.findByText('Não foi possível conectar ao Credly.')).toBeTruthy()
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar despesa' }).props.accessibilityState.disabled).toBe(false))
+      fireEvent.changeText(screen.getByLabelText('Data da despesa'), '2026-10-21')
+      save()
+
+      await waitFor(() => expect(services.expenses.create).toHaveBeenCalledTimes(2))
+      expect(keyOfCall(services, 1)).not.toBe(keyOfCall(services, 0))
+    })
+  })
 })

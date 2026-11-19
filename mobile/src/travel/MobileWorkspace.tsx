@@ -607,8 +607,6 @@ function ExpenseScreen({ trip, objectKey, expense, services, onBack, onSaved }: 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  // Uma chave por tela: repetir o toque ou tentar de novo após falha de rede não duplica a despesa.
-  const [idempotencyKey] = useState(newIdempotencyKey)
 
   async function loadCategories() {
     setLoading(true)
@@ -639,6 +637,18 @@ function ExpenseScreen({ trip, objectKey, expense, services, onBack, onSaved }: 
 
   const amount = decimalFromDigits(amountDigits)
   const displayAmount = formatBrlDigits(amountDigits)
+  // O servidor devolve a despesa já gravada para uma chave repetida, sem comparar o payload.
+  // Por isso a chave só é reaproveitada no reenvio exato do mesmo payload (retry após
+  // timeout); qualquer valor alterado depois da última tentativa recebe uma chave nova.
+  const lastAttempt = useRef<{ signature: string; key: string } | null>(null)
+
+  function idempotencyKeyFor(payload: { categoryId: string; amount: string; expenseDate: string; objectKey?: string }) {
+    const signature = JSON.stringify([trip.id, payload.categoryId, payload.amount, payload.expenseDate, payload.objectKey ?? null])
+    if (lastAttempt.current?.signature !== signature) {
+      lastAttempt.current = { signature, key: newIdempotencyKey() }
+    }
+    return lastAttempt.current.key
+  }
 
   async function save() {
     if (saving) return
@@ -659,7 +669,7 @@ function ExpenseScreen({ trip, objectKey, expense, services, onBack, onSaved }: 
       }
       const result = expense
         ? await services.expenses.update(expense.id, input)
-        : await services.expenses.create({ ...input, idempotencyKey })
+        : await services.expenses.create({ ...input, idempotencyKey: idempotencyKeyFor(input) })
       onSaved(result)
     } catch (reason) {
       setError(message(reason))

@@ -12,14 +12,27 @@ type RefreshResponse = {
 }
 
 type ErrorBody = {
-  detail?: string | Array<{ msg?: string }>
+  detail?: string | Array<{ msg?: string; loc?: Array<string | number> }>
+}
+
+// `detail` é texto simples na maioria dos erros e uma lista `{loc, msg}` no 422.
+function detailText(detail: ErrorBody['detail']): string | null {
+  if (typeof detail === 'string') return detail.trim() || null
+  if (!Array.isArray(detail)) return null
+  const parts = detail.flatMap((item) => {
+    if (!item?.msg) return []
+    const field = (item.loc ?? []).filter((part) => part !== 'body' && part !== 'query').join('.')
+    return [field ? `${field}: ${item.msg}` : item.msg]
+  })
+  return parts.length ? parts.join('; ') : null
 }
 
 function errorMessage(status: number, body: ErrorBody) {
-  if (status === 422) return 'Confira os dados informados e tente novamente.'
+  const detail = detailText(body.detail)
   if (status === 429) return 'Muitas tentativas. Aguarde um pouco e tente novamente.'
-  if (status === 503) return 'A autenticação está temporariamente indisponível.'
-  if (typeof body.detail === 'string') return body.detail
+  if (detail) return detail
+  if (status === 422) return 'Confira os dados informados e tente novamente.'
+  if (status === 503) return 'O serviço está temporariamente indisponível. Tente novamente em instantes.'
   return 'Não foi possível concluir a solicitação.'
 }
 

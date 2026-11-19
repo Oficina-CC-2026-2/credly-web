@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
 import { useAuth } from '../../auth/use-auth'
@@ -54,22 +54,28 @@ export function ManagerDashboardPage({
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
 
-  const loadDashboard = useCallback(async () => {
+  const [attempt, setAttempt] = useState(0)
+  const tenantId = user?.tenantId
+
+  // O estado inicial já é "carregando"; o efeito só altera estado quando a resposta chega.
+  useEffect(() => {
+    let active = true
+    service.getDashboard(tenantId)
+      .then((data) => {
+        if (!active) return
+        setDashboard(data)
+        setError('')
+      })
+      .catch((err: unknown) => { if (active) setError(userFacingError(err)) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [service, tenantId, attempt])
+
+  function retry() {
     setLoading(true)
     setError('')
-    try {
-      const data = await service.getDashboard(user?.tenantId)
-      setDashboard(data)
-    } catch (err) {
-      setError(userFacingError(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [service, user?.tenantId])
-
-  useEffect(() => {
-    void loadDashboard()
-  }, [loadDashboard])
+    setAttempt((value) => value + 1)
+  }
 
   async function handleRecalculate() {
     setRecalculating(true)
@@ -159,6 +165,9 @@ export function ManagerDashboardPage({
       }
     >
       {error && <FeedbackMessage tone="error">{error}</FeedbackMessage>}
+      {error && !dashboard && !loading && (
+        <Button type="button" variant="secondary" onClick={retry}>Tentar novamente</Button>
+      )}
       {feedback && <FeedbackMessage tone="success">{feedback}</FeedbackMessage>}
 
       {dashboard?.usingDemoFallback && (

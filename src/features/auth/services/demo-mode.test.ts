@@ -29,7 +29,9 @@ const calls: Array<[string, () => Promise<unknown>]> = [
   ['detalhe da viagem', () => new HttpApprovalService(offline()).getTripDetail('trip-1')],
   ['equipe', () => new HttpApprovalService(offline()).listTeamMembers()],
   ['aprovar viagem', () => new HttpApprovalService(offline()).approveTrip('trip-1')],
-  ['dashboard do gestor', () => new HttpAnalyticsService(offline()).getDashboard('tenant-1')],
+  ['dashboard do gestor', () => new HttpAnalyticsService(offline()).getDashboard({}, 'tenant-1')],
+  ['dashboard do gestor por período', () => new HttpAnalyticsService(offline()).getDashboard({ from: '2026-06', to: '2026-11' }, 'tenant-1')],
+  ['recálculo da previsão', () => new HttpAnalyticsService(offline()).recalculateForecasts('tenant-1')],
 ]
 
 beforeEach(() => {
@@ -95,7 +97,7 @@ describe('VITE_DEMO_MODE=true', () => {
   })
 
   it('dashboard de demonstração vem marcado como tal', async () => {
-    const dashboard = await new HttpAnalyticsService(offline()).getDashboard('tenant-1')
+    const dashboard = await new HttpAnalyticsService(offline()).getDashboard({}, 'tenant-1')
     expect(dashboard.usingDemoFallback).toBe(true)
   })
 

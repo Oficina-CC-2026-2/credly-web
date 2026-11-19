@@ -105,6 +105,16 @@ describe('HttpUserAdminService', () => {
     expect(result.rejected[0]).toMatchObject({ line: 3, reasons: ['e-mail inválido'] })
   })
 
+  it('solicita 60 segundos para a importação do CSV', async () => {
+    const request = vi.fn().mockResolvedValue({ total_rows: 0, accepted_count: 0, rejected_count: 0, accepted: [], rejected: [] })
+    const service = new HttpUserAdminService({ request })
+    const file = new File(['nome,email,role'], 'usuarios.csv', { type: 'text/csv' })
+
+    await service.importCsv(file)
+
+    expect(request).toHaveBeenCalledWith('/users/import', expect.objectContaining({ timeoutMs: 60_000 }))
+  })
+
   it('recusa um CSV acima de 2 MB sem enviar', async () => {
     const { fetcher, service } = serviceWith(() => jsonResponse({}))
     const big = new File([new Uint8Array(CSV_MAX_BYTES + 1)], 'grande.csv', { type: 'text/csv' })

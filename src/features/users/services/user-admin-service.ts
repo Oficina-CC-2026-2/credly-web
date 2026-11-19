@@ -88,6 +88,7 @@ export class HttpUserAdminService implements UserAdminService {
     return importResultFromDto(await this.api.request<ImportResultDto>('/users/import', {
       method: 'POST',
       authenticated: true,
+      timeoutMs: 60_000,
       body,
     }))
   }

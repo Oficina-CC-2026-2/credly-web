@@ -70,6 +70,7 @@ describe('GET /analytics/dashboard e POST /analytics/forecasts/recalculate', () 
     expect(request).toHaveBeenCalledWith('/analytics/forecasts/recalculate', {
       method: 'POST',
       authenticated: true,
+      timeoutMs: 60_000,
       body: JSON.stringify({ window_months: 6, horizon_months: 3 }),
     })
     expect(result).toEqual({ ...recalculatedDashboard, usingDemoFallback: false })

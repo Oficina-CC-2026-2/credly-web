@@ -233,7 +233,7 @@ export function buildDemoManagerDashboard(tenantId?: string | null): ManagerDash
     })),
     pending_approval: {
       count: pendingTrips.length,
-      amount: sumMoney(pendingTrips.map((trip) => trip.total_amount)),
+      amount: sumMoney(pendingTrips.map((trip) => trip.total_amount)) ?? '—',
       oldest,
     },
     approval_time: {
@@ -308,6 +308,7 @@ export class HttpAnalyticsService implements AnalyticsService {
         {
           method: 'POST',
           authenticated: true,
+          timeoutMs: 60_000,
           body: JSON.stringify(body),
         },
       )

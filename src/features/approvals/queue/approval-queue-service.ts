@@ -40,6 +40,7 @@ export class HttpApprovalQueueService implements ApprovalQueueService {
       await this.api.request<BatchApprovalDto>('/approvals/trips/approve', {
         method: 'POST',
         authenticated: true,
+        timeoutMs: 60_000,
         body: JSON.stringify({ trip_ids: ids }),
       }),
     )

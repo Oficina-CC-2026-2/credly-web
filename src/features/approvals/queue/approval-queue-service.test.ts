@@ -54,10 +54,20 @@ describe('HttpApprovalQueueService', () => {
 
     expect(String(fetcher.mock.calls[0]?.[0])).toBe('/api/approvals/trips/approve')
     expect(fetcher.mock.calls[0]?.[1]?.method).toBe('POST')
+    expect(fetcher.mock.calls[0]?.[1]).not.toHaveProperty('timeoutMs')
     expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({ trip_ids: ['trip-1', 'trip-2'] })
     expect(result.batchId).toBe('batch-1')
     expect(result.approved.map((trip) => [trip.id, trip.status])).toEqual([['trip-1', 'aprovada']])
     expect(result.skipped).toEqual([{ tripId: 'trip-2', code: 'nao_conforme', reason: 'Há despesa com alerta' }])
+  })
+
+  it('solicita 60 segundos para a aprovação em lote', async () => {
+    const request = vi.fn().mockResolvedValue({ batch_id: 'batch-1', approved: [], skipped: [] })
+    const service = new HttpApprovalQueueService({ request })
+
+    await service.approveBatch(['trip-1'])
+
+    expect(request).toHaveBeenCalledWith('/approvals/trips/approve', expect.objectContaining({ timeoutMs: 60_000 }))
   })
 
   it('recusa lote vazio ou com mais de 50 viagens sem chamar a API', async () => {

@@ -89,11 +89,21 @@ describe('fluxos de Frontend da Sprint 3', () => {
   it('S3-08 valida, prepara, remove e envia convites', async () => {
     const service: InvitationService = { invite: vi.fn(async (input) => ({ ...input, id: 'sent-1', status: 'sent' })) }
     const user = userEvent.setup(); renderWithAuth(<InvitationManager service={service} />)
-    await user.click(screen.getByRole('button', { name: 'Adicionar à lista' })); expect(screen.getByLabelText('Nome')).toHaveAttribute('aria-invalid', 'true'); expect(screen.getByLabelText('E-mail corporativo')).toHaveAttribute('aria-invalid', 'true')
-    await user.type(screen.getByLabelText('Nome'), 'Maria Silva'); await user.type(screen.getByLabelText('E-mail corporativo'), 'maria@empresa.com'); await user.click(screen.getByRole('button', { name: 'Adicionar à lista' }))
-    expect(screen.getByText('maria@empresa.com · user')).toBeInTheDocument(); await user.click(screen.getByRole('button', { name: 'Remover' })); expect(screen.queryByText('maria@empresa.com · user')).not.toBeInTheDocument()
-    await user.type(screen.getByLabelText('Nome'), 'João Souza'); await user.type(screen.getByLabelText('E-mail corporativo'), 'joao@empresa.com'); await user.selectOptions(screen.getByLabelText('Perfil'), 'admin'); await user.click(screen.getByRole('button', { name: 'Adicionar à lista' })); await user.click(screen.getByRole('button', { name: 'Enviar convites' }))
-    await waitFor(() => expect(service.invite).toHaveBeenCalledWith({ name: 'João Souza', email: 'joao@empresa.com', role: 'admin' })); expect(await screen.findByText('Convites enviados com sucesso.')).toBeInTheDocument()
+    // a API ignora o nome (POST /users só aceita e-mail e papel): o formulário não o coleta
+    expect(screen.queryByLabelText('Nome')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Adicionar à lista' })); expect(screen.getByLabelText('E-mail corporativo')).toHaveAttribute('aria-invalid', 'true')
+    await user.type(screen.getByLabelText('E-mail corporativo'), 'maria@empresa.com'); await user.click(screen.getByRole('button', { name: 'Adicionar à lista' }))
+    expect(screen.getByText('maria@empresa.com')).toBeInTheDocument(); expect(screen.getByText('Colaborador', { selector: 'span' })).toBeInTheDocument(); await user.click(screen.getByRole('button', { name: 'Remover' })); expect(screen.queryByText('maria@empresa.com')).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('E-mail corporativo'), 'joao@empresa.com'); await user.selectOptions(screen.getByLabelText('Perfil'), 'admin'); await user.click(screen.getByRole('button', { name: 'Adicionar à lista' })); await user.click(screen.getByRole('button', { name: 'Enviar convites' }))
+    await waitFor(() => expect(service.invite).toHaveBeenCalledWith({ email: 'joao@empresa.com', role: 'admin' })); expect(await screen.findByText('Convites enviados com sucesso.')).toBeInTheDocument()
+  })
+
+  it('S3-08 permite convidar com o perfil Financeiro', async () => {
+    const service: InvitationService = { invite: vi.fn(async (input) => ({ ...input, id: 'sent-2', status: 'sent' })) }
+    const user = userEvent.setup(); renderWithAuth(<InvitationManager service={service} />)
+    await user.type(screen.getByLabelText('E-mail corporativo'), 'fin@empresa.com'); await user.selectOptions(screen.getByLabelText('Perfil'), 'financeiro')
+    await user.click(screen.getByRole('button', { name: 'Adicionar à lista' })); await user.click(screen.getByRole('button', { name: 'Enviar convites' }))
+    await waitFor(() => expect(service.invite).toHaveBeenCalledWith({ email: 'fin@empresa.com', role: 'financeiro' }))
   })
 
   it('S3-08 avança pelas quatro etapas, persiste e conclui', async () => {

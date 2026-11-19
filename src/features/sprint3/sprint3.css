@@ -460,7 +460,7 @@ select:disabled,
 }
 
 .invite-form {
-  grid-template-columns: 1fr 1.4fr minmax(150px, .7fr) auto;
+  grid-template-columns: 1.4fr minmax(150px, .7fr) auto;
 }
 
 .completion-card {

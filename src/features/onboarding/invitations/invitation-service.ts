@@ -10,7 +10,7 @@ export class HttpInvitationService implements InvitationService {
       method: 'POST', authenticated: true,
       body: JSON.stringify({ email: input.email, role: input.role }),
     })
-    return { ...input, id: dto.invitation_id, status: 'sent' as const }
+    return { email: input.email, role: input.role, id: dto.invitation_id, status: 'sent' as const }
   }
 }
 export const invitationService: InvitationService = new HttpInvitationService()

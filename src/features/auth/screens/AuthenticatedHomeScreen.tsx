@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../../../components/auth/Button'
 import { BrandLogo } from '../../../components/auth/BrandLogo'
+import { NotificationBell } from '../../notifications/components/NotificationBell'
 import { roleAccess } from '../access-control'
 import { roleLoginPath } from '../role-routing'
 import { useAuth } from '../use-auth'
@@ -65,15 +66,18 @@ export function AuthenticatedHomeScreen() {
       <div className="session-shell">
         <header className="session-topbar">
           <BrandLogo />
-          <Button
-            className="session-logout"
-            type="button"
-            variant="secondary"
-            loading={isSigningOut}
-            onClick={handleLogout}
-          >
-            Sair
-          </Button>
+          <div className="app-topbar__actions">
+            <NotificationBell />
+            <Button
+              className="session-logout"
+              type="button"
+              variant="secondary"
+              loading={isSigningOut}
+              onClick={handleLogout}
+            >
+              Sair
+            </Button>
+          </div>
         </header>
 
         <section className="session-card" aria-labelledby="session-title">

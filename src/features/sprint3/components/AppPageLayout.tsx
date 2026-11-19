@@ -5,6 +5,7 @@ import { Button } from '../../../components/auth/Button'
 import { useDocumentTitle } from '../../../components/use-document-title'
 import { roleHomePath } from '../../auth/role-routing'
 import { useAuth } from '../../auth/use-auth'
+import { NotificationBell } from '../../notifications/components/NotificationBell'
 
 type AppPageLayoutProps = PropsWithChildren<{
   eyebrow: string
@@ -66,9 +67,12 @@ export function AppPageLayout({
             </NavLink>
           ))}
         </nav>
-        <Button type="button" variant="secondary" onClick={() => void handleLogout()}>
-          Sair
-        </Button>
+        <div className="app-topbar__actions">
+          <NotificationBell />
+          <Button type="button" variant="secondary" onClick={() => void handleLogout()}>
+            Sair
+          </Button>
+        </div>
       </header>
 
       <main className="app-page__content" id="main-content">

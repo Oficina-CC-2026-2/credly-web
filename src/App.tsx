@@ -10,6 +10,7 @@ import { LoginScreen } from './features/auth/screens/LoginScreen'
 import { RecoveryCodeScreen } from './features/auth/screens/RecoveryCodeScreen'
 import { RecoveryScreen } from './features/auth/screens/RecoveryScreen'
 import { ResetPasswordScreen } from './features/auth/screens/ResetPasswordScreen'
+import { NotificationsPage } from './features/notifications/screens/NotificationsPage'
 import { LandingPage } from './pages/LandingPage'
 import { useAuth } from './features/auth/use-auth'
 import { TenantSettingsPage } from './features/tenants/screens/TenantSettingsPage'
@@ -53,6 +54,7 @@ export function App() {
       <Route path="/redefinir-senha" element={<ResetPasswordScreen />} />
       <Route path="/acesso-negado" element={<AccessDeniedScreen />} />
       <Route path="/app/colaborador" element={<ProtectedRoute roles={['colaborador']}><AuthenticatedHomeScreen /></ProtectedRoute>} />
+      <Route path="/app/notificacoes" element={<ProtectedRoute roles={['admin', 'financeiro', 'colaborador']}><NotificationsPage /></ProtectedRoute>} />
       <Route path="/app/admin" element={<ProtectedRoute roles={['admin']}><AuthenticatedHomeScreen /></ProtectedRoute>} />
       <Route path="/app/admin/dashboard" element={<ProtectedRoute roles={['admin', 'financeiro']}><ManagerDashboardPage /></ProtectedRoute>} />
       <Route path="/app/admin/dashboard/indicadores" element={<ProtectedRoute roles={['admin', 'financeiro']}><ManagerDashboard /></ProtectedRoute>} />

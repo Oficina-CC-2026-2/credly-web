@@ -132,9 +132,14 @@ describe('S5-05 · status da nota e confirmação/edição no app', () => {
   it('compara leitura e digitação, pré-preenche com a nota e confirma via PATCH', async () => {
     const services = makeServices()
     await openDetail(services)
+    // 1 (total no cartão da lista de viagens) + 1 (abrir o detalhe).
+    expect(services.trips.get).toHaveBeenCalledTimes(2)
     fireEvent.press(screen.getByRole('button', { name: 'Conferir dados da nota' }))
 
     expect(await screen.findByText('O que lemos na nota')).toBeTruthy()
+    // Abrir a conferência não recarrega a viagem nem repete a leitura do OCR.
+    expect(services.trips.get).toHaveBeenCalledTimes(2)
+    expect(services.ocr.get).toHaveBeenCalledTimes(1)
     expect(services.ocr.get).toHaveBeenCalledWith('exp-rev')
     expect(screen.getByText('Confiança da leitura: 45%')).toBeTruthy()
     expect(screen.getByText(/Nota: Alimentação • Digitado: Hospedagem/)).toBeTruthy()
@@ -152,7 +157,8 @@ describe('S5-05 · status da nota e confirmação/edição no app', () => {
 
     fireEvent.press(screen.getByRole('button', { name: 'Voltar para a viagem' }))
     expect(await screen.findByText('Resumo financeiro')).toBeTruthy()
-    expect(services.trips.get).toHaveBeenCalledTimes(2)
+    // Voltar da conferência recarrega a viagem uma vez: 2 anteriores + 1.
+    expect(services.trips.get).toHaveBeenCalledTimes(3)
   })
 
   it('permite voltar ao que o colaborador digitou e editar antes de confirmar', async () => {

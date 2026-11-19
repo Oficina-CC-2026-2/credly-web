@@ -5,6 +5,7 @@ import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
 import { ApiError, InvalidCredentialsError } from '../../auth/services/auth-errors'
 import { useAuth } from '../../auth/use-auth'
 import { AppPageLayout } from '../../sprint3/components/AppPageLayout'
+import { TripDecisionInfo } from '../../trips/components/TripDecisionInfo'
 import { userFacingError } from '../../sprint3/error-message'
 import { browserAnalysisStorage, createAnalysisStore, type AnalysisStorage } from '../analysis-store'
 import { boardColumns, buildBoard, decisionAvailability, type BoardColumnId } from '../approval-board'
@@ -271,6 +272,12 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
                   Ver fotos das notas e dados lidos <span aria-hidden="true">→</span>
                 </Link>
               </p>
+            ) : null}
+            {detail.status === 'ready' ? (
+              <TripDecisionInfo
+                trip={openTrip}
+                onReopened={(reopened) => { replaceTrip(reopened); closeDetail(); setSuccess('Viagem reaberta. O colaborador já pode corrigir e reenviar.') }}
+              />
             ) : null}
             {dialogError ? <FeedbackMessage tone="error">{dialogError}</FeedbackMessage> : null}
             {detail.status === 'ready' ? (

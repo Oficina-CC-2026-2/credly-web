@@ -44,7 +44,7 @@ export function AppPageLayout({
   const links: NavItem[] = user.role === 'admin'
     ? adminLinks
     : user.role === 'financeiro'
-      ? [{ to: '/app/financeiro/dashboard', label: 'Dashboard' }]
+      ? [{ to: '/app/financeiro/dashboard', label: 'Dashboard' }, { to: '/app/financeiro/viagens', label: 'Viagens' }]
       : user.role === 'super_admin'
         ? [{ to: '/app/super-admin/empresas', label: 'Empresas' }, { to: '/app/super-admin/tenants', label: 'Tenants' }, { to: '/app/super-admin/dashboard', label: 'Dashboard' }]
         : []

@@ -20,6 +20,10 @@ type DialogState =
   | { kind: 'delete'; policy: ReimbursementPolicy }
   | null
 
+// Padrão no escopo do módulo: um default inline seria uma função nova a cada render e,
+// como `loadUserNames` é dependência do efeito, refaria GET /users sem parar.
+const defaultLoadUserNames = () => userAdminService.listUsers()
+
 type PolicyAdminPageProps = {
   service?: PolicyAdminService
   // Nomes para a auditoria; se falhar, a trilha mostra "Usuário não identificado".
@@ -28,7 +32,7 @@ type PolicyAdminPageProps = {
 
 export function PolicyAdminPage({
   service = policyAdminService,
-  loadUserNames = () => userAdminService.listUsers(),
+  loadUserNames = defaultLoadUserNames,
 }: PolicyAdminPageProps) {
   const [policies, setPolicies] = useState<ReimbursementPolicy[] | null>(null)
   const [userNames, setUserNames] = useState<ReadonlyMap<string, string>>(new Map())

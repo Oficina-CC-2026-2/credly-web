@@ -19,6 +19,10 @@ import './approval-queue.css'
 
 const PAGE_SIZE = 20
 
+// Padrão no escopo do módulo: um default inline seria uma função nova a cada render e,
+// como `loadMembers` é dependência do efeito, refaria GET /users sem parar.
+const defaultLoadMembers = () => approvalService.listTeamMembers()
+
 type ApprovalQueuePageProps = {
   service?: ApprovalQueueService
   loadMembers?: () => Promise<TeamMember[]>
@@ -26,7 +30,7 @@ type ApprovalQueuePageProps = {
 
 export function ApprovalQueuePage({
   service = approvalQueueService,
-  loadMembers = () => approvalService.listTeamMembers(),
+  loadMembers = defaultLoadMembers,
 }: ApprovalQueuePageProps) {
   const [compliantOnly, setCompliantOnly] = useState(false)
   const [page, setPage] = useState(1)

@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../auth/services/auth-errors'
 import { renderWithAuth } from '../../../test-support/render-with-auth'
+import { userAdminService } from '../../users/services/user-admin-service'
 import type { ReimbursementPolicy } from '../types'
 import { PolicyAdminPage } from './PolicyAdminPage'
 import type { PolicyAdminService } from './policy-admin-service'
@@ -155,5 +156,23 @@ describe('/app/admin/policies/gestao', () => {
 
     await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
     expect(await screen.findByText('Nenhum registro de auditoria')).toBeInTheDocument()
+  })
+
+  // Regressão: o padrão inline de `loadUserNames` era uma função nova por render, entrava
+  // nas dependências do efeito e repetia GET /users enquanto a página ficasse aberta.
+  it('sem a prop loadUserNames busca os usuários uma única vez', async () => {
+    const listUsers = vi.spyOn(userAdminService, 'listUsers').mockResolvedValue([
+      { id: 'u1', name: 'Ana Gestora', email: 'ana@empresa.test', role: 'admin', active: true },
+    ])
+    try {
+      renderWithAuth(<PolicyAdminPage service={makeService()} />)
+
+      expect(await screen.findByText('Ana Gestora')).toBeInTheDocument()
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)) })
+
+      expect(listUsers).toHaveBeenCalledTimes(1)
+    } finally {
+      listUsers.mockRestore()
+    }
   })
 })

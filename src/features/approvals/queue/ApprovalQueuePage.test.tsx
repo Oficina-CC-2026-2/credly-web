@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../auth/services/auth-errors'
 import { renderWithAuth } from '../../../test-support/render-with-auth'
+import { approvalService } from '../services/approval-service'
 import type { ApprovalQueueService } from './approval-queue-service'
 import { ApprovalQueuePage } from './ApprovalQueuePage'
 import type { QueuePage, QueueTrip } from './types'
@@ -154,5 +155,23 @@ describe('/app/admin/aprovacoes/fila', () => {
 
     expect(await screen.findByText('Nenhuma viagem esperando decisão')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Aprovar selecionadas' })).toBeDisabled()
+  })
+
+  // Regressão: o padrão inline de `loadMembers` era uma função nova por render, entrava
+  // nas dependências do efeito e repetia GET /users enquanto a página ficasse aberta.
+  it('sem a prop loadMembers busca os colaboradores uma única vez', async () => {
+    const listTeamMembers = vi.spyOn(approvalService, 'listTeamMembers')
+      .mockResolvedValue([{ id: 'carlos', name: 'Carlos Souza' }])
+    try {
+      renderWithAuth(<ApprovalQueuePage service={makeService()} />)
+
+      await screen.findByText('Saída de Cidade a')
+      await screen.findAllByText('Carlos Souza')
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)) })
+
+      expect(listTeamMembers).toHaveBeenCalledTimes(1)
+    } finally {
+      listTeamMembers.mockRestore()
+    }
   })
 })

@@ -274,14 +274,16 @@ describe('fluxo de autenticação', () => {
     expect(await screen.findByRole('heading', { name: 'Olá, Pessoa Colaboradora' })).toBeInTheDocument()
     expect(screen.getByText(/Empresa A/)).toBeInTheDocument()
     expect(screen.getAllByText('Colaborador')).toHaveLength(2)
-    expect(screen.getByText('demo:expenses:view-own')).toBeInTheDocument()
-    expect(screen.getByText('Demonstração por papel')).toBeInTheDocument()
+    expect(screen.queryByText('demo:expenses:view-own')).not.toBeInTheDocument()
+    expect(screen.queryByText('Demonstração por papel')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Limites desta demonstração')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ver notificações →' })).toHaveAttribute('href', '/app/notificacoes')
   })
 
   it.each([
     ['colaborador', '/login/colaborador', 'Pessoa Colaboradora', 'Empresa A', 'Viagens próprias'],
     ['admin', '/login/admin-financeiro', 'Pessoa Administradora', 'Empresa A', 'Departamentos'],
-    ['financeiro', '/login/admin-financeiro', 'Pessoa Financeira', 'Empresa B', 'Segunda aprovação financeira'],
+    ['financeiro', '/login/admin-financeiro', 'Pessoa Financeira', 'Empresa B', 'Viagens do tenant (leitura)'],
     ['super_admin', '/login/superadmin', 'Pessoa Super Admin', null, 'Saúde da plataforma'],
   ] as const)(
     'renderiza conteúdo e escopo distintos para %s',
@@ -309,28 +311,30 @@ describe('fluxo de autenticação', () => {
     },
   )
 
-  it('prioriza a lista real de permissões da API, inclusive quando vazia', async () => {
+  it('não mostra permissões de demonstração nem pagamentos ao financeiro', async () => {
     vi.spyOn(authService, 'login').mockResolvedValueOnce({
       user: {
-        id: 'user-read-only',
-        name: 'Admin somente leitura',
-        email: 'readonly@empresaa.com',
-        role: 'admin',
+        id: 'user-fin',
+        name: 'Pessoa Financeira',
+        email: 'fin@empresaa.com',
+        role: 'financeiro',
         tenantId: 'tenant-a',
         tenantName: 'Empresa A',
-        permissions: [],
       },
     })
     const user = userEvent.setup()
     renderAt('/login/admin-financeiro')
 
-    await user.type(screen.getByLabelText('E-mail corporativo'), 'readonly@empresaa.com')
+    await user.type(screen.getByLabelText('E-mail corporativo'), 'fin@empresaa.com')
     await user.type(screen.getByLabelText('Senha'), 'senha-segura')
     await user.click(screen.getByRole('button', { name: 'Entrar' }))
 
-    expect(await screen.findByText('Fornecidas pela API')).toBeInTheDocument()
-    expect(screen.getByText('A API não concedeu permissões granulares para esta sessão.')).toBeInTheDocument()
-    expect(screen.queryByText('demo:users:view-tenant')).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Olá, Pessoa Financeira' })).toBeInTheDocument()
+    expect(screen.queryByText('Permissões')).not.toBeInTheDocument()
+    expect(screen.queryByText(/demo:/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Segunda aprovação financeira')).not.toBeInTheDocument()
+    expect(screen.queryByText('Status de pagamentos')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Viagens da empresa' })).toHaveAttribute('href', '/app/financeiro/viagens')
   })
 
   it('retorna ao login quando a sessão é invalidada durante o uso', async () => {

@@ -7,27 +7,25 @@ import { roleAccess } from '../access-control'
 import { roleLoginPath } from '../role-routing'
 import { useAuth } from '../use-auth'
 
-const blockedRouteProbe = {
-  colaborador: { label: 'Tentar abrir a área de Admin', path: '/app/admin' },
-  admin: { label: 'Tentar abrir a área global', path: '/app/super-admin' },
-  financeiro: { label: 'Tentar abrir a área de Admin', path: '/app/admin' },
-  super_admin: { label: 'Tentar abrir a área de Colaborador', path: '/app/colaborador' },
-} as const
-
 const sprintThreeLinks = {
   admin: [
     { to: '/app/admin/dashboard', label: 'Dashboard do Gestor', description: 'S6-06 · Gastos por categoria e previsão com média móvel ponderada' },
     { to: '/app/admin/aprovacoes', label: 'Aprovação de viagens', description: 'Revise despesas, comprovantes e alertas antes de decidir.' },
+    { to: '/app/admin/aprovacoes/fila', label: 'Fila de aprovação', description: 'Aprove várias viagens conformes de uma vez e veja as ignoradas.' },
+    { to: '/app/admin/usuarios', label: 'Usuários', description: 'Convide, edite, desative e anonimize usuários; importe por CSV.' },
     { to: '/app/admin/empresa', label: 'Configurações da empresa', description: 'S3-03 · formulário completo em API ou demonstração' },
-    { to: '/app/admin/policies', label: 'Gestão de políticas', description: 'S3-17 · CRUD de regras integrado à API' },
+    { to: '/app/admin/policies', label: 'Regras por categoria', description: 'S3-17 · CRUD de regras integrado à API' },
+    { to: '/app/admin/policies/gestao', label: 'Gestão de políticas', description: 'Crie versões, consulte a vigente e acompanhe a auditoria.' },
     { to: '/app/admin/onboarding', label: 'Assistente de onboarding', description: 'S3-08 · quatro etapas com progresso recuperável' },
     { to: '/app/admin/policies/simulador', label: 'Simulador de política', description: 'S3-15 · formulário e resultado em API ou demonstração' },
   ],
   financeiro: [
     { to: '/app/financeiro/dashboard', label: 'Dashboard do Gestor', description: 'S6-06 · Gastos por categoria e previsão com média móvel ponderada' },
+    { to: '/app/financeiro/viagens', label: 'Viagens da empresa', description: 'Consulte as viagens do tenant e a decisão de cada uma.' },
   ],
   super_admin: [
     { to: '/app/super-admin/dashboard', label: 'Dashboard da plataforma', description: 'Empresas ativas, viagens por mês e falhas de OCR' },
+    { to: '/app/super-admin/empresas', label: 'Empresas', description: 'Cadastre empresas, edite os dados e convide o primeiro administrador.' },
     { to: '/app/super-admin/tenants', label: 'Status dos tenants', description: 'S3-07 · busca, suspensão e reativação em API ou demonstração' },
   ],
 } as const
@@ -37,8 +35,6 @@ export function AuthenticatedHomeScreen() {
     user,
     tenant,
     role,
-    permissions,
-    permissionsSource,
     logout,
   } = useAuth()
   const navigate = useNavigate()
@@ -49,10 +45,6 @@ export function AuthenticatedHomeScreen() {
   const authenticatedRole = role
   const access = roleAccess[authenticatedRole]
   const tenantLabel = tenant?.name ?? tenant?.id ?? 'Sem tenant — escopo global'
-  const permissionsLabel = permissionsSource === 'api'
-    ? 'Fornecidas pela API'
-    : 'Demonstração por papel'
-  const routeProbe = blockedRouteProbe[authenticatedRole]
 
   async function handleLogout() {
     setIsSigningOut(true)
@@ -93,7 +85,7 @@ export function AuthenticatedHomeScreen() {
             </div>
           </div>
 
-          {authenticatedRole === 'admin' ? <nav className="session-primary-actions" aria-label="Ações principais do gestor"><Link to="/app/admin/aprovacoes">Revisar aprovações →</Link><Link to="/app/admin/dashboard">Consultar gastos do time →</Link></nav> : authenticatedRole === 'financeiro' ? <nav className="session-primary-actions" aria-label="Ações principais do financeiro"><Link to="/app/financeiro/dashboard">Consultar gastos do time →</Link></nav> : null}
+          {authenticatedRole === 'admin' ? <nav className="session-primary-actions" aria-label="Ações principais do gestor"><Link to="/app/admin/aprovacoes">Revisar aprovações →</Link><Link to="/app/admin/aprovacoes/fila">Aprovar em lote →</Link><Link to="/app/admin/dashboard">Consultar gastos do time →</Link></nav> : authenticatedRole === 'financeiro' ? <nav className="session-primary-actions" aria-label="Ações principais do financeiro"><Link to="/app/financeiro/dashboard">Consultar gastos do time →</Link><Link to="/app/financeiro/viagens">Ver viagens da empresa →</Link></nav> : authenticatedRole === 'colaborador' ? <nav className="session-primary-actions" aria-label="Ações principais do colaborador"><Link to="/app/notificacoes">Ver notificações →</Link></nav> : null}
 
           <dl className="session-identity">
             <div>
@@ -146,22 +138,6 @@ export function AuthenticatedHomeScreen() {
             </section>
           </div>
 
-          <section className="session-panel session-permissions" aria-labelledby="permissions-title">
-            <div className="session-panel__header session-panel__header--spread">
-              <h2 id="permissions-title">Permissões</h2>
-              <span className="session-source-badge">{permissionsLabel}</span>
-            </div>
-            {permissions.length > 0 ? (
-              <ul className="session-permission-list">
-                {permissions.map((permission) => (
-                  <li key={permission}><code>{permission}</code></li>
-                ))}
-              </ul>
-            ) : (
-              <p className="session-empty-state">A API não concedeu permissões granulares para esta sessão.</p>
-            )}
-          </section>
-
           {authenticatedRole === 'admin' || authenticatedRole === 'financeiro' || authenticatedRole === 'super_admin' ? (
             <section className="session-panel" aria-labelledby="sprint-three-title">
               <div className="session-panel__header">
@@ -178,19 +154,6 @@ export function AuthenticatedHomeScreen() {
               </ul>
             </section>
           ) : null}
-
-          <aside className="session-card__note" aria-label="Limites desta demonstração">
-            <strong>Separação de acesso demonstrativa</strong>
-            <p>
-              Esta página mostra a experiência correspondente ao papel confirmado pela API.
-              Permissões iniciadas por <code>demo:</code> são um fallback de interface enquanto o
-              backend não fornece permissões granulares. A autorização definitiva das ações é
-              aplicada pela API.
-            </p>
-            <Link className="session-probe-link" to={routeProbe.path}>
-              {routeProbe.label}
-            </Link>
-          </aside>
         </section>
       </div>
     </main>

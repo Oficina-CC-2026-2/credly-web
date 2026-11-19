@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
 import { ApiError, InvalidCredentialsError } from '../../auth/services/auth-errors'
@@ -260,6 +261,45 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
               <Button type="button" variant="secondary" onClick={closeDetail}>Fechar</Button>
             </div>
             <p className="approval-dialog__subtitle">Saída de {openTrip.originCity}, {formatPeriod(openTrip.startDate, openTrip.endDate)}</p>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                backgroundColor: '#f0fdf4',
+                border: '1px solid #bbf7d0',
+                borderRadius: '8px',
+                padding: '10px 14px',
+                margin: '12px 0 16px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '18px' }} aria-hidden="true">🧾</span>
+                <span style={{ fontSize: '13px', color: '#166534', fontWeight: 500 }}>
+                  Fotos das notas fiscais e leitura OCR disponíveis:
+                </span>
+              </div>
+              <Link
+                to={`/app/admin/aprovacoes/${openTrip.id}`}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '6px 14px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  color: '#15803d',
+                  backgroundColor: '#ffffff',
+                  border: '1px solid #86efac',
+                  borderRadius: '6px',
+                  textDecoration: 'none',
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Auditoria Completa (S5-10) →
+              </Link>
+            </div>
             {detail.status === 'loading' ? <div className="panel-state" aria-busy="true"><p role="status">Carregando despesas…</p></div> : null}
             {detail.status === 'error' ? <FeedbackMessage tone="error">{detail.message}</FeedbackMessage> : null}
             {detail.status === 'ready' ? <TripExpensesTable detail={detail.detail} /> : null}

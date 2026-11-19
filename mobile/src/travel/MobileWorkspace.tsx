@@ -13,7 +13,8 @@ import {
 import type { AuthUser } from '../auth/types'
 import { ApiError } from '../auth/errors'
 import { theme } from '../theme'
-import { Button, Page, message, styles, validIsoDate } from './ui'
+import { Button, Page, message, styles } from './ui'
+import { decimalFromDigits, formatBrlDigits, localToday, validIsoDate } from './expense-validation'
 import { expenseService, type ExpenseCategory, type ExpenseResult, type ExpenseService } from './expense-service'
 import { ocrService, type OcrService } from './ocr-service'
 import {
@@ -62,13 +63,6 @@ type Route =
   | { name: 'edit-expense'; trip: TripSummary; expense: TripExpenseItem }
   | { name: 'result'; trip: TripSummary; result: ExpenseResult; edited?: boolean }
   | { name: 'ocr-review'; trip: TripSummary; expenseId: string }
-
-function localToday() {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${day}`
-}
 
 function TripTotal({ trip, service }: { trip: TripSummary; service: TripService }) {
   const [total, setTotal] = useState<string | null>(null)
@@ -558,14 +552,14 @@ function ExpenseScreen({ trip, objectKey, expense, services, onBack, onSaved }: 
     return () => { active = false }
   }, [services.expenses])
 
-  const amount = Number(amountDigits || '0') / 100
-  const displayAmount = amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  const amount = decimalFromDigits(amountDigits)
+  const displayAmount = formatBrlDigits(amountDigits)
 
   async function save() {
     if (saving) return
     if (!categoryId) { setError('Selecione uma categoria da sua empresa.'); return }
     if (!categories.some((category) => category.id === categoryId)) { setError('Selecione uma categoria ativa da sua empresa.'); return }
-    if (!amountDigits || Number(amountDigits) <= 0) { setError('Informe um valor maior que zero.'); return }
+    if (amount === null) { setError('Informe um valor maior que zero.'); return }
     if (!validIsoDate(date)) { setError('Informe uma data válida no formato AAAA-MM-DD.'); return }
     if (date < trip.start_date) { setError('A data da despesa não pode ser anterior ao início da viagem.'); return }
     setSaving(true)
@@ -574,7 +568,7 @@ function ExpenseScreen({ trip, objectKey, expense, services, onBack, onSaved }: 
       const input = {
         tripId: trip.id,
         categoryId,
-        amount: amount.toFixed(2),
+        amount,
         expenseDate: date,
         objectKey,
       }

@@ -240,7 +240,7 @@ describe('MobileWorkspace: status, decisão e avisos', () => {
 
     const save = () => fireEvent.press(screen.getByRole('button', { name: 'Salvar despesa' }))
     const keyOfCall = (services: TravelServices, call: number) =>
-      jest.mocked(services.expenses.create).mock.calls[call][0].idempotencyKey
+      jest.mocked(services.expenses.create).mock.calls[call]![0]!.idempotencyKey
 
     function servicesFailingFirstSave() {
       const base = makeServices()
@@ -286,7 +286,7 @@ describe('MobileWorkspace: status, decisão e avisos', () => {
 
       await waitFor(() => expect(services.expenses.create).toHaveBeenCalledTimes(2))
       expect(keyOfCall(services, 1)).not.toBe(keyOfCall(services, 0))
-      expect(jest.mocked(services.expenses.create).mock.calls[1][0]).toMatchObject({ amount: '10.00' })
+      expect(jest.mocked(services.expenses.create).mock.calls[1]![0]!).toMatchObject({ amount: '10.00' })
     })
 
     it('gera uma chave nova quando a data muda depois da tentativa que falhou', async () => {

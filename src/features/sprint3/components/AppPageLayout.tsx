@@ -2,6 +2,7 @@ import type { PropsWithChildren, ReactNode } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { BrandLogo } from '../../../components/auth/BrandLogo'
 import { Button } from '../../../components/auth/Button'
+import { useDocumentTitle } from '../../../components/use-document-title'
 import { roleHomePath } from '../../auth/role-routing'
 import { useAuth } from '../../auth/use-auth'
 
@@ -30,6 +31,7 @@ export function AppPageLayout({
 }: AppPageLayoutProps) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  useDocumentTitle(title)
 
   if (!user) return null
 
@@ -47,9 +49,10 @@ export function AppPageLayout({
   }
 
   return (
-    <main className="app-page" id="main-content">
+    <div className="app-page">
+      <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
       <header className="app-topbar">
-        <Link to={roleHomePath(user.role)} aria-label="Ir para a área inicial">
+        <Link to={roleHomePath(user.role)} aria-label="Credly, ir para a área inicial">
           <BrandLogo className="app-topbar__logo" />
         </Link>
         <nav className="app-nav" aria-label="Navegação da área autenticada">
@@ -68,7 +71,7 @@ export function AppPageLayout({
         </Button>
       </header>
 
-      <div className="app-page__content">
+      <main className="app-page__content" id="main-content">
         <header className="page-heading">
           <div>
             <p className="page-heading__eyebrow">{eyebrow}</p>
@@ -78,7 +81,7 @@ export function AppPageLayout({
           {actions ? <div className="page-heading__actions">{actions}</div> : null}
         </header>
         {children}
-      </div>
-    </main>
+      </main>
+    </div>
   )
 }

@@ -92,6 +92,18 @@ de foco ao cancelar e foco na mensagem de sucesso. Login, Kanban e dashboard tê
 testes axe e os pares de cores principais têm testes de contraste. A verificação
 local não substitui o aceite com usuários de tecnologias assistivas.
 
+A auditoria WCAG 2.1 AA dessas três telas no Chrome (axe-core em 1280, 640 e
+320 px, mais teclado e contraste conferidos à mão) completou a S6-14 com:
+
+- título da aba por tela (`useDocumentTitle`), que volta ao anterior ao sair;
+- atalho "Pular para o conteúdo" (`skip-link`) e cabeçalho e menu fora do
+  `<main>` em `AppPageLayout`; o logo se anuncia como "Credly, ir para a área
+  inicial";
+- borda dos campos com 3,35:1 (`--border-input`) e contorno sólido no campo do
+  login quando o input está focado;
+- "Atualizar" no Kanban e "Atualizar dados" no dashboard usam `aria-disabled`
+  durante a recarga, então o foco não se perde.
+
 O Web mantém access/refresh tokens em memória, conforme a correção já disponível
 no PR Web #6. Tokens persistidos por versões antigas são removidos. Recarregar
 a página exige novo login; persistência segura por cookie depende do backend.

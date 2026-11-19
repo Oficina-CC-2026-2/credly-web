@@ -29,7 +29,7 @@ export function ManagerDashboard() {
   }, [query])
 
   function apply() {
-    if (invalid) return
+    if (invalid || loading) return
     setLoading(true)
     setQuery((current) => ({ start, end, attempt: current.attempt + 1 }))
   }
@@ -49,7 +49,7 @@ export function ManagerDashboard() {
     <form className="approval-toolbar" onSubmit={(event) => { event.preventDefault(); apply() }}>
       <label>Do mês<input type="month" placeholder="AAAA-MM" pattern="\d{4}-\d{2}" value={start} max={end || undefined} onChange={(event) => setStart(event.target.value)} /></label>
       <label>Até o mês<input type="month" placeholder="AAAA-MM" pattern="\d{4}-\d{2}" value={end} min={start || undefined} onChange={(event) => setEnd(event.target.value)} /></label>
-      <Button type="submit" variant="secondary" disabled={loading || invalid}>Atualizar dados</Button>
+      <Button type="submit" variant="secondary" disabled={invalid} aria-disabled={loading}>Atualizar dados</Button>
     </form>
     {invalid && <p role="alert" className="approval-error">O mês final deve ser igual ou posterior ao inicial.</p>}
     {loading && !data ? <p role="status" className="approval-empty">Consolidando os gastos do seu time…</p> : error ? <div role="alert" className="approval-error"><p>{error}</p><Button onClick={apply}>Tentar novamente</Button></div> : data && <>

@@ -1,6 +1,7 @@
 import { AuthCard } from '../../../components/auth/AuthCard'
 import { AuthHeader } from '../../../components/auth/AuthHeader'
 import { AuthLayout } from '../../../components/auth/AuthLayout'
+import { useDocumentTitle } from '../../../components/use-document-title'
 import { LoginForm } from '../components/LoginForm'
 import { authProfileConfig } from '../config'
 import type { AuthProfile } from '../types/auth'
@@ -11,6 +12,7 @@ type LoginScreenProps = {
 
 export function LoginScreen({ profile }: LoginScreenProps) {
   const config = authProfileConfig[profile]
+  useDocumentTitle(`Entrar como ${config.label}`)
 
   return (
     <AuthLayout>

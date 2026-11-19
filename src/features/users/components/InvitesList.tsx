@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
-import { formatDate } from '../../approvals/format'
+import { formatInstant } from '../../approvals/format'
 import { userFacingError } from '../../sprint3/error-message'
 import type { UserAdminService } from '../services/user-admin-service'
 import { inviteStatusLabels, managedRoleLabels, type InviteEntry, type InviteStatus } from '../types'
@@ -87,7 +87,7 @@ export function InvitesList({ service, refreshKey }: InvitesListProps) {
             <li key={invite.id}>
               <div>
                 <strong>{invite.email}</strong>
-                <span>{managedRoleLabels[invite.role]} · enviado em {formatDate(invite.createdAt)} · {invite.status === 'accepted' ? 'aceito' : `vale até ${formatDate(invite.expiresAt)}`}</span>
+                <span>{managedRoleLabels[invite.role]} · enviado em {formatInstant(invite.createdAt)} · {invite.status === 'accepted' ? 'aceito' : `vale até ${formatInstant(invite.expiresAt)}`}</span>
               </div>
               <span className={statusClass[invite.status]}>{inviteStatusLabels[invite.status]}</span>
               {invite.status !== 'accepted' ? (

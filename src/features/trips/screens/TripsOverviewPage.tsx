@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
-import { formatDate, formatPeriod, tripStatusLabels } from '../../approvals/format'
+import { formatInstant, formatPeriod, tripStatusLabels } from '../../approvals/format'
 import type { TripStatus } from '../../approvals/types'
 import { AppPageLayout } from '../../sprint3/components/AppPageLayout'
 import { userFacingError } from '../../sprint3/error-message'
@@ -135,7 +135,7 @@ export function TripsOverviewPage({ service = tripService }: { service?: Pick<Tr
                     <td><span className={statusBadge[trip.status]}>{tripStatusLabels[trip.status]}</span></td>
                     <td>
                       {trip.decidedBy || trip.decidedAt
-                        ? <span>{trip.decidedBy?.name ?? 'Gestor'}{trip.decidedAt ? ` em ${formatDate(trip.decidedAt)}` : ''}</span>
+                        ? <span>{trip.decidedBy?.name ?? 'Gestor'}{trip.decidedAt ? ` em ${formatInstant(trip.decidedAt)}` : ''}</span>
                         : '—'}
                       {trip.status === 'rejeitada' && trip.rejectionReason
                         ? <small className="trip-meta">Motivo: {trip.rejectionReason}</small>

@@ -59,6 +59,15 @@ describe('/app/admin/aprovacoes/fila', () => {
     expect(checkboxFor(/saindo de Cidade a/)).toBeEnabled()
   })
 
+  // Regressão (revisão M4): o envio às 22:30 em Brasília aparecia com o dia seguinte (UTC).
+  it('mostra o envio para aprovação no dia e hora de Brasília', async () => {
+    renderQueue(makeService({
+      listQueue: vi.fn().mockResolvedValue(pageOf([queueTrip('a', { submittedAt: '2026-11-20T01:30:00Z' })])),
+    }))
+
+    expect(await screen.findByText(/^Enviada em 19\/11\/2026,? 22:30$/)).toBeInTheDocument()
+  })
+
   it('aprova em lote as selecionadas e mostra as ignoradas com o motivo', async () => {
     const service = makeService()
     const user = userEvent.setup()

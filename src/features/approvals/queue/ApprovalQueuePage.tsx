@@ -4,7 +4,7 @@ import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
 import { AppPageLayout } from '../../sprint3/components/AppPageLayout'
 import { userFacingError } from '../../sprint3/error-message'
-import { formatCurrency, formatDate, formatPeriod } from '../format'
+import { formatCurrency, formatInstant, formatPeriod } from '../format'
 import { approvalService } from '../services/approval-service'
 import type { TeamMember } from '../types'
 import { approvalQueueService, type ApprovalQueueService } from './approval-queue-service'
@@ -219,7 +219,7 @@ export function ApprovalQueuePage({
                       <td>
                         <strong>Saída de {trip.originCity}</strong>
                         <small className="approval-queue__meta">{formatPeriod(trip.startDate, trip.endDate)}</small>
-                        {trip.submittedAt ? <small className="approval-queue__meta">Enviada em {formatDate(trip.submittedAt)}</small> : null}
+                        {trip.submittedAt ? <small className="approval-queue__meta">Enviada em {formatInstant(trip.submittedAt)}</small> : null}
                       </td>
                       <td>{trip.expenseCount}</td>
                       <td>{formatCurrency(trip.total)}</td>

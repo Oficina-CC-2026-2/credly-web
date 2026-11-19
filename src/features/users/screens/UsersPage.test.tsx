@@ -52,6 +52,14 @@ describe('/app/admin/usuarios', () => {
     expect(screen.getByRole('button', { name: 'Anonimizar Bia Lima' })).toBeInTheDocument()
   })
 
+  // Regressão (revisão M4): um convite que vence às 22:00 em Brasília mostrava o dia seguinte (UTC).
+  it('mostra o envio e o vencimento do convite no dia e hora de Brasília', async () => {
+    const invite: InviteEntry = { ...pendingInvite, createdAt: '2026-11-13T12:00:00Z', expiresAt: '2026-11-20T01:00:00Z' }
+    renderUsers(makeService({ listInvites: vi.fn().mockResolvedValue([invite]) }))
+
+    expect(await screen.findByText(/enviado em 13\/11\/2026,? 09:00 · vale até 19\/11\/2026,? 22:00/)).toBeInTheDocument()
+  })
+
   it('mostra o erro ao carregar a equipe e não uma lista vazia', async () => {
     renderUsers(makeService({ listUsers: vi.fn().mockRejectedValue(new ApiError('Apenas admin do tenant pode gerenciar usuários', 403)) }))
 

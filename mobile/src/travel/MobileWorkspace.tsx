@@ -32,7 +32,7 @@ import { isProcessing, receiptStatus, RECEIPT_STATUS_COPY } from './receipt-stat
 import { tripService, type TripDetail, type TripExpenseItem, type TripService, type TripSummary } from './trip-service'
 import { closeSuccessText, lockedTripNotice, tripStatusLabel } from './trip-status'
 import { ReceiptPreview } from './ReceiptPreview'
-import { money, shortDate } from './format'
+import { money, shortDate, shortInstant } from './format'
 
 export type TravelServices = {
   trips: TripService
@@ -397,7 +397,7 @@ function TripDetailScreen({ trip, services, polling, onBack, onAddExpense, onEdi
           <Text style={styles.body}>Motivo: {detail.rejection_reason ?? 'não informado'}</Text>
           {detail.decided_by || detail.decided_at ? (
             <Text style={[styles.body, { fontSize: 12 }]}>
-              {detail.decided_by ? `Por ${detail.decided_by.name}` : 'Decisão registrada'}{detail.decided_at ? ` em ${shortDate(detail.decided_at)}` : ''}.
+              {detail.decided_by ? `Por ${detail.decided_by.name}` : 'Decisão registrada'}{detail.decided_at ? ` em ${shortInstant(detail.decided_at)}` : ''}.
             </Text>
           ) : null}
           <Button label={reopening ? 'Reabrindo...' : 'Reabrir viagem'} onPress={() => void handleReopen()} disabled={reopening} />
@@ -413,7 +413,7 @@ function TripDetailScreen({ trip, services, polling, onBack, onAddExpense, onEdi
       {detail && currentStatus === 'aprovada' ? (
         <View style={styles.notice}>
           <Text style={styles.success}>
-            Viagem aprovada{detail.decided_by ? ` por ${detail.decided_by.name}` : ''}{detail.decided_at ? ` em ${shortDate(detail.decided_at)}` : ''}.
+            Viagem aprovada{detail.decided_by ? ` por ${detail.decided_by.name}` : ''}{detail.decided_at ? ` em ${shortInstant(detail.decided_at)}` : ''}.
           </Text>
         </View>
       ) : null}

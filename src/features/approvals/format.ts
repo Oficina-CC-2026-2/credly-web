@@ -2,8 +2,10 @@ import type { TripStatus } from './types'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
-// Lê "AAAA-MM-DD" como texto: new Date() trataria como UTC e mostraria o dia
-// anterior no fuso de Brasília. Aceita também um timestamp ISO (usa só a data).
+// Só para campos de data ("AAAA-MM-DD"): lê o texto, porque new Date() trataria como UTC e
+// mostraria o dia anterior no fuso de Brasília. Para instantes (decided_at, created_at,
+// expires_at...) use formatInstant: cortar o texto de um instante mostra o dia em UTC, que
+// à noite em Brasília já é o dia seguinte.
 export function formatDate(isoDate: string) {
   const [year, month, day] = isoDate.slice(0, 10).split('-')
   return `${day}/${month}/${year}`

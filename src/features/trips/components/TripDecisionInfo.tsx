@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
-import { formatDate } from '../../approvals/format'
+import { formatInstant } from '../../approvals/format'
 import type { Trip } from '../../approvals/types'
 import { useAuth } from '../../auth/use-auth'
 import { userFacingError } from '../../sprint3/error-message'
@@ -24,7 +24,7 @@ export function TripDecisionInfo({ trip, onReopened, service = tripService }: Tr
 
   const isOwner = Boolean(user && user.id === trip.userId)
   const decidedBy = trip.decidedBy?.name
-  const decidedAt = trip.decidedAt ? formatDate(trip.decidedAt) : null
+  const decidedAt = trip.decidedAt ? formatInstant(trip.decidedAt) : null
 
   async function reopen() {
     setReopening(true)
@@ -87,7 +87,7 @@ export function TripDecisionInfo({ trip, onReopened, service = tripService }: Tr
   if (trip.status === 'aguardando_aprovacao' && trip.submittedAt) {
     return (
       <section className="trip-decision" aria-label="Decisão da viagem">
-        <p className="trip-decision__meta">Enviada para aprovação em {formatDate(trip.submittedAt)}.</p>
+        <p className="trip-decision__meta">Enviada para aprovação em {formatInstant(trip.submittedAt)}.</p>
       </section>
     )
   }

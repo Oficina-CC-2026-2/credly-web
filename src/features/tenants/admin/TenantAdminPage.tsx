@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
 import { ModalDialog } from '../../../components/ModalDialog'
-import { formatDate } from '../../approvals/format'
+import { formatInstant } from '../../approvals/format'
 import { AppPageLayout } from '../../sprint3/components/AppPageLayout'
 import { userFacingError } from '../../sprint3/error-message'
 import { formatCnpj, isValidCnpj, onlyDigits } from '../cnpj'
@@ -168,7 +168,7 @@ function InviteAdminDialog({ tenant, service, onDone, onClose }: {
       const invitation = kind === 'send'
         ? await service.inviteAdmin(tenant.id, normalized)
         : await service.resendAdminInvite(tenant.id, normalized)
-      onDone(`Convite ${kind === 'send' ? 'enviado' : 'reenviado'} para ${invitation.email}, válido até ${formatDate(invitation.expiresAt)}.`)
+      onDone(`Convite ${kind === 'send' ? 'enviado' : 'reenviado'} para ${invitation.email}, válido até ${formatInstant(invitation.expiresAt)}.`)
     } catch (reason) {
       setError(userFacingError(reason))
       setBusy(null)

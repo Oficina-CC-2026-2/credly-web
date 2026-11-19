@@ -20,7 +20,16 @@ describe('TripDecisionInfo', () => {
 
     expect(screen.getByText('Viagem rejeitada')).toBeInTheDocument()
     expect(screen.getByText(/Sem comprovante da hospedagem/)).toBeInTheDocument()
-    expect(screen.getByText('Por Ana Gestora em 25/10/2026.')).toBeInTheDocument()
+    // 10:00 UTC é 07:00 em Brasília: o instante aparece com data e hora no fuso de Brasília.
+    expect(screen.getByText(/^Por Ana Gestora em 25\/10\/2026,? 07:00\.$/)).toBeInTheDocument()
+  })
+
+  // Regressão (revisão M4): uma decisão às 22:30 em Brasília aparecia com o dia seguinte (UTC).
+  it('mostra o dia de Brasília para uma decisão à noite', () => {
+    renderWithAuth(<TripDecisionInfo trip={trip({ decidedAt: '2026-11-20T01:30:00Z' })} />, 'admin', { user: { id: 'outro' } })
+
+    expect(screen.getByText(/^Por Ana Gestora em 19\/11\/2026,? 22:30\.$/)).toBeInTheDocument()
+    expect(screen.queryByText(/20\/11\/2026/)).not.toBeInTheDocument()
   })
 
   it('só oferece reabrir ao dono da viagem', () => {
@@ -68,7 +77,7 @@ describe('TripDecisionInfo', () => {
   it('mostra a aprovação, o motivo anterior de uma viagem reaberta e o envio', () => {
     const { unmount } = renderWithAuth(<TripDecisionInfo trip={trip({ status: 'aprovada', rejectionReason: null })} />)
     expect(screen.getByText('Viagem aprovada')).toBeInTheDocument()
-    expect(screen.getByText('Por Ana Gestora em 25/10/2026.')).toBeInTheDocument()
+    expect(screen.getByText(/^Por Ana Gestora em 25\/10\/2026,? 07:00\.$/)).toBeInTheDocument()
     unmount()
 
     const second = renderWithAuth(<TripDecisionInfo trip={trip({ status: 'aberta' })} />)
@@ -77,7 +86,7 @@ describe('TripDecisionInfo', () => {
     second.unmount()
 
     renderWithAuth(<TripDecisionInfo trip={trip({ status: 'aguardando_aprovacao', rejectionReason: null, submittedAt: '2026-10-24T18:00:00Z' })} />)
-    expect(screen.getByText('Enviada para aprovação em 24/10/2026.')).toBeInTheDocument()
+    expect(screen.getByText(/^Enviada para aprovação em 24\/10\/2026,? 15:00\.$/)).toBeInTheDocument()
   })
 
   it('não mostra nada para viagem aberta sem histórico', () => {

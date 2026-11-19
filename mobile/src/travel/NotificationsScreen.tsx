@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { theme } from '../theme'
-import { shortDate } from './format'
+import { shortInstant } from './format'
 import { notificationTripId, type AppNotification, type NotificationPage, type NotificationService } from './notification-service'
 import type { TripService, TripSummary } from './trip-service'
 import { Button, Page, message, styles } from './ui'
@@ -121,7 +121,7 @@ export function NotificationsScreen({ notifications, trips, onBack, onOpenTrip }
               {notification.read ? null : <Text style={[styles.label, { color: theme.colors.primary }]}>Novo</Text>}
             </View>
             <Text style={styles.body}>{notification.body}</Text>
-            <Text style={[styles.body, { fontSize: 12 }]}>{shortDate(notification.createdAt)}</Text>
+            <Text style={[styles.body, { fontSize: 12 }]}>{shortInstant(notification.createdAt)}</Text>
             {tripId ? <Button label="Ver viagem" onPress={() => void openTrip(notification, tripId)} disabled={busyId !== null} /> : null}
             {notification.read ? null : <Button label="Marcar como lido" onPress={() => void markRead(notification)} disabled={busyId !== null} secondary />}
           </View>

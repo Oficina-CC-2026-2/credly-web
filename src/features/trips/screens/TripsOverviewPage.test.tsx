@@ -30,7 +30,7 @@ describe('/app/financeiro/viagens', () => {
     const table = screen.getByRole('table', { name: 'Viagens da empresa' })
     expect(within(table).getByText('Aprovada')).toBeInTheDocument()
     expect(within(table).getByText('Rejeitada')).toBeInTheDocument()
-    expect(screen.getByText('Ana Gestora em 25/10/2026')).toBeInTheDocument()
+    expect(screen.getByText(/^Ana Gestora em 25\/10\/2026,? 07:00$/)).toBeInTheDocument()
     expect(screen.getByText('Motivo: Sem comprovante')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Aprovar|Rejeitar/ })).not.toBeInTheDocument()
   })

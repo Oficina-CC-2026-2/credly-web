@@ -33,7 +33,7 @@ describe('Kanban de aprovação: decisão da viagem', () => {
     const dialog = await screen.findByRole('dialog')
     const decision = await within(dialog).findByRole('region', { name: 'Decisão da viagem' })
     expect(within(decision).getByText(/Falta a nota do almoço/)).toBeInTheDocument()
-    expect(within(decision).getByText('Por Ana Gestora em 25/10/2026.')).toBeInTheDocument()
+    expect(within(decision).getByText(/^Por Ana Gestora em 25\/10\/2026,? 07:00\.$/)).toBeInTheDocument()
     expect(within(decision).getByRole('button', { name: 'Reabrir viagem' })).toBeInTheDocument()
   })
 

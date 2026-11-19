@@ -8,6 +8,11 @@ export default defineConfig(({ mode }) => {
   // loadEnv também inclui variáveis do shell (process.env) com o prefixo pedido.
   const env = loadEnv(mode, '.', '')
   const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8000'
+  const demoModeEnabled = env.VITE_DEMO_MODE === 'true'
+  const demoModeAllowedInProduction = env.VITE_ALLOW_DEMO_IN_PROD === 'true'
+  if (mode === 'production' && demoModeEnabled && !demoModeAllowedInProduction) {
+    throw new Error('VITE_DEMO_MODE=true não pode ser usado em produção sem VITE_ALLOW_DEMO_IN_PROD=true.')
+  }
 
   return {
     plugins: [react()],

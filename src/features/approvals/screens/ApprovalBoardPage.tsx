@@ -130,6 +130,9 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
     }
   }, [applyTrips, period, service])
 
+  // Estável entre renderizações: a tabela busca a foto da nota de novo quando ela muda.
+  const readReceiptUrl = useCallback((objectKey: string) => service.readReceiptUrl(objectKey), [service])
+
   useEffect(() => { const timer = globalThis.setTimeout(() => { void load() }, 0); return () => globalThis.clearTimeout(timer) }, [load])
   useEffect(() => { if (openTrip) dialogRef.current?.focus() }, [openTrip])
   useEffect(() => {
@@ -315,7 +318,7 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
             <p className="approval-dialog__subtitle">Saída de {openTrip.originCity}, {formatPeriod(openTrip.startDate, openTrip.endDate)}</p>
             {detail.status === 'loading' ? <div className="panel-state" aria-busy="true"><p role="status">Carregando despesas…</p></div> : null}
             {detail.status === 'error' ? <FeedbackMessage tone="error">{detail.message}</FeedbackMessage> : null}
-            {detail.status === 'ready' ? <TripExpensesTable detail={detail.detail} /> : null}
+            {detail.status === 'ready' ? <TripExpensesTable detail={detail.detail} readReceiptUrl={readReceiptUrl} /> : null}
             {detail.status === 'ready' && detail.detail.expenses.length > 0 ? (
               <p className="approval-dialog__receipts">
                 <Link className="approval-open" to={`/app/admin/aprovacoes/${openTrip.id}`}>

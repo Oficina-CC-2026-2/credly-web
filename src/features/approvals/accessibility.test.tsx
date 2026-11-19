@@ -19,6 +19,7 @@ const boardService = {
   getTripDetail: vi.fn<ApprovalBoardService['getTripDetail']>(),
   approveTrip: vi.fn<ApprovalBoardService['approveTrip']>(),
   rejectTrip: vi.fn<ApprovalBoardService['rejectTrip']>(),
+  readReceiptUrl: vi.fn<ApprovalBoardService['readReceiptUrl']>(),
 } as unknown as ApprovalBoardService
 beforeEach(() => {
   vi.mocked(boardService.listTrips).mockReset().mockResolvedValue([trip])

@@ -27,6 +27,9 @@ const calls: Array<[string, () => Promise<unknown>]> = [
   ['empresas', () => new HttpTenantService(offline()).listTenants()],
   ['viagens do quadro', () => new HttpApprovalService(offline()).listTrips()],
   ['detalhe da viagem', () => new HttpApprovalService(offline()).getTripDetail('trip-1')],
+  ['revisão da viagem', () => new HttpApprovalService(offline()).getTripReview('trip-1')],
+  ['leitura da nota (OCR)', () => new HttpApprovalService(offline()).getExpenseOcr('exp-1')],
+  ['foto da nota', () => new HttpApprovalService(offline()).readReceiptUrl('demo/receipts/hotel-joinville.jpg')],
   ['equipe', () => new HttpApprovalService(offline()).listTeamMembers()],
   ['aprovar viagem', () => new HttpApprovalService(offline()).approveTrip('trip-1')],
   ['dashboard do gestor', () => new HttpAnalyticsService(offline()).getDashboard({}, 'tenant-1')],
@@ -94,6 +97,24 @@ describe('VITE_DEMO_MODE=true', () => {
 
   it.each(calls)('%s: a API fora do ar devolve dados de demonstração', async (_name, call) => {
     await expect(call()).resolves.toBeDefined()
+  })
+
+  it('viagem de demonstração traz comprovantes, leitura e foto da nota coerentes entre si', async () => {
+    const service = new HttpApprovalService(offline())
+    const { expenses } = await service.getTripDetail('trip-joinville-01')
+
+    expect(expenses).toHaveLength(3)
+    expect(expenses.every((expense) => expense.hasReceipt && expense.ocrStatus === 'concluido' && expense.objectKey?.startsWith('demo/receipts/'))).toBe(true)
+
+    const review = await service.getTripReview('trip-joinville-01')
+    expect(review.expenses.map((expense) => expense.receipt?.object_key)).toEqual(expenses.map((expense) => expense.objectKey))
+
+    const ocr = await service.getExpenseOcr('exp-1')
+    expect(ocr.extraction).toMatchObject({ amount: '890.00', confidence: '0.98' })
+
+    const photo = await service.readReceiptUrl(expenses[0].objectKey ?? '')
+    expect(photo).toMatch(/^data:image\/svg\+xml/)
+    expect(decodeURIComponent(photo)).toContain('HOTEL JOINVILLE SUITES LTDA')
   })
 
   it('dashboard de demonstração vem marcado como tal', async () => {

@@ -18,6 +18,7 @@ function makeService(): ApprovalBoardService {
     listTeamMembers: vi.fn().mockResolvedValue([{ id: 'user-1', name: 'Pessoa Teste' }]),
     approveTrip: vi.fn(),
     rejectTrip: vi.fn(),
+    readReceiptUrl: vi.fn(),
   }
 }
 

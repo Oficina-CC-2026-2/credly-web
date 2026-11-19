@@ -104,9 +104,61 @@ describe('S5-09 · contrato HTTP do painel de aprovação', () => {
     expect(request).toHaveBeenCalledWith('/trips/trip-1', { authenticated: true })
     expect(result.total).toBe('1335.40')
     expect(result.expenses).toEqual([
-      { id: 'exp-1', date: '2026-10-20', categoryName: 'Hospedagem', amount: '1250.00', policyStatus: 'conforme', policyReasons: [] },
-      { id: 'exp-2', date: '2026-10-21', categoryName: 'Sem categoria', amount: '85.40', policyStatus: 'alerta', policyReasons: ['Acima do limite'] },
+      {
+        id: 'exp-1', date: '2026-10-20', categoryName: 'Hospedagem', amount: '1250.00', policyStatus: 'conforme', policyReasons: [],
+        ocrStatus: null, hasReceipt: false, objectKey: null,
+      },
+      {
+        id: 'exp-2', date: '2026-10-21', categoryName: 'Sem categoria', amount: '85.40', policyStatus: 'alerta', policyReasons: ['Acima do limite'],
+        ocrStatus: null, hasReceipt: false, objectKey: null,
+      },
     ])
+  })
+
+  it('leva ao detalhe o comprovante, a chave da nota e o status da leitura (OCR) de cada despesa', async () => {
+    const detail: TripDetailDto = {
+      ...tripDto,
+      total: '1340.00',
+      totals_by_category: [
+        { category_id: 'cat-1', category_name: 'Hospedagem', total: '1250.00' },
+        { category_id: 'cat-2', category_name: 'Alimentação', total: '90.00' },
+      ],
+      expenses: [
+        {
+          id: 'exp-1', category_id: 'cat-1', amount: '1250.00', expense_date: '2026-10-20', status: 'validado',
+          policy_status: 'conforme', policy_reasons: [], ocr_status: 'concluido',
+          receipt: { object_key: 'tenant/receipts/hotel.jpg', ocr_status: 'concluido' },
+        },
+        {
+          id: 'exp-2', category_id: 'cat-2', amount: '90.00', expense_date: '2026-10-21', status: 'revisar',
+          policy_status: 'alerta', policy_reasons: [], receipt: { object_key: 'tenant/receipts/almoco.pdf', ocr_status: 'processando' },
+        },
+        {
+          id: 'exp-3', category_id: 'cat-2', amount: '0.00', expense_date: '2026-10-22', status: 'validado',
+          policy_status: null, policy_reasons: [], receipt: null,
+        },
+      ],
+    }
+    const result = await new HttpApprovalService({ request: vi.fn().mockResolvedValue(detail) }).getTripDetail('trip-1')
+
+    expect(result.expenses.map(({ id, status, hasReceipt, ocrStatus, objectKey }) => ({ id, status, hasReceipt, ocrStatus, objectKey }))).toEqual([
+      { id: 'exp-1', status: 'validado', hasReceipt: true, ocrStatus: 'concluido', objectKey: 'tenant/receipts/hotel.jpg' },
+      // sem ocr_status na despesa, vale o do comprovante
+      { id: 'exp-2', status: 'revisar', hasReceipt: true, ocrStatus: 'processando', objectKey: 'tenant/receipts/almoco.pdf' },
+      { id: 'exp-3', status: 'validado', hasReceipt: false, ocrStatus: null, objectKey: null },
+    ])
+  })
+
+  it('has_receipt da API vale mesmo sem a chave da nota', async () => {
+    const detail: TripDetailDto = {
+      ...tripDto,
+      total: '10.00',
+      totals_by_category: [{ category_id: 'cat-1', category_name: 'Hospedagem', total: '10.00' }],
+      expenses: [{ id: 'exp-1', category_id: 'cat-1', amount: '10.00', expense_date: '2026-10-20', policy_status: null, policy_reasons: [], has_receipt: true }],
+    }
+    const result = await new HttpApprovalService({ request: vi.fn().mockResolvedValue(detail) }).getTripDetail('trip-1')
+
+    expect(result.expenses[0]).toMatchObject({ hasReceipt: true, objectKey: null })
   })
 
   it('busca os nomes da equipe em GET /users', async () => {
@@ -178,6 +230,14 @@ describe('tela de revisão da viagem (mesmo serviço do quadro)', () => {
   it('recusa URL de leitura que não seja http(s)', async () => {
     const request = vi.fn().mockResolvedValue({ read_url: 'javascript:alert(1)' })
     await expect(new HttpApprovalService({ request }).readReceiptUrl('k')).rejects.toThrow('indisponível')
+  })
+
+  it('falha da API na revisão, na leitura e na foto da nota chega à tela, sem nota fictícia', async () => {
+    const service = new HttpApprovalService({ request: vi.fn().mockRejectedValue(new ApiError('A API respondeu com erro.', 500)) })
+
+    await expect(service.getTripReview('trip-1')).rejects.toMatchObject({ status: 500 })
+    await expect(service.getExpenseOcr('exp-1')).rejects.toMatchObject({ status: 500 })
+    await expect(service.readReceiptUrl('demo/receipts/hotel-joinville.jpg')).rejects.toMatchObject({ status: 500 })
   })
 
   it('exige motivo e envia a rejeição da despesa no contrato da S5-08', async () => {

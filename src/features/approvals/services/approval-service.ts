@@ -17,6 +17,7 @@ import {
   type TripListDto,
   type TripReviewDto,
 } from '../types'
+import { demoExpenseOcr, demoReceiptUrl, demoTripDetail, demoTripReview } from './approval-demo-data'
 
 // Único ponto de acesso à API de aprovação: quadro Kanban e tela de revisão da
 // viagem (fotos das notas, leitura do OCR, decisão por despesa). Os indicadores do
@@ -38,7 +39,7 @@ export interface ApprovalService {
 // O que o quadro Kanban consome; as telas recebem só a parte de que precisam.
 export type ApprovalBoardService = Pick<
   ApprovalService,
-  'listTrips' | 'getTripDetail' | 'listTeamMembers' | 'approveTrip' | 'rejectTrip'
+  'listTrips' | 'getTripDetail' | 'listTeamMembers' | 'approveTrip' | 'rejectTrip' | 'readReceiptUrl'
 >
 
 type ApprovalApi = Pick<ApiClient, 'request'>
@@ -81,6 +82,8 @@ const demoTrips: Trip[] = [
   },
 ]
 
+const demoTripFor = (tripId: string) => demoTrips.find((t) => t.id === tripId) ?? demoTrips[0]
+
 export class HttpApprovalService implements ApprovalService {
   constructor(private readonly api: ApprovalApi = new ApiClient()) {}
 
@@ -104,67 +107,14 @@ export class HttpApprovalService implements ApprovalService {
   }
 
   async getTripDetail(tripId: string): Promise<TripDetail> {
+    const demo = () => demoTripDetail(demoTripFor(tripId))
     if (isDemoSession()) {
-      const trip = demoTrips.find((t) => t.id === tripId) ?? demoTrips[0]
-      return {
-        trip,
-        total: '1385.00',
-        expenses: [
-          {
-            id: 'exp-1',
-            date: '2026-10-22',
-            categoryName: 'Hospedagem',
-            amount: '890.00',
-            policyStatus: 'conforme',
-            policyReasons: [],
-          },
-          {
-            id: 'exp-2',
-            date: '2026-10-23',
-            categoryName: 'Alimentação',
-            amount: '310.00',
-            policyStatus: 'conforme',
-            policyReasons: [],
-          },
-          {
-            id: 'exp-3',
-            date: '2026-10-24',
-            categoryName: 'Transporte',
-            amount: '185.00',
-            policyStatus: 'conforme',
-            policyReasons: [],
-          },
-        ],
-      }
+      return demo()
     }
     try {
       return tripDetailFromDto(await this.api.request<TripDetailDto>(tripPath(tripId), { authenticated: true }))
     } catch (error) {
-      return demoFallback(error, () => {
-        const trip = demoTrips.find((t) => t.id === tripId) ?? demoTrips[0]
-        return {
-          trip,
-          total: '1385.00',
-          expenses: [
-            {
-              id: 'exp-1',
-              date: '2026-10-22',
-              categoryName: 'Hospedagem',
-              amount: '890.00',
-              policyStatus: 'conforme',
-              policyReasons: [],
-            },
-            {
-              id: 'exp-2',
-              date: '2026-10-23',
-              categoryName: 'Alimentação',
-              amount: '310.00',
-              policyStatus: 'conforme',
-              policyReasons: [],
-            },
-          ],
-        }
-      })
+      return demoFallback(error, demo)
     }
   }
 
@@ -222,24 +172,48 @@ export class HttpApprovalService implements ApprovalService {
     }
   }
 
-  getTripReview(tripId: string) {
-    return this.api.request<TripReviewDto>(tripPath(tripId), { authenticated: true })
+  async getTripReview(tripId: string) {
+    const demo = () => demoTripReview(demoTripFor(tripId))
+    if (isDemoSession()) {
+      return demo()
+    }
+    try {
+      return await this.api.request<TripReviewDto>(tripPath(tripId), { authenticated: true })
+    } catch (error) {
+      return demoFallback(error, demo)
+    }
   }
 
-  getExpenseOcr(expenseId: string) {
-    return this.api.request<OcrResultDto>(`/expenses/${encodeURIComponent(expenseId)}/ocr`, { authenticated: true })
+  async getExpenseOcr(expenseId: string) {
+    const demo = () => demoExpenseOcr(expenseId)
+    if (isDemoSession()) {
+      return demo()
+    }
+    try {
+      return await this.api.request<OcrResultDto>(`/expenses/${encodeURIComponent(expenseId)}/ocr`, { authenticated: true })
+    } catch (error) {
+      return demoFallback(error, demo)
+    }
   }
 
   async readReceiptUrl(objectKey: string) {
-    const result = await this.api.request<{ read_url: string }>('/uploads/receipts/read', {
-      method: 'POST',
-      authenticated: true,
-      body: JSON.stringify({ object_key: objectKey }),
-    })
-    if (!result.read_url || !/^https?:\/\//.test(result.read_url)) {
-      throw new Error('O comprovante está indisponível. Tente novamente.')
+    const demo = () => demoReceiptUrl(objectKey)
+    if (isDemoSession()) {
+      return demo()
     }
-    return result.read_url
+    try {
+      const result = await this.api.request<{ read_url: string }>('/uploads/receipts/read', {
+        method: 'POST',
+        authenticated: true,
+        body: JSON.stringify({ object_key: objectKey }),
+      })
+      if (!result.read_url || !/^https?:\/\//.test(result.read_url)) {
+        throw new Error('O comprovante está indisponível. Tente novamente.')
+      }
+      return result.read_url
+    } catch (error) {
+      return demoFallback(error, demo)
+    }
   }
 
   async decideExpense(expenseId: string, decision: 'approve' | 'reject', rawReason = '') {

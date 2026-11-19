@@ -27,8 +27,12 @@ export type ExpenseDto = {
   category_id: string
   amount: string
   expense_date: string
+  status?: string
   policy_status: PolicyStatus | null
   policy_reasons: string[]
+  ocr_status?: string | null
+  has_receipt?: boolean
+  receipt?: { object_key: string; ocr_status?: string | null } | null
 }
 export type CategoryTotalDto = { category_id: string; category_name: string; total: string }
 export type TripDetailDto = TripDto & {
@@ -78,8 +82,12 @@ export type TripExpense = {
   date: string
   categoryName: string
   amount: string
+  status?: string
   policyStatus: PolicyStatus | null
   policyReasons: string[]
+  ocrStatus?: string | null
+  hasReceipt?: boolean
+  objectKey?: string | null
 }
 export type TripDetail = { trip: Trip; expenses: TripExpense[]; total: string }
 export type TeamMember = { id: string; name: string }
@@ -109,8 +117,12 @@ export function tripDetailFromDto(dto: TripDetailDto): TripDetail {
       date: expense.expense_date,
       categoryName: categories.get(expense.category_id) ?? 'Sem categoria',
       amount: expense.amount,
+      status: expense.status,
       policyStatus: expense.policy_status,
       policyReasons: expense.policy_reasons,
+      ocrStatus: expense.ocr_status ?? expense.receipt?.ocr_status ?? null,
+      hasReceipt: expense.has_receipt ?? Boolean(expense.receipt),
+      objectKey: expense.receipt?.object_key ?? null,
     })),
     total: dto.total,
   }

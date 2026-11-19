@@ -1,3 +1,4 @@
+import type { ApiAccessTokenResponse, ApiErrorBody, ApiRefreshRequest } from '../api/contract'
 import { ApiError, ApiUnavailableError, InvalidCredentialsError } from './errors'
 import { secureTokenStore } from './secure-token-store'
 import type { TokenStorage } from './types'
@@ -7,13 +8,7 @@ type RequestOptions = RequestInit & {
   retryAfterRefresh?: boolean
 }
 
-type RefreshResponse = {
-  access_token: string
-}
-
-type ErrorBody = {
-  detail?: string | Array<{ msg?: string; loc?: Array<string | number> }>
-}
+type ErrorBody = ApiErrorBody
 
 // `detail` é texto simples na maioria dos erros e uma lista `{loc, msg}` no 422.
 function detailText(detail: ErrorBody['detail']): string | null {
@@ -113,9 +108,10 @@ export class MobileApiClient {
       if (!refreshToken) throw new InvalidCredentialsError()
 
       try {
-        const response = await this.rawRequest<RefreshResponse>('/auth/refresh', {
+        const refreshBody: ApiRefreshRequest = { refresh_token: refreshToken }
+        const response = await this.rawRequest<ApiAccessTokenResponse>('/auth/refresh', {
           method: 'POST',
-          body: JSON.stringify({ refresh_token: refreshToken }),
+          body: JSON.stringify(refreshBody),
           retryAfterRefresh: false,
         })
         await this.storage.setAccessToken(response.access_token)

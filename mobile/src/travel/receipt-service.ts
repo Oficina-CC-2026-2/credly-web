@@ -1,13 +1,9 @@
 import * as FileSystem from 'expo-file-system/legacy'
+import type {
+  ApiReceiptReadRequest, ApiReceiptReadTicket, ApiReceiptUploadRequest, ApiReceiptUploadTicket,
+} from '../api/contract'
 import { MobileApiClient, mobileApiClient } from '../auth/api-client'
 import type { PreparedReceipt } from './receipt-media'
-
-type UploadTicket = {
-  upload_url: string
-  object_key: string
-  expires_in: number
-  required_headers: Record<string, string>
-}
 
 export interface ReceiptUploader {
   upload(receipt: PreparedReceipt, onProgress: (fraction: number) => void): Promise<string>
@@ -18,8 +14,9 @@ export class HttpReceiptUploader implements ReceiptUploader {
   constructor(private readonly api: MobileApiClient = mobileApiClient) {}
 
   async read(objectKey: string): Promise<string> {
-    const ticket = await this.api.request<{ read_url: string }>('/uploads/receipts/read', {
-      method: 'POST', authenticated: true, body: JSON.stringify({ object_key: objectKey }),
+    const body: ApiReceiptReadRequest = { object_key: objectKey }
+    const ticket = await this.api.request<ApiReceiptReadTicket>('/uploads/receipts/read', {
+      method: 'POST', authenticated: true, body: JSON.stringify(body),
     })
     if (!ticket.read_url || !/^https?:\/\//.test(ticket.read_url)) {
       throw new Error('Não foi possível abrir o comprovante. Tente novamente.')
@@ -29,10 +26,12 @@ export class HttpReceiptUploader implements ReceiptUploader {
 
   async upload(receipt: PreparedReceipt, onProgress: (fraction: number) => void) {
     // Um ticket novo em cada tentativa: a URL anterior pode ter expirado.
-    const ticket = await this.api.request<UploadTicket>('/uploads/receipts', {
+    // O backend assina `content-length` e `content-type`: os valores precisam ser os do arquivo enviado.
+    const body: ApiReceiptUploadRequest = { content_type: receipt.contentType, size_bytes: receipt.sizeBytes }
+    const ticket = await this.api.request<ApiReceiptUploadTicket>('/uploads/receipts', {
       method: 'POST',
       authenticated: true,
-      body: JSON.stringify({ content_type: receipt.contentType, size_bytes: receipt.sizeBytes }),
+      body: JSON.stringify(body),
     })
     if (!ticket.upload_url || !ticket.object_key || !ticket.required_headers) {
       throw new Error('A API não retornou os dados necessários para enviar a nota.')

@@ -16,6 +16,10 @@ export function roleLoginPath(role: BackendRole) {
   return '/login/admin-financeiro'
 }
 
+// Valor de `location.state.reason` com que as rotas protegidas mandam ao login uma sessão que
+// o servidor deixou de aceitar; o formulário de login mostra "Sua sessão expirou".
+export const SESSION_EXPIRED_REASON = 'session-expired'
+
 export function canAccess(user: AuthUser, allowedRoles: readonly BackendRole[]) {
   return allowedRoles.includes(user.role)
 }

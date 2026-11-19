@@ -5,6 +5,7 @@ import { Button } from '../../../components/auth/Button'
 import { useDocumentTitle } from '../../../components/use-document-title'
 import { roleHomePath } from '../../auth/role-routing'
 import { useAuth } from '../../auth/use-auth'
+import { NotificationBell } from '../../notifications/components/NotificationBell'
 
 type AppPageLayoutProps = PropsWithChildren<{
   eyebrow: string
@@ -13,11 +14,16 @@ type AppPageLayoutProps = PropsWithChildren<{
   actions?: ReactNode
 }>
 
-const adminLinks = [
+type NavItem = { to: string; label: string; end?: boolean }
+
+const adminLinks: NavItem[] = [
   { to: '/app/admin/dashboard', label: 'Dashboard' },
-  { to: '/app/admin/aprovacoes', label: 'Aprovações' },
+  { to: '/app/admin/aprovacoes', label: 'Aprovações', end: true },
+  { to: '/app/admin/aprovacoes/fila', label: 'Fila de aprovação' },
+  { to: '/app/admin/usuarios', label: 'Usuários' },
   { to: '/app/admin/empresa', label: 'Empresa' },
-  { to: '/app/admin/policies', label: 'Políticas' },
+  { to: '/app/admin/policies', label: 'Políticas', end: true },
+  { to: '/app/admin/policies/gestao', label: 'Gestão de políticas' },
   { to: '/app/admin/onboarding', label: 'Onboarding' },
   { to: '/app/admin/policies/simulador', label: 'Simulador' },
 ]
@@ -35,12 +41,12 @@ export function AppPageLayout({
 
   if (!user) return null
 
-  const links = user.role === 'admin'
+  const links: NavItem[] = user.role === 'admin'
     ? adminLinks
     : user.role === 'financeiro'
-      ? [{ to: '/app/financeiro/dashboard', label: 'Dashboard' }]
+      ? [{ to: '/app/financeiro/dashboard', label: 'Dashboard' }, { to: '/app/financeiro/viagens', label: 'Viagens' }]
       : user.role === 'super_admin'
-        ? [{ to: '/app/super-admin/tenants', label: 'Tenants' }, { to: '/app/super-admin/dashboard', label: 'Dashboard' }]
+        ? [{ to: '/app/super-admin/empresas', label: 'Empresas' }, { to: '/app/super-admin/tenants', label: 'Tenants' }, { to: '/app/super-admin/dashboard', label: 'Dashboard' }]
         : []
 
   async function handleLogout() {
@@ -60,15 +66,19 @@ export function AppPageLayout({
             <NavLink
               key={link.to}
               to={link.to}
+              end={link.end}
               className={({ isActive }) => isActive ? 'app-nav__link app-nav__link--active' : 'app-nav__link'}
             >
               {link.label}
             </NavLink>
           ))}
         </nav>
-        <Button type="button" variant="secondary" onClick={() => void handleLogout()}>
-          Sair
-        </Button>
+        <div className="app-topbar__actions">
+          <NotificationBell />
+          <Button type="button" variant="secondary" onClick={() => void handleLogout()}>
+            Sair
+          </Button>
+        </div>
       </header>
 
       <main className="app-page__content" id="main-content">

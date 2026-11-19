@@ -3,7 +3,10 @@ import { Link, useParams } from 'react-router-dom'
 import { Button } from '../../components/auth/Button'
 import { useAuth } from '../auth/use-auth'
 import { AppPageLayout } from '../sprint3/components/AppPageLayout'
-import { approvalService, date, errorMessage, money, statusLabels, type Expense, type OcrResult, type TripDetail } from './service'
+import { errorMessage, formatCurrency, formatDate, tripStatusLabels } from './format'
+import { approvalService } from './services/approval-service'
+import { TripDecisionInfo } from '../trips/components/TripDecisionInfo'
+import { tripFromDto, type OcrResultDto, type ReviewExpenseDto, type TripReviewDto } from './types'
 import './approvals.css'
 
 function Receipt({ objectKey }: { objectKey: string }) {
@@ -12,7 +15,7 @@ function Receipt({ objectKey }: { objectKey: string }) {
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let active = true
-    approvalService.readReceipt(objectKey).then((value) => { if (active) setUrl(value) })
+    approvalService.readReceiptUrl(objectKey).then((value) => { if (active) setUrl(value) })
       .catch(() => { if (active) setError(true) })
     return () => { active = false }
   }, [objectKey, attempt])
@@ -24,13 +27,13 @@ function Receipt({ objectKey }: { objectKey: string }) {
   </a>
 }
 
-function OcrFields({ expense, category }: { expense: Expense; category(id: string): string }) {
-  const [result, setResult] = useState<OcrResult | null>(null)
+function OcrFields({ expense, category }: { expense: ReviewExpenseDto; category(id: string): string }) {
+  const [result, setResult] = useState<OcrResultDto | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function load() {
     setBusy(true); setError('')
-    try { setResult(await approvalService.ocr(expense.id)) }
+    try { setResult(await approvalService.getExpenseOcr(expense.id)) }
     catch (reason) { setError(errorMessage(reason)) }
     finally { setBusy(false) }
   }
@@ -39,8 +42,8 @@ function OcrFields({ expense, category }: { expense: Expense; category(id: strin
     <Button variant="secondary" onClick={() => void load()} loading={busy}>Consultar dados extraídos</Button>
     {error && <p role="alert" className="approval-error">{error}</p>}
     {result && (result.extraction ? <dl className="approval-facts">
-      <div><dt>Valor extraído</dt><dd>{result.extraction.amount ? money(result.extraction.amount) : 'Não identificado'}</dd></div>
-      <div><dt>Data extraída</dt><dd>{result.extraction.expense_date ? date(result.extraction.expense_date) : 'Não identificada'}</dd></div>
+      <div><dt>Valor extraído</dt><dd>{result.extraction.amount ? formatCurrency(result.extraction.amount) : 'Não identificado'}</dd></div>
+      <div><dt>Data extraída</dt><dd>{result.extraction.expense_date ? formatDate(result.extraction.expense_date) : 'Não identificada'}</dd></div>
       <div><dt>Categoria sugerida</dt><dd>{result.extraction.category_id ? category(result.extraction.category_id) : 'Não identificada'}</dd></div>
       <div><dt>Confiança</dt><dd>{result.extraction.confidence !== null && Number.isFinite(Number(result.extraction.confidence)) ? `${Math.round(Number(result.extraction.confidence) * 100)}%` : 'Não informada'}</dd></div>
     </dl> : <p role="status">A leitura ainda não retornou dados extraídos.</p>)}
@@ -49,10 +52,15 @@ function OcrFields({ expense, category }: { expense: Expense; category(id: strin
 
 type Decision = { kind: 'trips' | 'expenses'; id: string; action: 'approve' | 'reject'; label: string }
 
+function decide({ kind, id, action }: Decision, reason: string) {
+  if (kind === 'expenses') return approvalService.decideExpense(id, action, reason)
+  return action === 'approve' ? approvalService.approveTrip(id) : approvalService.rejectTrip(id, reason)
+}
+
 export function ApprovalDetail() {
   const { tripId = '' } = useParams()
   const { user } = useAuth()
-  const [detail, setDetail] = useState<TripDetail | null>(null)
+  const [detail, setDetail] = useState<TripReviewDto | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -67,7 +75,7 @@ export function ApprovalDetail() {
 
   useEffect(() => {
     let active = true
-    approvalService.detail(tripId).then((value) => { if (active) setDetail(value) })
+    approvalService.getTripReview(tripId).then((value) => { if (active) setDetail(value) })
       .catch((value: unknown) => { if (active) setError(errorMessage(value)) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
@@ -86,10 +94,10 @@ export function ApprovalDetail() {
     if (decision.action === 'reject' && !reason.trim()) { setDecisionError('Informe o motivo da rejeição.'); return }
     setSaving(true); setDecisionError('')
     try {
-      const result = await approvalService.decide(decision.kind, decision.id, decision.action, reason)
+      const { status } = await decide(decision, reason)
       setDetail((current) => current ? decision.kind === 'trips'
-        ? { ...current, status: result.status as TripDetail['status'] }
-        : { ...current, expenses: current.expenses.map((expense) => expense.id === decision.id ? { ...expense, status: result.status } : expense) } : current)
+        ? { ...current, status: status as TripReviewDto['status'] }
+        : { ...current, expenses: current.expenses.map((expense) => expense.id === decision.id ? { ...expense, status } : expense) } : current)
       setDecision(null)
       setSuccess('Decisão registrada com sucesso.')
     } catch (value) { setDecisionError(errorMessage(value)) }
@@ -110,10 +118,14 @@ export function ApprovalDetail() {
     {loading ? <p role="status">Carregando viagem…</p> : error ? <div role="alert" className="approval-error"><p>{error}</p><Button onClick={() => { setError(''); setLoading(true); setAttempt((value) => value + 1) }}>Tentar novamente</Button></div> : detail && <>
       {success && <p role="status" className="approval-success" ref={successRef} tabIndex={-1}>{success}</p>}
       <section className="approval-summary" aria-label="Resumo da viagem">
-        <div><span className={`approval-badge approval-badge--${detail.status}`}>{statusLabels[detail.status] ?? detail.status}</span><p>{date(detail.start_date)} — {detail.end_date ? date(detail.end_date) : 'Em andamento'}</p></div>
-        <div><span>Total solicitado</span><strong>{money(detail.total)}</strong><span>{detail.expenses.length} despesas</span></div>
+        <div><span className={`approval-badge approval-badge--${detail.status}`}>{tripStatusLabels[detail.status] ?? detail.status}</span><p>{formatDate(detail.start_date)} — {detail.end_date ? formatDate(detail.end_date) : 'Em andamento'}</p></div>
+        <div><span>Total solicitado</span><strong>{formatCurrency(detail.total)}</strong><span>{detail.expenses.length} despesas</span></div>
         {canDecide && actions('trips', detail.id, 'a viagem inteira')}
       </section>
+      <TripDecisionInfo
+        trip={tripFromDto(detail)}
+        onReopened={(reopened) => setDetail((current) => current ? { ...current, status: reopened.status, rejection_reason: reopened.rejectionReason ?? null, decided_at: null, decided_by: null } : current)}
+      />
       {detail.user_id === user?.id && <p className="approval-note">Você pode consultar esta viagem, mas não pode aprovar ou rejeitar sua própria solicitação.</p>}
       {detail.status === 'encerrada' && <p className="approval-note">Esta viagem está encerrada, mas ainda não está aguardando aprovação.</p>}
       {decision && <section className="approval-decision" ref={decisionRef} tabIndex={-1} aria-labelledby="decision-title">
@@ -125,18 +137,18 @@ export function ApprovalDetail() {
           <div className="approval-actions"><Button type="button" variant="secondary" onClick={() => setDecision(null)} disabled={saving}>Cancelar decisão</Button><Button type="submit" loading={saving}>Confirmar {decision.action === 'approve' ? 'aprovação' : 'rejeição'}</Button></div>
         </form>
       </section>}
-      <div className="approval-category-summary">{detail.totals_by_category.map((item) => <div key={item.category_id}><span>{item.category_name}</span><strong>{money(item.total)}</strong></div>)}</div>
+      <div className="approval-category-summary">{detail.totals_by_category.map((item) => <div key={item.category_id}><span>{item.category_name}</span><strong>{formatCurrency(item.total)}</strong></div>)}</div>
       <section aria-labelledby="expenses-title"><h2 id="expenses-title">Despesas e comprovantes</h2>
         {!detail.expenses.length && <p className="approval-empty">Nenhuma despesa registrada nesta viagem.</p>}
         {detail.expenses.map((expense, index) => <article className="approval-expense" key={expense.id}>
           <div className="approval-proof">{expense.receipt ? <Receipt objectKey={expense.receipt.object_key} /> : <p className="approval-no-receipt">Sem comprovante anexado</p>}</div>
           <div className="approval-expense-data">
-            <div className="approval-expense-heading"><h3>{index + 1}. {category(expense.category_id)}</h3><strong>{money(expense.amount)}</strong></div>
-            <p>{date(expense.expense_date)} · {expense.status === 'revisar' ? 'Revisão necessária' : expense.status === 'aprovada' ? 'Despesa aprovada' : expense.status === 'rejeitada' ? 'Despesa rejeitada' : 'Despesa registrada'}</p>
+            <div className="approval-expense-heading"><h3>{index + 1}. {category(expense.category_id)}</h3><strong>{formatCurrency(expense.amount)}</strong></div>
+            <p>{formatDate(expense.expense_date)} · {expense.status === 'revisar' ? 'Revisão necessária' : expense.status === 'aprovada' ? 'Despesa aprovada' : expense.status === 'rejeitada' ? 'Despesa rejeitada' : 'Despesa registrada'}</p>
             <span className={`approval-badge approval-badge--${expense.policy_status ?? 'pending'}`}>{({ conforme: 'Conforme a política', alerta: 'Alerta de política', violacao: 'Violação de política', pending: 'Política não avaliada' })[expense.policy_status ?? 'pending']}</span>
             {expense.policy_reasons.length > 0 && <ul className="approval-reasons">{expense.policy_reasons.map((item, i) => <li key={i}>{item}</li>)}</ul>}
             {expense.receipt && <OcrFields expense={expense} category={category} />}
-            {canDecide && !['aprovada', 'rejeitada'].includes(expense.status) && actions('expenses', expense.id, `a despesa de ${money(expense.amount)}`)}
+            {canDecide && !['aprovada', 'rejeitada'].includes(expense.status) && actions('expenses', expense.id, `a despesa de ${formatCurrency(expense.amount)}`)}
           </div>
         </article>)}
       </section>

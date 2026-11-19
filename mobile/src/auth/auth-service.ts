@@ -1,25 +1,15 @@
-import { ApiError } from './errors'
+import type { ApiLoginRequest, ApiLogoutRequest, ApiMe, ApiTokenResponse } from '../api/contract'
+import { InvalidSessionError, isTransientError } from './errors'
 import { mobileApiClient } from './api-client'
 import { hasValidTenantInvariant } from './access-control'
 import { secureTokenStore } from './secure-token-store'
 import type { AuthUser, BackendRole, LoginCredentials, MobileAuthService, TokenStorage } from './types'
 
-type LoginResponse = {
-  access_token: string
-  refresh_token: string
-  token_type: string
-  expires_in: number
-}
-
-type MeResponse = {
-  id: string
-  name: string
-  email: string
-  role: string
-  tenant_id: string | null
-  tenant_name: string | null
-  permissions?: unknown
-}
+/**
+ * `GET /auth/me` não publica `permissions` no contrato atual: o app cai nas permissões
+ * do perfil (`usesRoleFallback`). O campo extra é lido só se um backend futuro o enviar.
+ */
+type MeResponse = ApiMe & { permissions?: unknown }
 
 const backendRoles: BackendRole[] = ['super_admin', 'admin', 'financeiro', 'colaborador']
 
@@ -30,7 +20,7 @@ function isBackendRole(role: string): role is BackendRole {
 function mapPermissions(value: unknown): string[] | undefined {
   if (value === undefined || value === null) return undefined
   if (!Array.isArray(value) || value.some((permission) => typeof permission !== 'string')) {
-    throw new ApiError('A API retornou permissões em um formato desconhecido.', 502)
+    throw new InvalidSessionError('A API retornou permissões em um formato desconhecido.')
   }
 
   return [...new Set(value.map((permission) => permission.trim()).filter(Boolean))]
@@ -42,12 +32,18 @@ export class HttpMobileAuthService implements MobileAuthService {
     private readonly storage: TokenStorage = secureTokenStore,
   ) {}
 
+  /**
+   * Devolve o usuário, `null` sem sessão salva ou com sessão recusada pelo servidor, e
+   * rejeita quando só não foi possível validar (rede, timeout, 5xx): os tokens ficam no
+   * SecureStore e o app oferece tentar de novo, inclusive no primeiro uso sem conexão.
+   */
   async restoreSession() {
     try {
       await this.storage.hydrate()
       if (!await this.storage.hasSession()) return null
       return await this.getCurrentUser()
-    } catch {
+    } catch (error) {
+      if (isTransientError(error)) throw error
       try {
         await this.storage.clear()
       } catch {
@@ -59,13 +55,14 @@ export class HttpMobileAuthService implements MobileAuthService {
 
   async login(credentials: LoginCredentials) {
     await this.storage.clear()
-    const response = await this.api.request<LoginResponse>('/auth/login', {
+    const body: ApiLoginRequest = {
+      email: credentials.email.trim().toLowerCase(),
+      password: credentials.password,
+      ...(credentials.tenantCnpj ? { tenant_cnpj: credentials.tenantCnpj } : {}),
+    }
+    const response = await this.api.request<ApiTokenResponse>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({
-        email: credentials.email.trim().toLowerCase(),
-        password: credentials.password,
-        ...(credentials.tenantCnpj ? { tenant_cnpj: credentials.tenantCnpj } : {}),
-      }),
+      body: JSON.stringify(body),
       retryAfterRefresh: false,
     })
     await this.storage.set({
@@ -83,7 +80,7 @@ export class HttpMobileAuthService implements MobileAuthService {
   private async getCurrentUser(): Promise<AuthUser> {
     const response = await this.api.request<MeResponse>('/auth/me', { authenticated: true })
     if (!isBackendRole(response.role)) {
-      throw new ApiError('A API retornou um perfil de acesso desconhecido.', 502)
+      throw new InvalidSessionError('A API retornou um perfil de acesso desconhecido.')
     }
     const user: AuthUser = {
       id: response.id,
@@ -95,7 +92,7 @@ export class HttpMobileAuthService implements MobileAuthService {
       permissions: mapPermissions(response.permissions),
     }
     if (!hasValidTenantInvariant(user)) {
-      throw new ApiError('A API retornou uma sessão com escopo de tenant inválido.', 502)
+      throw new InvalidSessionError('A API retornou uma sessão com escopo de tenant inválido.')
     }
     return user
   }
@@ -105,9 +102,10 @@ export class HttpMobileAuthService implements MobileAuthService {
     await this.storage.clear()
     if (!refreshToken) return
     try {
+      const body: ApiLogoutRequest = { refresh_token: refreshToken }
       await this.api.request('/auth/logout', {
         method: 'POST',
-        body: JSON.stringify({ refresh_token: refreshToken }),
+        body: JSON.stringify(body),
         retryAfterRefresh: false,
       })
     } catch {

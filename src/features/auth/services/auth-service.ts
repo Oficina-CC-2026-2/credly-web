@@ -1,7 +1,8 @@
 import type { AuthService, AuthUser, BackendRole, LoginCredentials } from '../types/auth'
 import { isBackendRole } from '../access-control'
-import { ApiError, ApiUnavailableError, UnsupportedOperationError } from './auth-errors'
+import { ApiError, ApiUnavailableError } from './auth-errors'
 import { ApiClient } from './api-client'
+import { DEMO_ACCESS_TOKEN, DEMO_REFRESH_TOKEN, isDemoMode, isDemoSession } from './demo-mode'
 import { tokenStore } from './token-store'
 
 type LoginResponse = {
@@ -34,6 +35,28 @@ function mapPermissions(value: unknown): string[] | undefined {
   )]
 }
 
+// Usuário da sessão de demonstração; se o JSON guardado estiver inválido, cai no padrão.
+function currentDemoUser(): AuthUser {
+  const raw = tokenStore.getDemoUser()
+  if (raw) {
+    try { return JSON.parse(raw) as AuthUser } catch { /* JSON inválido: usa o usuário padrão */ }
+  }
+  const defaultDemoUser: AuthUser = {
+    id: '00000000-0000-0000-0000-000000000101',
+    name: 'Admin A',
+    email: 'admin@empresaa.com',
+    role: 'admin',
+    tenantId: 'bc715849-43e7-4ffd-9a02-f1d886be6567',
+    tenantName: 'Empresa A',
+  }
+  tokenStore.set({
+    accessToken: DEMO_ACCESS_TOKEN,
+    refreshToken: DEMO_REFRESH_TOKEN,
+    demoUser: JSON.stringify(defaultDemoUser),
+  })
+  return defaultDemoUser
+}
+
 export class HttpAuthService implements AuthService {
   constructor(private readonly api = new ApiClient()) {}
 
@@ -49,7 +72,11 @@ export class HttpAuthService implements AuthService {
         }),
         retryAfterRefresh: false,
       })
-      tokenStore.set({ accessToken: tokens.access_token, refreshToken: tokens.refresh_token })
+      tokenStore.set({
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token,
+        rememberMe: credentials.rememberMe,
+      })
       try {
         return { user: await this.getCurrentUser() }
       } catch (error) {
@@ -60,11 +87,12 @@ export class HttpAuthService implements AuthService {
       const isProxyOrNetworkOffline =
         error instanceof ApiUnavailableError ||
         (error instanceof ApiError && error.status >= 500)
-      if (!isProxyOrNetworkOffline) {
+      // Sem VITE_DEMO_MODE=true, a falha da API chega à tela de login.
+      if (!isProxyOrNetworkOffline || !isDemoMode()) {
         throw error
       }
 
-      // Fallback para modo demonstração/offline quando a API não estiver rodando
+      // Modo demonstração: sessão fictícia quando a API não estiver rodando
       const email = credentials.email.trim().toLowerCase()
       const isSuper = email.includes('super') || email === 'admin@credly.com'
       const isFin = email.includes('financeiro')
@@ -106,8 +134,8 @@ export class HttpAuthService implements AuthService {
         tenantName: isSuper ? null : isTenantB ? 'Empresa B' : 'Empresa A',
       }
       tokenStore.set({
-        accessToken: 'demo-access-token',
-        refreshToken: 'demo-refresh-token',
+        accessToken: DEMO_ACCESS_TOKEN,
+        refreshToken: DEMO_REFRESH_TOKEN,
         demoUser: JSON.stringify(fallbackUser),
       })
       return { user: fallbackUser }
@@ -115,26 +143,7 @@ export class HttpAuthService implements AuthService {
   }
 
   async getCurrentUser(): Promise<AuthUser> {
-    const rawDemo = tokenStore.getDemoUser()
-    if (rawDemo) {
-      try { return JSON.parse(rawDemo) as AuthUser } catch {}
-    }
-    if (tokenStore.getAccessToken() === 'demo-access-token') {
-      const defaultDemoUser: AuthUser = {
-        id: '00000000-0000-0000-0000-000000000101',
-        name: 'Admin A',
-        email: 'admin@empresaa.com',
-        role: 'admin',
-        tenantId: 'bc715849-43e7-4ffd-9a02-f1d886be6567',
-        tenantName: 'Empresa A',
-      }
-      tokenStore.set({
-        accessToken: 'demo-access-token',
-        refreshToken: 'demo-refresh-token',
-        demoUser: JSON.stringify(defaultDemoUser),
-      })
-      return defaultDemoUser
-    }
+    if (isDemoSession()) return currentDemoUser()
     const user = await this.api.request<MeResponse>('/auth/me', { authenticated: true })
     if (!isBackendRole(user.role)) {
       throw new Error('A API retornou um perfil de acesso desconhecido.')
@@ -154,7 +163,7 @@ export class HttpAuthService implements AuthService {
   async logout(): Promise<void> {
     const refreshToken = tokenStore.getRefreshToken()
     tokenStore.clear()
-    if (!refreshToken || refreshToken === 'demo-refresh-token') return
+    if (!refreshToken || refreshToken === DEMO_REFRESH_TOKEN) return
     await this.api.request<void>('/auth/logout', {
       method: 'POST',
       body: JSON.stringify({ refresh_token: refreshToken }),
@@ -165,10 +174,6 @@ export class HttpAuthService implements AuthService {
   hasSession() {
     return tokenStore.hasSession()
   }
-
-  async requestPasswordRecovery(): Promise<void> { throw new UnsupportedOperationError() }
-  async verifyRecoveryCode(): Promise<void> { throw new UnsupportedOperationError() }
-  async resetPassword(): Promise<void> { throw new UnsupportedOperationError() }
 }
 
 export const authService: AuthService = new HttpAuthService()

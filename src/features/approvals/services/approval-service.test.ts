@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../../auth/services/auth-errors'
 import { HttpApprovalService } from './approval-service'
 import type { TripDetailDto, TripDto } from '../types'
 
@@ -13,48 +14,78 @@ const tripDto: TripDto = {
 }
 
 describe('S5-09 · contrato HTTP do painel de aprovação', () => {
-  it('lista as viagens do tenant em páginas de 100 e converte para o modelo da tela', async () => {
-    const request = vi.fn().mockResolvedValue({ items: [tripDto], page: 1, page_size: 100, total: 1 })
+  // Uma consulta por status do quadro, cada uma com a janela das 200 mais recentes.
+  const byStatus = (items: Record<string, TripDto[]>) => vi.fn().mockImplementation(async (path: string) => {
+    const status = new URL(path, 'http://x').searchParams.get('status') ?? ''
+    const list = items[status] ?? []
+    return { items: list, page: 1, page_size: 200, total: list.length }
+  })
+
+  it('pede cada coluna do quadro por status, em uma janela de 200, e converte para o modelo da tela', async () => {
+    const request = byStatus({ aguardando_aprovacao: [tripDto] })
     const trips = await new HttpApprovalService({ request }).listTrips()
 
-    expect(request).toHaveBeenCalledWith('/trips?page=1&page_size=100', { authenticated: true })
+    expect(request).toHaveBeenCalledTimes(3)
+    expect(request).toHaveBeenCalledWith('/trips?status=aguardando_aprovacao&limit=200&offset=0', { authenticated: true })
+    expect(request).toHaveBeenCalledWith('/trips?status=aprovada&limit=200&offset=0', { authenticated: true })
+    expect(request).toHaveBeenCalledWith('/trips?status=rejeitada&limit=200&offset=0', { authenticated: true })
     expect(trips).toEqual([{
       id: 'trip-1', tenantId: 'tenant-1', userId: 'user-2', originCity: 'Brasília',
       startDate: '2026-10-20', endDate: '2026-10-24', status: 'aguardando_aprovacao',
     }])
   })
 
-  it('percorre todas as páginas de GET /trips', async () => {
-    const request = vi.fn()
-      .mockResolvedValueOnce({ items: [tripDto, { ...tripDto, id: 'trip-2' }], page: 1, page_size: 100, total: 3 })
-      .mockResolvedValueOnce({ items: [{ ...tripDto, id: 'trip-3' }], page: 2, page_size: 100, total: 3 })
-    const trips = await new HttpApprovalService({ request }).listTrips()
+  it('não carrega o histórico inteiro: nem pagina, nem pede viagens abertas ou encerradas', async () => {
+    const request = vi.fn().mockResolvedValue({ items: [tripDto], page: 1, page_size: 200, total: 5000 })
+    await new HttpApprovalService({ request }).listTrips()
 
-    expect(trips.map((trip) => trip.id)).toEqual(['trip-1', 'trip-2', 'trip-3'])
-    expect(request).toHaveBeenNthCalledWith(2, '/trips?page=2&page_size=100', { authenticated: true })
+    expect(request).toHaveBeenCalledTimes(3)
+    const urls = request.mock.calls.map(([path]) => String(path))
+    expect(urls.every((url) => url.includes('limit=200&offset=0'))).toBe(true)
+    expect(urls.some((url) => /status=(aberta|encerrada)/.test(url) || !url.includes('status='))).toBe(false)
   })
 
-  it('não repete viagem que mudou de página entre as requisições', async () => {
-    const request = vi.fn()
-      .mockResolvedValueOnce({ items: [tripDto, { ...tripDto, id: 'trip-2' }], page: 1, page_size: 100, total: 3 })
-      .mockResolvedValueOnce({ items: [{ ...tripDto, id: 'trip-2' }, { ...tripDto, id: 'trip-3' }], page: 2, page_size: 100, total: 3 })
+  it('junta as colunas na ordem aguardando, aprovada, rejeitada', async () => {
+    const request = byStatus({
+      rejeitada: [{ ...tripDto, id: 'trip-r', status: 'rejeitada' }],
+      aprovada: [{ ...tripDto, id: 'trip-a', status: 'aprovada' }],
+      aguardando_aprovacao: [tripDto, { ...tripDto, id: 'trip-2' }],
+    })
     const trips = await new HttpApprovalService({ request }).listTrips()
 
-    expect(trips.map((trip) => trip.id)).toEqual(['trip-1', 'trip-2', 'trip-3'])
+    expect(trips.map((trip) => trip.id)).toEqual(['trip-1', 'trip-2', 'trip-a', 'trip-r'])
   })
 
-  it('para quando uma página volta vazia', async () => {
-    const request = vi.fn().mockResolvedValue({ items: [], page: 1, page_size: 100, total: 5 })
-    expect(await new HttpApprovalService({ request }).listTrips()).toEqual([])
-    expect(request).toHaveBeenCalledTimes(1)
+  it('envia o período como from e to (datas de início) em todas as consultas', async () => {
+    const request = byStatus({})
+    await new HttpApprovalService({ request }).listTrips({ from: '2026-10-01', to: '2026-10-31' })
+
+    expect(request).toHaveBeenCalledTimes(3)
+    for (const [path] of request.mock.calls) {
+      const params = new URL(String(path), 'http://x').searchParams
+      expect(params.get('from')).toBe('2026-10-01')
+      expect(params.get('to')).toBe('2026-10-31')
+    }
   })
 
-  it('não fica em laço se o backend ignorar a página pedida', async () => {
-    const request = vi.fn().mockResolvedValue({ items: [tripDto, { ...tripDto, id: 'trip-2' }], page: 1, page_size: 100, total: 5 })
-    const trips = await new HttpApprovalService({ request }).listTrips()
+  it('período só com um limite envia apenas esse limite', async () => {
+    const request = byStatus({})
+    await new HttpApprovalService({ request }).listTrips({ from: '2026-10-01' })
 
-    expect(trips.map((trip) => trip.id)).toEqual(['trip-1', 'trip-2'])
-    expect(request.mock.calls.length).toBeLessThanOrEqual(2)
+    for (const [path] of request.mock.calls) {
+      const params = new URL(String(path), 'http://x').searchParams
+      expect(params.get('from')).toBe('2026-10-01')
+      expect(params.has('to')).toBe(false)
+    }
+  })
+
+  it('falha de uma das consultas chega à tela em vez de um quadro incompleto', async () => {
+    const request = vi.fn().mockImplementation(async (path: string) => {
+      if (path.includes('status=aprovada')) throw new ApiError('A API respondeu com erro.', 500)
+      return { items: [], page: 1, page_size: 200, total: 0 }
+    })
+
+    await expect(new HttpApprovalService({ request }).listTrips()).rejects.toMatchObject({ status: 500 })
   })
 
   it('detalha a viagem trocando o id da categoria pelo nome', async () => {
@@ -73,9 +104,61 @@ describe('S5-09 · contrato HTTP do painel de aprovação', () => {
     expect(request).toHaveBeenCalledWith('/trips/trip-1', { authenticated: true })
     expect(result.total).toBe('1335.40')
     expect(result.expenses).toEqual([
-      { id: 'exp-1', date: '2026-10-20', categoryName: 'Hospedagem', amount: '1250.00', policyStatus: 'conforme', policyReasons: [] },
-      { id: 'exp-2', date: '2026-10-21', categoryName: 'Sem categoria', amount: '85.40', policyStatus: 'alerta', policyReasons: ['Acima do limite'] },
+      {
+        id: 'exp-1', date: '2026-10-20', categoryName: 'Hospedagem', amount: '1250.00', policyStatus: 'conforme', policyReasons: [],
+        ocrStatus: null, hasReceipt: false, objectKey: null,
+      },
+      {
+        id: 'exp-2', date: '2026-10-21', categoryName: 'Sem categoria', amount: '85.40', policyStatus: 'alerta', policyReasons: ['Acima do limite'],
+        ocrStatus: null, hasReceipt: false, objectKey: null,
+      },
     ])
+  })
+
+  it('leva ao detalhe o comprovante, a chave da nota e o status da leitura (OCR) de cada despesa', async () => {
+    const detail: TripDetailDto = {
+      ...tripDto,
+      total: '1340.00',
+      totals_by_category: [
+        { category_id: 'cat-1', category_name: 'Hospedagem', total: '1250.00' },
+        { category_id: 'cat-2', category_name: 'Alimentação', total: '90.00' },
+      ],
+      expenses: [
+        {
+          id: 'exp-1', category_id: 'cat-1', amount: '1250.00', expense_date: '2026-10-20', status: 'validado',
+          policy_status: 'conforme', policy_reasons: [], ocr_status: 'concluido',
+          receipt: { object_key: 'tenant/receipts/hotel.jpg', ocr_status: 'concluido' },
+        },
+        {
+          id: 'exp-2', category_id: 'cat-2', amount: '90.00', expense_date: '2026-10-21', status: 'revisar',
+          policy_status: 'alerta', policy_reasons: [], receipt: { object_key: 'tenant/receipts/almoco.pdf', ocr_status: 'processando' },
+        },
+        {
+          id: 'exp-3', category_id: 'cat-2', amount: '0.00', expense_date: '2026-10-22', status: 'validado',
+          policy_status: null, policy_reasons: [], receipt: null,
+        },
+      ],
+    }
+    const result = await new HttpApprovalService({ request: vi.fn().mockResolvedValue(detail) }).getTripDetail('trip-1')
+
+    expect(result.expenses.map(({ id, status, hasReceipt, ocrStatus, objectKey }) => ({ id, status, hasReceipt, ocrStatus, objectKey }))).toEqual([
+      { id: 'exp-1', status: 'validado', hasReceipt: true, ocrStatus: 'concluido', objectKey: 'tenant/receipts/hotel.jpg' },
+      // sem ocr_status na despesa, vale o do comprovante
+      { id: 'exp-2', status: 'revisar', hasReceipt: true, ocrStatus: 'processando', objectKey: 'tenant/receipts/almoco.pdf' },
+      { id: 'exp-3', status: 'validado', hasReceipt: false, ocrStatus: null, objectKey: null },
+    ])
+  })
+
+  it('has_receipt da API vale mesmo sem a chave da nota', async () => {
+    const detail: TripDetailDto = {
+      ...tripDto,
+      total: '10.00',
+      totals_by_category: [{ category_id: 'cat-1', category_name: 'Hospedagem', total: '10.00' }],
+      expenses: [{ id: 'exp-1', category_id: 'cat-1', amount: '10.00', expense_date: '2026-10-20', policy_status: null, policy_reasons: [], has_receipt: true }],
+    }
+    const result = await new HttpApprovalService({ request: vi.fn().mockResolvedValue(detail) }).getTripDetail('trip-1')
+
+    expect(result.expenses[0]).toMatchObject({ hasReceipt: true, objectKey: null })
   })
 
   it('busca os nomes da equipe em GET /users', async () => {
@@ -108,5 +191,74 @@ describe('S5-09 · contrato HTTP do painel de aprovação', () => {
     const request = vi.fn().mockResolvedValue({ ...tripDto, status: 'aprovada' })
     await new HttpApprovalService({ request }).approveTrip('../users')
     expect(request).toHaveBeenCalledWith('/trips/..%2Fusers/approve', { method: 'POST', authenticated: true })
+  })
+
+  it('exige motivo na rejeição da viagem e envia o texto sem espaços nas pontas', async () => {
+    const request = vi.fn().mockResolvedValue({ ...tripDto, status: 'rejeitada' })
+    const service = new HttpApprovalService({ request })
+
+    await expect(service.rejectTrip('trip-1', '  ')).rejects.toThrow('motivo')
+    expect(request).not.toHaveBeenCalled()
+    await service.rejectTrip('trip-1', ' Nota ilegível ')
+    expect(request).toHaveBeenCalledWith('/trips/trip-1/reject', {
+      method: 'POST', authenticated: true, body: JSON.stringify({ reason: 'Nota ilegível' }),
+    })
+  })
+})
+
+describe('tela de revisão da viagem (mesmo serviço do quadro)', () => {
+  it('busca a viagem com comprovantes e status da leitura em GET /trips/{id}', async () => {
+    const request = vi.fn().mockResolvedValue({ id: 'trip/1' })
+    await new HttpApprovalService({ request }).getTripReview('trip/1')
+    expect(request).toHaveBeenCalledWith('/trips/trip%2F1', { authenticated: true })
+  })
+
+  it('consulta a leitura da nota em GET /expenses/{id}/ocr', async () => {
+    const request = vi.fn().mockResolvedValue({ extraction: null })
+    await new HttpApprovalService({ request }).getExpenseOcr('exp/1')
+    expect(request).toHaveBeenCalledWith('/expenses/exp%2F1/ocr', { authenticated: true })
+  })
+
+  it('solicita leitura privada por POST sem colocar a chave na URL', async () => {
+    const request = vi.fn().mockResolvedValue({ read_url: 'https://storage.example/private' })
+    expect(await new HttpApprovalService({ request }).readReceiptUrl('tenant/receipts/nota.jpg')).toBe('https://storage.example/private')
+    expect(request).toHaveBeenCalledWith('/uploads/receipts/read', {
+      method: 'POST', authenticated: true, body: JSON.stringify({ object_key: 'tenant/receipts/nota.jpg' }),
+    })
+  })
+
+  it('recusa URL de leitura que não seja http(s)', async () => {
+    const request = vi.fn().mockResolvedValue({ read_url: 'javascript:alert(1)' })
+    await expect(new HttpApprovalService({ request }).readReceiptUrl('k')).rejects.toThrow('indisponível')
+  })
+
+  it('falha da API na revisão, na leitura e na foto da nota chega à tela, sem nota fictícia', async () => {
+    const service = new HttpApprovalService({ request: vi.fn().mockRejectedValue(new ApiError('A API respondeu com erro.', 500)) })
+
+    await expect(service.getTripReview('trip-1')).rejects.toMatchObject({ status: 500 })
+    await expect(service.getExpenseOcr('exp-1')).rejects.toMatchObject({ status: 500 })
+    await expect(service.readReceiptUrl('demo/receipts/hotel-joinville.jpg')).rejects.toMatchObject({ status: 500 })
+  })
+
+  it('exige motivo e envia a rejeição da despesa no contrato da S5-08', async () => {
+    const request = vi.fn().mockResolvedValue({ status: 'rejeitada' })
+    const service = new HttpApprovalService({ request })
+    await expect(service.decideExpense('exp/1', 'reject', '  ')).rejects.toThrow('motivo')
+    expect(request).not.toHaveBeenCalled()
+    await service.decideExpense('exp/1', 'reject', ' Nota ilegível ')
+    expect(request).toHaveBeenCalledWith('/expenses/exp%2F1/reject', {
+      method: 'POST', authenticated: true, body: JSON.stringify({ reason: 'Nota ilegível' }),
+    })
+  })
+
+  it('aprova a despesa sem corpo', async () => {
+    const request = vi.fn().mockResolvedValue({ status: 'aprovada' })
+    await new HttpApprovalService({ request }).decideExpense('exp-1', 'approve')
+    expect(request).toHaveBeenCalledWith('/expenses/exp-1/approve', { method: 'POST', authenticated: true })
+  })
+
+  it('expõe indisponibilidade da decisão por despesa sem simular sucesso', async () => {
+    const request = vi.fn().mockRejectedValue(new ApiError('Not Found', 404))
+    await expect(new HttpApprovalService({ request }).decideExpense('1', 'approve')).rejects.toThrow('decisão não foi salva')
   })
 })

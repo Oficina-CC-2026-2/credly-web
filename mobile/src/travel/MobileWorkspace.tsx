@@ -13,8 +13,11 @@ import {
 import type { AuthUser } from '../auth/types'
 import { ApiError } from '../auth/errors'
 import { theme } from '../theme'
-import { Button, Page, message, styles, validIsoDate } from './ui'
-import { expenseService, type ExpenseCategory, type ExpenseResult, type ExpenseService } from './expense-service'
+import { Button, Page, message, styles } from './ui'
+import { decimalFromDigits, formatBrlDigits, localToday, validIsoDate } from './expense-validation'
+import { expenseService, newIdempotencyKey, type ExpenseCategory, type ExpenseResult, type ExpenseService } from './expense-service'
+import { NotificationsScreen } from './NotificationsScreen'
+import { notificationService, type NotificationService } from './notification-service'
 import { ocrService, type OcrService } from './ocr-service'
 import {
   DEFAULT_OCR_POLL_INTERVAL_MS,
@@ -27,8 +30,9 @@ import { receiptMedia, type PreparedReceipt, type ReceiptMedia } from './receipt
 import { receiptUploader, type ReceiptUploader } from './receipt-service'
 import { isProcessing, receiptStatus, RECEIPT_STATUS_COPY } from './receipt-status'
 import { tripService, type TripDetail, type TripExpenseItem, type TripService, type TripSummary } from './trip-service'
+import { closeSuccessText, lockedTripNotice, tripStatusLabel } from './trip-status'
 import { ReceiptPreview } from './ReceiptPreview'
-import { money, shortDate } from './format'
+import { money, shortDate, shortInstant } from './format'
 
 export type TravelServices = {
   trips: TripService
@@ -36,6 +40,8 @@ export type TravelServices = {
   media: ReceiptMedia
   receipts: ReceiptUploader
   ocr: OcrService
+  /** Avisos de aprovação e rejeição; sem ele a tela de avisos não é oferecida. */
+  notifications?: NotificationService
 }
 
 export type OcrPolling = { intervalMs: number; maxAttempts: number }
@@ -46,6 +52,7 @@ const defaultServices: TravelServices = {
   media: receiptMedia,
   receipts: receiptUploader,
   ocr: ocrService,
+  notifications: notificationService,
 }
 
 const defaultPolling: OcrPolling = {
@@ -62,13 +69,7 @@ type Route =
   | { name: 'edit-expense'; trip: TripSummary; expense: TripExpenseItem }
   | { name: 'result'; trip: TripSummary; result: ExpenseResult; edited?: boolean }
   | { name: 'ocr-review'; trip: TripSummary; expenseId: string }
-
-function localToday() {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${day}`
-}
+  | { name: 'notifications' }
 
 function TripTotal({ trip, service }: { trip: TripSummary; service: TripService }) {
   const [total, setTotal] = useState<string | null>(null)
@@ -82,18 +83,31 @@ function TripTotal({ trip, service }: { trip: TripSummary; service: TripService 
   return <Text style={styles.cardTitle}>{error ? 'Total indisponível — abra os detalhes' : total === null ? 'Carregando total…' : `Total parcial: ${money(total)}`}</Text>
 }
 
-function TripsScreen({ user, services, onSelect, onOpenDetail, onNewTrip, onLogout }: {
+function TripsScreen({ user, services, onSelect, onOpenDetail, onNewTrip, onOpenNotifications, onLogout }: {
   user: AuthUser
   services: TravelServices
   onSelect(trip: TripSummary): void
   onOpenDetail(trip: TripSummary): void
   onNewTrip(): void
+  onOpenNotifications(): void
   onLogout(): Promise<void>
 }) {
   const [trips, setTrips] = useState<TripSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [visibleCount, setVisibleCount] = useState(10)
+  const [unreadNotices, setUnreadNotices] = useState<number | null>(null)
+  const notifications = services.notifications
+
+  // Contagem de avisos não lidos no botão; se falhar, o botão continua sem número.
+  useEffect(() => {
+    if (!notifications) return undefined
+    let active = true
+    notifications.list({ unreadOnly: true, page: 1, pageSize: 1 })
+      .then((result) => { if (active) setUnreadNotices(result.unreadCount) })
+      .catch(() => { /* sem contagem */ })
+    return () => { active = false }
+  }, [notifications])
 
   async function reload() {
     setLoading(true)
@@ -119,6 +133,13 @@ function TripsScreen({ user, services, onSelect, onOpenDetail, onNewTrip, onLogo
   return (
     <Page title="Minhas viagens" subtitle={`Olá, ${user.name}. Selecione uma viagem ou abra uma nova.`}>
       <Button label="Nova viagem" onPress={onNewTrip} />
+      {notifications ? (
+        <Button
+          label={unreadNotices ? `Avisos (${unreadNotices} ${unreadNotices === 1 ? 'novo' : 'novos'})` : 'Avisos'}
+          onPress={onOpenNotifications}
+          secondary
+        />
+      ) : null}
       {loading ? <ActivityIndicator accessibilityLabel="Carregando viagens" color={theme.colors.primary} /> : null}
       {error ? (
         <View style={styles.notice}>
@@ -136,7 +157,10 @@ function TripsScreen({ user, services, onSelect, onOpenDetail, onNewTrip, onLogo
       {[...trips].sort((a, b) => Number(b.status === 'aberta') - Number(a.status === 'aberta') || b.start_date.localeCompare(a.start_date)).slice(0, visibleCount).map((trip) => (
         <View key={trip.id} style={styles.card}>
           <Text style={styles.cardTitle}>{trip.origin_city}</Text>
-          <Text style={styles.body}>Início: {shortDate(trip.start_date)}{trip.end_date ? ` · Fim: ${shortDate(trip.end_date)}` : ''} • {trip.status === 'encerrada' ? 'Encerrada' : 'Aberta'}</Text>
+          <Text style={styles.body}>Início: {shortDate(trip.start_date)}{trip.end_date ? ` · Fim: ${shortDate(trip.end_date)}` : ''} • {tripStatusLabel(trip.status)}</Text>
+          {trip.status === 'rejeitada' && trip.rejection_reason ? (
+            <Text style={styles.error}>Motivo da rejeição: {trip.rejection_reason}</Text>
+          ) : null}
           <TripTotal trip={trip} service={services.trips} />
           <View style={{ gap: 8 }}>
             <Button label="Ver detalhes e despesas" onPress={() => onOpenDetail(trip)} secondary />
@@ -252,6 +276,8 @@ function TripDetailScreen({ trip, services, polling, onBack, onAddExpense, onEdi
   const [closeSuccess, setCloseSuccess] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [reopening, setReopening] = useState(false)
+  const [reopened, setReopened] = useState(false)
 
   async function loadDetail() {
     setLoading(true)
@@ -310,7 +336,25 @@ function TripDetailScreen({ trip, services, polling, onBack, onAddExpense, onEdi
     }
   }
 
-  const isClosed = (detail?.status ?? trip.status) !== 'aberta' || closeSuccess
+  const currentStatus = detail?.status ?? trip.status
+  const isClosed = currentStatus !== 'aberta' || closeSuccess
+
+  // POST /trips/{id}/reopen: devolve a viagem rejeitada para `aberta` (as despesas voltam a `registrada`).
+  async function handleReopen() {
+    if (reopening || closing || deleting) return
+    setReopening(true)
+    setError('')
+    try {
+      await services.trips.reopen(trip.id)
+      setCloseSuccess(false)
+      setReopened(true)
+      await loadDetail()
+    } catch (reason) {
+      setError(message(reason))
+    } finally {
+      setReopening(false)
+    }
+  }
 
   async function removeExpense() {
     if (!deleteId || deleting || closing || isClosed) return
@@ -326,7 +370,7 @@ function TripDetailScreen({ trip, services, polling, onBack, onAddExpense, onEdi
   }
 
   return (
-    <Page title={trip.origin_city} subtitle={`Início: ${shortDate(trip.start_date)} • ${isClosed ? 'Encerrada' : 'Aberta'}`} onBack={onBack}>
+    <Page title={trip.origin_city} subtitle={`Início: ${shortDate(trip.start_date)} • ${tripStatusLabel(isClosed && currentStatus === 'aberta' ? 'encerrada' : currentStatus)}`} onBack={onBack}>
       {loading ? <ActivityIndicator accessibilityLabel="Carregando detalhes" color={theme.colors.primary} /> : null}
       {error ? (
         <View style={styles.notice}>
@@ -337,7 +381,40 @@ function TripDetailScreen({ trip, services, polling, onBack, onAddExpense, onEdi
 
       {closeSuccess ? (
         <View style={styles.notice}>
-          <Text style={styles.success}>Viagem encerrada com sucesso! Resumo consolidado salvo.</Text>
+          <Text style={styles.success}>{closeSuccessText(currentStatus)}</Text>
+        </View>
+      ) : null}
+
+      {reopened && currentStatus === 'aberta' ? (
+        <View style={styles.notice}>
+          <Text style={styles.success}>Viagem reaberta. Corrija as despesas e envie de novo para aprovação.</Text>
+        </View>
+      ) : null}
+
+      {detail && currentStatus === 'rejeitada' ? (
+        <View accessibilityRole="alert" style={[styles.card, { borderColor: theme.colors.error }]}>
+          <Text style={[styles.cardTitle, { color: theme.colors.error }]}>Viagem rejeitada</Text>
+          <Text style={styles.body}>Motivo: {detail.rejection_reason ?? 'não informado'}</Text>
+          {detail.decided_by || detail.decided_at ? (
+            <Text style={[styles.body, { fontSize: 12 }]}>
+              {detail.decided_by ? `Por ${detail.decided_by.name}` : 'Decisão registrada'}{detail.decided_at ? ` em ${shortInstant(detail.decided_at)}` : ''}.
+            </Text>
+          ) : null}
+          <Button label={reopening ? 'Reabrindo...' : 'Reabrir viagem'} onPress={() => void handleReopen()} disabled={reopening} />
+        </View>
+      ) : null}
+
+      {detail && currentStatus === 'aberta' && !closeSuccess && detail.rejection_reason ? (
+        <View style={styles.notice}>
+          <Text style={styles.warning}>Motivo da rejeição anterior: {detail.rejection_reason}</Text>
+        </View>
+      ) : null}
+
+      {detail && currentStatus === 'aprovada' ? (
+        <View style={styles.notice}>
+          <Text style={styles.success}>
+            Viagem aprovada{detail.decided_by ? ` por ${detail.decided_by.name}` : ''}{detail.decided_at ? ` em ${shortInstant(detail.decided_at)}` : ''}.
+          </Text>
         </View>
       ) : null}
 
@@ -417,7 +494,7 @@ function TripDetailScreen({ trip, services, polling, onBack, onAddExpense, onEdi
               ) : (
                 <View style={styles.notice}>
                   <Text style={styles.warning}>
-                    Tem certeza que deseja encerrar a viagem? Após o encerramento, não será mais possível registrar novas despesas.
+                    Tem certeza que deseja encerrar a viagem? Ela será enviada para aprovação e não aceitará mais novas despesas.
                   </Text>
                   <Text style={styles.cardTitle}>{detail.expenses.length} despesas · {money(detail.total)}</Text>
                   <Button label={closing ? 'Encerrando...' : 'Confirmar encerramento'} onPress={() => void handleClose()} disabled={closing} />
@@ -427,7 +504,7 @@ function TripDetailScreen({ trip, services, polling, onBack, onAddExpense, onEdi
             </View>
           ) : (
             <View style={styles.notice}>
-              <Text style={styles.body}>Esta viagem está encerrada (somente leitura).</Text>
+              <Text style={styles.body}>{lockedTripNotice(currentStatus === 'aberta' ? 'encerrada' : currentStatus)}</Text>
             </View>
           )}
         </>
@@ -558,14 +635,26 @@ function ExpenseScreen({ trip, objectKey, expense, services, onBack, onSaved }: 
     return () => { active = false }
   }, [services.expenses])
 
-  const amount = Number(amountDigits || '0') / 100
-  const displayAmount = amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  const amount = decimalFromDigits(amountDigits)
+  const displayAmount = formatBrlDigits(amountDigits)
+  // O servidor devolve a despesa já gravada para uma chave repetida, sem comparar o payload.
+  // Por isso a chave só é reaproveitada no reenvio exato do mesmo payload (retry após
+  // timeout); qualquer valor alterado depois da última tentativa recebe uma chave nova.
+  const lastAttempt = useRef<{ signature: string; key: string } | null>(null)
+
+  function idempotencyKeyFor(payload: { categoryId: string; amount: string; expenseDate: string; objectKey?: string }) {
+    const signature = JSON.stringify([trip.id, payload.categoryId, payload.amount, payload.expenseDate, payload.objectKey ?? null])
+    if (lastAttempt.current?.signature !== signature) {
+      lastAttempt.current = { signature, key: newIdempotencyKey() }
+    }
+    return lastAttempt.current.key
+  }
 
   async function save() {
     if (saving) return
     if (!categoryId) { setError('Selecione uma categoria da sua empresa.'); return }
     if (!categories.some((category) => category.id === categoryId)) { setError('Selecione uma categoria ativa da sua empresa.'); return }
-    if (!amountDigits || Number(amountDigits) <= 0) { setError('Informe um valor maior que zero.'); return }
+    if (amount === null) { setError('Informe um valor maior que zero.'); return }
     if (!validIsoDate(date)) { setError('Informe uma data válida no formato AAAA-MM-DD.'); return }
     if (date < trip.start_date) { setError('A data da despesa não pode ser anterior ao início da viagem.'); return }
     setSaving(true)
@@ -574,11 +663,13 @@ function ExpenseScreen({ trip, objectKey, expense, services, onBack, onSaved }: 
       const input = {
         tripId: trip.id,
         categoryId,
-        amount: amount.toFixed(2),
+        amount,
         expenseDate: date,
         objectKey,
       }
-      const result = expense ? await services.expenses.update(expense.id, input) : await services.expenses.create(input)
+      const result = expense
+        ? await services.expenses.update(expense.id, input)
+        : await services.expenses.create({ ...input, idempotencyKey: idempotencyKeyFor(input) })
       onSaved(result)
     } catch (reason) {
       setError(message(reason))
@@ -722,6 +813,16 @@ export function MobileWorkspace({ user, onLogout, services = defaultServices, po
     return () => subscription.remove()
   }, [stack.length])
 
+  if (route.name === 'notifications' && services.notifications) {
+    return (
+      <NotificationsScreen
+        notifications={services.notifications}
+        trips={services.trips}
+        onBack={goBack}
+        onOpenTrip={(trip) => push({ name: 'trip-detail', trip })}
+      />
+    )
+  }
   if (route.name === 'new-trip') {
     return (
       <NewTripScreen
@@ -792,6 +893,7 @@ export function MobileWorkspace({ user, onLogout, services = defaultServices, po
       onSelect={(trip) => push({ name: 'receipt', trip })}
       onOpenDetail={(trip) => push({ name: 'trip-detail', trip })}
       onNewTrip={() => push({ name: 'new-trip' })}
+      onOpenNotifications={() => push({ name: 'notifications' })}
       onLogout={onLogout}
     />
   )

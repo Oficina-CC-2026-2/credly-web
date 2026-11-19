@@ -1,17 +1,28 @@
 import { ApiClient } from '../../auth/services/api-client'
-import { tokenStore } from '../../auth/services/token-store'
+import { demoFallback, isDemoSession } from '../../auth/services/demo-mode'
+import { sumMoney } from '../money'
 import type {
   CategoryForecastSummary,
+  DashboardPendingTrip,
+  DashboardQuery,
+  ForecastRecord,
   ManagerDashboardData,
+  ManagerDashboardResponse,
   MonthlySpendingItem,
   PendingApprovalTripItem,
+  RecalculateForecastsRequest,
 } from '../types'
 
 export const DEMO_TENANT_A_ID = 'bc715849-43e7-4ffd-9a02-f1d886be6567'
 export const DEMO_TENANT_B_ID = '74377a81-dd68-4f36-b2ef-09bbe9db260a'
 
+// Janela e horizonte padrão do servidor (`months` e `horizon_months`).
+export const WINDOW_MONTHS = 6
+export const HORIZON_MONTHS = 3
+
 const DEMO_MONTHS = ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10']
 const FORECAST_MONTHS = ['2026-11', '2026-12', '2027-01']
+const DEMO_NOW = '2026-10-30T12:00:00Z'
 
 type CategoryHistorySpec = {
   id: string
@@ -49,8 +60,8 @@ export function calculateWeightedMovingAverage(values: number[]): number {
 
 export function forecastWeightedMovingAverageSeries(
   values: number[],
-  windowMonths = 6,
-  horizonMonths = 3,
+  windowMonths = WINDOW_MONTHS,
+  horizonMonths = HORIZON_MONTHS,
 ): number[] {
   const rolling = values.slice(-windowMonths)
   while (rolling.length < windowMonths) {
@@ -66,66 +77,9 @@ export function forecastWeightedMovingAverageSeries(
   return predictions
 }
 
-export function buildDemoManagerDashboard(tenantId?: string | null): ManagerDashboardData {
-  const isTenantB = tenantId === DEMO_TENANT_B_ID
-  const resolvedTenantId = isTenantB ? DEMO_TENANT_B_ID : (tenantId || DEMO_TENANT_A_ID)
-  const specs = isTenantB ? TENANT_B_CATEGORIES : TENANT_A_CATEGORIES
-
-  const categoryTotals = specs.map((spec) => {
-    const total = spec.monthly.reduce((acc, v) => acc + v, 0)
-    const count = spec.monthly.filter((v) => v > 0).length
-    return { ...spec, total, count }
-  })
-  const grandTotal = categoryTotals.reduce((acc, item) => acc + item.total, 0)
-
-  const spendingByCategory = [...categoryTotals]
-    .sort((a, b) => b.total - a.total)
-    .map((item) => ({
-      category_id: item.id,
-      category_name: item.name,
-      total_amount: item.total.toFixed(2),
-      percentage: grandTotal > 0 ? Math.round((item.total * 10000) / grandTotal) / 100 : 0,
-      expense_count: item.count,
-    }))
-
-  const spendingByMonth: MonthlySpendingItem[] = DEMO_MONTHS.map((month, monthIdx) => {
-    const byCategory = specs.map((spec) => ({
-      category_id: spec.id,
-      category_name: spec.name,
-      total_amount: (spec.monthly[monthIdx] ?? 0).toFixed(2),
-    }))
-    const monthTotal = specs.reduce((acc, spec) => acc + (spec.monthly[monthIdx] ?? 0), 0)
-    return {
-      month,
-      total_amount: monthTotal.toFixed(2),
-      by_category: byCategory,
-    }
-  })
-
-  const forecastByCategory: CategoryForecastSummary[] = specs
-    .map((spec) => {
-      const series = forecastWeightedMovingAverageSeries(spec.monthly, 6, 3)
-      const avg = Math.round((spec.monthly.reduce((acc, v) => acc + v, 0) / 6) * 100) / 100
-      return {
-        category_id: spec.id,
-        category_name: spec.name,
-        historical_monthly_average: avg.toFixed(2),
-        next_month_predicted_amount: (series[0] ?? 0).toFixed(2),
-        method: 'weighted_moving_average',
-        window_months: 6,
-        predictions: FORECAST_MONTHS.map((m, idx) => ({
-          month: m,
-          forecast_month: `${m}-01`,
-          predicted_amount: (series[idx] ?? 0).toFixed(2),
-        })),
-      }
-    })
-    .sort(
-      (a, b) =>
-        Number(b.next_month_predicted_amount) - Number(a.next_month_predicted_amount),
-    )
-
-  const pendingTrips: PendingApprovalTripItem[] = isTenantB
+// Viagens aguardando aprovação no formato da consulta por janela (`pending_approval_trips`).
+function demoPendingTrips(isTenantB: boolean): PendingApprovalTripItem[] {
+  return isTenantB
     ? [
         {
           trip_id: 'pending-b-01',
@@ -163,70 +117,206 @@ export function buildDemoManagerDashboard(tenantId?: string | null): ManagerDash
           expense_count: 3,
         },
       ]
+}
+
+// Resposta de demonstração no mesmo esquema do servidor para a consulta por janela:
+// preenche os campos de indicadores (S6-06) e os de histórico e previsão (S6-13).
+export function buildDemoManagerDashboard(tenantId?: string | null): ManagerDashboardData {
+  const isTenantB = tenantId === DEMO_TENANT_B_ID
+  const resolvedTenantId = isTenantB ? DEMO_TENANT_B_ID : (tenantId || DEMO_TENANT_A_ID)
+  const specs = isTenantB ? TENANT_B_CATEGORIES : TENANT_A_CATEGORIES
+
+  const categoryTotals = specs.map((spec) => {
+    const total = spec.monthly.reduce((acc, v) => acc + v, 0)
+    const count = spec.monthly.filter((v) => v > 0).length
+    return { ...spec, total, count }
+  })
+  const grandTotal = categoryTotals.reduce((acc, item) => acc + item.total, 0)
+  const sortedTotals = [...categoryTotals].sort((a, b) => b.total - a.total)
+
+  const spendingByCategory = sortedTotals.map((item) => ({
+    category_id: item.id,
+    category_name: item.name,
+    total_amount: item.total.toFixed(2),
+    percentage: grandTotal > 0 ? Math.round((item.total * 10000) / grandTotal) / 100 : 0,
+    expense_count: item.count,
+  }))
+
+  const spendingByMonth: MonthlySpendingItem[] = DEMO_MONTHS.map((month, monthIdx) => {
+    const byCategory = specs.map((spec) => ({
+      category_id: spec.id,
+      category_name: spec.name,
+      total_amount: (spec.monthly[monthIdx] ?? 0).toFixed(2),
+    }))
+    const monthTotal = specs.reduce((acc, spec) => acc + (spec.monthly[monthIdx] ?? 0), 0)
+    return {
+      month,
+      total_amount: monthTotal.toFixed(2),
+      by_category: byCategory,
+      expense_count: specs.filter((spec) => (spec.monthly[monthIdx] ?? 0) > 0).length,
+    }
+  })
+
+  const forecastByCategory: CategoryForecastSummary[] = specs
+    .map((spec) => {
+      const series = forecastWeightedMovingAverageSeries(spec.monthly)
+      const avg = Math.round((spec.monthly.reduce((acc, v) => acc + v, 0) / WINDOW_MONTHS) * 100) / 100
+      return {
+        category_id: spec.id,
+        category_name: spec.name,
+        historical_monthly_average: avg.toFixed(2),
+        next_month_predicted_amount: (series[0] ?? 0).toFixed(2),
+        method: 'weighted_moving_average',
+        window_months: WINDOW_MONTHS,
+        predictions: FORECAST_MONTHS.map((m, idx) => ({
+          month: m,
+          forecast_month: `${m}-01`,
+          predicted_amount: (series[idx] ?? 0).toFixed(2),
+        })),
+      }
+    })
+    .sort(
+      (a, b) =>
+        Number(b.next_month_predicted_amount) - Number(a.next_month_predicted_amount),
+    )
+
+  const forecasts: ForecastRecord[] = forecastByCategory.flatMap((category) =>
+    category.predictions.map((prediction) => ({
+      id: `forecast-${category.category_id}-${prediction.month}`,
+      category_id: category.category_id,
+      category_name: category.category_name,
+      forecast_month: prediction.forecast_month,
+      month: prediction.month,
+      predicted_amount: prediction.predicted_amount,
+      method: category.method,
+      window_months: category.window_months,
+      calculated_at: DEMO_NOW,
+    })),
+  )
+
+  const pendingTrips = demoPendingTrips(isTenantB)
+  const oldest: DashboardPendingTrip[] = pendingTrips.map((trip) => ({
+    trip_id: trip.trip_id,
+    user_id: trip.user_id,
+    user_name: trip.user_name,
+    origin_city: trip.origin_city,
+    start_date: trip.start_date,
+    end_date: trip.end_date,
+    submitted_at: trip.closed_at,
+    waiting_seconds: trip.closed_at
+      ? Math.round((Date.parse(DEMO_NOW) - Date.parse(trip.closed_at)) / 1000)
+      : null,
+    amount: trip.total_amount,
+  }))
+  const averageHours = isTenantB ? 12.0 : 7.0
+  const approvedTrips = 6
 
   return {
+    period: {
+      start: DEMO_MONTHS[0],
+      end: DEMO_MONTHS[DEMO_MONTHS.length - 1],
+      timezone: 'America/Sao_Paulo',
+    },
+    currency: 'BRL',
+    amount: grandTotal.toFixed(2),
+    expense_count: spendingByMonth.reduce((acc, item) => acc + item.expense_count, 0),
+    by_category: spendingByCategory.map((item) => ({
+      category_id: item.category_id,
+      category_name: item.category_name,
+      amount: item.total_amount,
+      expense_count: item.expense_count,
+    })),
+    by_month: spendingByMonth.map((item) => ({
+      month: item.month,
+      amount: item.total_amount,
+      expense_count: item.expense_count,
+    })),
+    pending_approval: {
+      count: pendingTrips.length,
+      amount: sumMoney(pendingTrips.map((trip) => trip.total_amount)) ?? '—',
+      oldest,
+    },
+    approval_time: {
+      average_seconds: Math.round(averageHours * 3600),
+      decided_trips: approvedTrips,
+      by_month: [],
+    },
     tenant_id: resolvedTenantId,
     total_spent: grandTotal.toFixed(2),
     spending_by_category: spendingByCategory,
     spending_by_month: spendingByMonth,
     pending_approval_count: pendingTrips.length,
     pending_approval_trips: pendingTrips,
-    average_approval_time_hours: isTenantB ? 12.0 : 7.0,
-    approved_trips_count: 6,
+    average_approval_time_hours: averageHours,
+    approved_trips_count: approvedTrips,
+    forecasts,
     forecast_by_category: forecastByCategory,
     usingDemoFallback: true,
   }
 }
 
 export interface AnalyticsService {
-  getDashboard(tenantId?: string | null): Promise<ManagerDashboardData>
+  // Sem `from` e `to`: janela móvel de 6 meses com previsão de 3. Com eles: período fechado.
+  getDashboard(query?: DashboardQuery, tenantId?: string | null): Promise<ManagerDashboardData>
   recalculateForecasts(tenantId?: string | null): Promise<ManagerDashboardData>
 }
 
 type AnalyticsApi = Pick<ApiClient, 'request'>
 
+export function dashboardPath({ from, to }: DashboardQuery = {}): string {
+  const params = new URLSearchParams()
+  if (from) params.set('from', from)
+  if (to) params.set('to', to)
+  if (!params.size) {
+    params.set('months', String(WINDOW_MONTHS))
+    params.set('horizon_months', String(HORIZON_MONTHS))
+  }
+  return `/analytics/dashboard?${params}`
+}
+
 export class HttpAnalyticsService implements AnalyticsService {
   constructor(private readonly api: AnalyticsApi = new ApiClient()) {}
 
-  private isDemoSession(): boolean {
-    return (
-      tokenStore.getAccessToken() === 'demo-access-token' ||
-      Boolean(tokenStore.getDemoUser())
-    )
-  }
-
-  async getDashboard(tenantId?: string | null): Promise<ManagerDashboardData> {
-    if (this.isDemoSession()) {
+  async getDashboard(query: DashboardQuery = {}, tenantId?: string | null): Promise<ManagerDashboardData> {
+    if (isDemoSession()) {
       return buildDemoManagerDashboard(tenantId)
     }
     try {
-      const response = await this.api.request<ManagerDashboardData>(
-        '/analytics/dashboard?months=6&horizon_months=3',
-        { authenticated: true, retryAfterRefresh: false },
+      const response = await this.api.request<ManagerDashboardResponse>(
+        dashboardPath(query),
+        { authenticated: true },
       )
       return { ...response, usingDemoFallback: false }
-    } catch {
-      return buildDemoManagerDashboard(tenantId)
+    } catch (error) {
+      return demoFallback(error, () => {
+        return buildDemoManagerDashboard(tenantId)
+      })
     }
   }
 
   async recalculateForecasts(tenantId?: string | null): Promise<ManagerDashboardData> {
-    if (this.isDemoSession()) {
+    if (isDemoSession()) {
       return buildDemoManagerDashboard(tenantId)
     }
+    const body: RecalculateForecastsRequest = {
+      window_months: WINDOW_MONTHS,
+      horizon_months: HORIZON_MONTHS,
+    }
     try {
-      const response = await this.api.request<ManagerDashboardData>(
+      const response = await this.api.request<ManagerDashboardResponse>(
         '/analytics/forecasts/recalculate',
         {
           method: 'POST',
           authenticated: true,
-          retryAfterRefresh: false,
-          body: JSON.stringify({ window_months: 6, horizon_months: 3 }),
+          timeoutMs: 60_000,
+          body: JSON.stringify(body),
         },
       )
       return { ...response, usingDemoFallback: false }
-    } catch {
-      return buildDemoManagerDashboard(tenantId)
+    } catch (error) {
+      return demoFallback(error, () => {
+        return buildDemoManagerDashboard(tenantId)
+      })
     }
   }
 }

@@ -4,7 +4,7 @@ export const landingContent = {
     benefits: [
       'Crie eventos e adicione despesas em poucos passos.',
       'Anexe comprovantes e acompanhe cada solicitação.',
-      'Receba atualizações claras sobre aprovação e pagamento.',
+      'Receba atualizações claras sobre a aprovação e o motivo de cada rejeição.',
       'Centralize seus reembolsos em um só lugar.',
     ],
   },
@@ -13,7 +13,7 @@ export const landingContent = {
     benefits: [
       'Visualize solicitações e aprovações em um único fluxo.',
       'Acompanhe limites, políticas e pendências da empresa.',
-      'Organize pagamentos com rastreabilidade por colaborador.',
+      'Aprove viagens em lote e acompanhe cada decisão por colaborador.',
       'Consulte indicadores para tomar decisões com mais segurança.',
     ],
   },

@@ -116,6 +116,31 @@ describe('S3-17 gestão de políticas', () => {
     await screen.findByText('Regra criada com sucesso.')
   })
 
+  it('segue o novo policy_id retornado ao criar uma regra', async () => {
+    const nextPolicy = { ...policy, id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', versao: 4 }
+    const nextRule = { ...rule, id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', policy_id: nextPolicy.id }
+    const listPolicies = vi.fn()
+      .mockResolvedValueOnce([policy])
+      .mockResolvedValueOnce([nextPolicy])
+    const listRules = vi.fn()
+      .mockResolvedValueOnce([rule])
+      .mockResolvedValueOnce([nextRule])
+    const createRule = vi.fn().mockResolvedValue(nextRule)
+    const policyService = service({ listPolicies, listRules, createRule })
+    const user = userEvent.setup()
+    renderPage(policyService)
+    await screen.findByText('Limite por despesa')
+
+    await user.click(screen.getByRole('button', { name: 'Nova regra' }))
+    await user.type(screen.getByLabelText('ID da categoria'), 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')
+    await user.type(screen.getByLabelText('Valor em BRL'), '120')
+    await user.click(screen.getByRole('button', { name: 'Criar regra' }))
+
+    await waitFor(() => expect(createRule).toHaveBeenCalledWith(policy.id, expect.anything()))
+    await waitFor(() => expect(screen.getByLabelText('Versão da política')).toHaveValue(nextPolicy.id))
+    expect(listRules).toHaveBeenLastCalledWith(nextPolicy.id)
+  })
+
   it('edita e remove regra somente após confirmação', async () => {
     const updateRule = vi.fn().mockResolvedValue({ ...rule, valor: '100.00' })
     const deleteRule = vi.fn().mockResolvedValue(undefined)
@@ -138,6 +163,29 @@ describe('S3-17 gestão de políticas', () => {
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Confirmar remoção' }))
     await waitFor(() => expect(deleteRule).toHaveBeenCalledWith(policy.id, rule.id))
+  })
+
+  it('recarrega a política ativa e suas regras depois de remover uma regra', async () => {
+    const nextPolicy = { ...policy, id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', versao: 4 }
+    const nextRule = { ...rule, id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', policy_id: nextPolicy.id }
+    const listPolicies = vi.fn()
+      .mockResolvedValueOnce([policy])
+      .mockResolvedValueOnce([nextPolicy])
+    const listRules = vi.fn()
+      .mockResolvedValueOnce([rule])
+      .mockResolvedValueOnce([nextRule])
+    const deleteRule = vi.fn().mockResolvedValue(undefined)
+    const policyService = service({ listPolicies, listRules, deleteRule })
+    const user = userEvent.setup()
+    renderPage(policyService)
+    await screen.findByText('Limite por despesa')
+
+    await user.click(screen.getByRole('button', { name: 'Remover' }))
+    await user.click(screen.getByRole('button', { name: 'Confirmar remoção' }))
+
+    await waitFor(() => expect(deleteRule).toHaveBeenCalledWith(policy.id, rule.id))
+    await waitFor(() => expect(screen.getByLabelText('Versão da política')).toHaveValue(nextPolicy.id))
+    expect(listRules).toHaveBeenLastCalledWith(nextPolicy.id)
   })
 
   it('mostra erro seguro devolvido pelo serviço', async () => {

@@ -40,11 +40,41 @@ describe('contratos HTTP provisórios da Sprint 3', () => {
     expect(result.persisted).toBe(false)
   })
 
+  it('S3-15 envia has_receipt quando informado e devolve applied_rules, alertas e violações do backend', async () => {
+    const response = {
+      status: 'violacao',
+      reasons: ['Acima do limite'],
+      warnings: ['Perto do limite diário'],
+      violations: ['Acima do limite'],
+      applied_rules: [{ id: 'r1', label: 'Alimentação: limite por despesa de R$ 80,00', outcome: 'Violada' }, { id: 'r2', label: 'Alimentação: comprovante obrigatório', outcome: 'Aprovada' }],
+    }
+    const request = vi.fn().mockResolvedValue(response)
+    const service = new HttpPolicySimulationService({ request })
+    const result = await service.simulate({ policyId: 'p1', categoryId: 'c1', amount: '120.00', expenseDate: '2026-09-30', hasReceipt: true })
+    expect(request).toHaveBeenCalledWith('/policies/p1/simulate', { method: 'POST', authenticated: true, body: JSON.stringify({ category_id: 'c1', amount: '120.00', expense_date: '2026-09-30', has_receipt: true }) })
+    expect(result).toEqual({
+      status: 'violacao',
+      reasons: ['Acima do limite'],
+      warnings: ['Perto do limite diário'],
+      violations: ['Acima do limite'],
+      appliedRules: response.applied_rules,
+      persisted: false,
+    })
+
+    await service.simulate({ policyId: 'p1', categoryId: 'c1', amount: '120.00', expenseDate: '2026-09-30', hasReceipt: false })
+    expect(JSON.parse(request.mock.calls[1][1].body as string)).toMatchObject({ has_receipt: false })
+  })
+
+  it('S3-15 não inventa resultado quando a simulação falha', async () => {
+    const request = vi.fn().mockRejectedValue(new Error('indisponível'))
+    await expect(new HttpPolicySimulationService({ request }).simulate({ policyId: 'p1', categoryId: 'c1', amount: '20.00', expenseDate: '2026-09-30' })).rejects.toThrow('indisponível')
+  })
+
   it('convites usam o contrato provisório autenticado', async () => {
     const dto = { invitation_id: 'i1', email: 'maria@empresa.com', role: 'user' as const, expires_at: '2026-10-08T12:00:00Z', message: 'Convite enviado' }
     const request = vi.fn().mockResolvedValue(dto)
     const service = new HttpInvitationService({ request })
-    expect(await service.invite({ name: 'Maria', email: dto.email, role: dto.role })).toEqual({ name: 'Maria', email: dto.email, role: dto.role, id: 'i1', status: 'sent' })
+    expect(await service.invite({ email: dto.email, role: dto.role })).toEqual({ email: dto.email, role: dto.role, id: 'i1', status: 'sent' })
     expect(request).toHaveBeenCalledWith('/users', { method: 'POST', authenticated: true, body: JSON.stringify({ email: dto.email, role: dto.role }) })
   })
 

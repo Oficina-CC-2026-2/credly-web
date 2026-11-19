@@ -1,5 +1,5 @@
 import { ApiClient } from '../../auth/services/api-client'
-import { tokenStore } from '../../auth/services/token-store'
+import { demoFallback, isDemoSession } from '../../auth/services/demo-mode'
 import type {
   PolicyRule,
   PolicyRulePatch,
@@ -74,39 +74,36 @@ let demoRules: PolicyRule[] = [
 export class HttpPolicyService implements PolicyService {
   constructor(private readonly api: PolicyApi = new ApiClient()) {}
 
-  private isDemo(): boolean {
-    return (
-      tokenStore.getAccessToken() === 'demo-access-token' ||
-      Boolean(tokenStore.getDemoUser())
-    )
-  }
-
   async listPolicies() {
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       return [...DEMO_POLICIES]
     }
     try {
       return await this.api.request<ReimbursementPolicy[]>('/policies', { authenticated: true })
-    } catch {
-      return [...DEMO_POLICIES]
+    } catch (error) {
+      return demoFallback(error, () => {
+        return [...DEMO_POLICIES]
+      })
     }
   }
 
   async listRules(policyId: string) {
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       return demoRules.filter((r) => r.policy_id === policyId || !policyId)
     }
     try {
       return await this.api.request<PolicyRule[]>(`/policies/${policyId}/rules`, {
         authenticated: true,
       })
-    } catch {
-      return demoRules.filter((r) => r.policy_id === policyId || !policyId)
+    } catch (error) {
+      return demoFallback(error, () => {
+        return demoRules.filter((r) => r.policy_id === policyId || !policyId)
+      })
     }
   }
 
   async createRule(policyId: string, input: PolicyRuleWrite) {
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       const created: PolicyRule = {
         id: `rule-${Date.now()}`,
         policy_id: policyId,
@@ -124,22 +121,24 @@ export class HttpPolicyService implements PolicyService {
         authenticated: true,
         body: JSON.stringify(input),
       })
-    } catch {
-      const created: PolicyRule = {
-        id: `rule-${Date.now()}`,
-        policy_id: policyId,
-        category_id: input.category_id,
-        tipo: input.tipo,
-        valor: input.valor,
-        unidade: 'BRL',
-      }
-      demoRules.push(created)
-      return created
+    } catch (error) {
+      return demoFallback(error, () => {
+        const created: PolicyRule = {
+          id: `rule-${Date.now()}`,
+          policy_id: policyId,
+          category_id: input.category_id,
+          tipo: input.tipo,
+          valor: input.valor,
+          unidade: 'BRL',
+        }
+        demoRules.push(created)
+        return created
+      })
     }
   }
 
-  async updateRule(policyId: string, ruleId: string, input: PolicyRulePatch) {
-    if (this.isDemo()) {
+  async updateRule(policyId: string, ruleId: string, input: PolicyRulePatch): Promise<PolicyRule> {
+    if (isDemoSession()) {
       const found = demoRules.find((r) => r.id === ruleId)
       if (found) {
         if (input.tipo !== undefined) found.tipo = input.tipo
@@ -161,21 +160,23 @@ export class HttpPolicyService implements PolicyService {
         authenticated: true,
         body: JSON.stringify(input),
       })
-    } catch {
-      const found = demoRules.find((r) => r.id === ruleId)
-      return found ?? {
-        id: ruleId,
-        policy_id: policyId,
-        category_id: input.category_id ?? 'cat-alim',
-        tipo: input.tipo ?? 'limite_por_dia',
-        valor: input.valor ?? '100.00',
-        unidade: 'BRL',
-      }
+    } catch (error) {
+      return demoFallback(error, () => {
+        const found = demoRules.find((r) => r.id === ruleId)
+        return found ?? {
+          id: ruleId,
+          policy_id: policyId,
+          category_id: input.category_id ?? 'cat-alim',
+          tipo: input.tipo ?? 'limite_por_dia',
+          valor: input.valor ?? '100.00',
+          unidade: 'BRL',
+        }
+      })
     }
   }
 
   async deleteRule(policyId: string, ruleId: string) {
-    if (this.isDemo()) {
+    if (isDemoSession()) {
       demoRules = demoRules.filter((r) => r.id !== ruleId)
       return
     }
@@ -184,8 +185,10 @@ export class HttpPolicyService implements PolicyService {
         method: 'DELETE',
         authenticated: true,
       })
-    } catch {
-      demoRules = demoRules.filter((r) => r.id !== ruleId)
+    } catch (error) {
+      return demoFallback(error, () => {
+        demoRules = demoRules.filter((r) => r.id !== ruleId)
+      })
     }
   }
 }

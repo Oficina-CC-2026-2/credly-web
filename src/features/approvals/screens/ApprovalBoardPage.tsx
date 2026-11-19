@@ -1,22 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
 import { ApiError, InvalidCredentialsError } from '../../auth/services/auth-errors'
 import { useAuth } from '../../auth/use-auth'
 import { AppPageLayout } from '../../sprint3/components/AppPageLayout'
+import { TripDecisionInfo } from '../../trips/components/TripDecisionInfo'
 import { userFacingError } from '../../sprint3/error-message'
 import { browserAnalysisStorage, createAnalysisStore, type AnalysisStorage } from '../analysis-store'
-import { boardColumns, buildBoard, decisionAvailability, type BoardColumnId } from '../approval-board'
+import { BOARD_STATUS_LIMIT, boardColumns, buildBoard, decisionAvailability, hasTruncatedColumns, type BoardColumnId, type BoardPeriod } from '../approval-board'
 import { TripDecisionActions } from '../components/TripDecisionActions'
 import { TripExpensesTable } from '../components/TripExpensesTable'
 import { formatPeriod } from '../format'
-import { approvalService, type ApprovalService } from '../services/approval-service'
+import { approvalService, type ApprovalBoardService } from '../services/approval-service'
 import type { Trip, TripDetail } from '../types'
 import '../approvals.css'
 
 type ApprovalBoardPageProps = {
-  service?: ApprovalService
+  service?: ApprovalBoardService
   storage?: AnalysisStorage | null
 }
 
@@ -37,6 +38,14 @@ const columnBadge: Record<BoardColumnId, { label: string; className: string }> =
   em_analise: { label: 'Em análise', className: 'status-badge status-badge--analysis' },
   aprovado: { label: 'Aprovada', className: 'status-badge' },
   rejeitado: { label: 'Rejeitada', className: 'status-badge status-badge--error' },
+}
+
+type PeriodDraft = { from: string; to: string }
+const noPeriod: PeriodDraft = { from: '', to: '' }
+
+// Só os limites preenchidos viram filtro de GET /trips.
+function periodFilters({ from, to }: PeriodDraft): BoardPeriod {
+  return { ...(from ? { from } : {}), ...(to ? { to } : {}) }
 }
 
 // O ApiClient lança InvalidCredentialsError ("E-mail ou senha inválidos.") quando
@@ -61,6 +70,9 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [draftPeriod, setDraftPeriod] = useState<PeriodDraft>(noPeriod)
+  const [period, setPeriod] = useState<PeriodDraft>(noPeriod)
+  const [periodError, setPeriodError] = useState('')
 
   const [openTrip, setOpenTrip] = useState<Trip | null>(null)
   const [detail, setDetail] = useState<DetailState>({ status: 'loading' })
@@ -95,7 +107,7 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
     setLoading(true); setError('')
     try {
       const [list, members] = await Promise.all([
-        service.listTrips(),
+        service.listTrips(periodFilters(period)),
         service.listTeamMembers().catch(() => []), // sem nomes, o card mostra "Colaborador"
       ])
       if (requestId !== listRequestRef.current) return
@@ -106,17 +118,20 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
     } finally {
       setLoading(false)
     }
-  }, [applyTrips, service])
+  }, [applyTrips, period, service])
 
   const reloadTrips = useCallback(async () => {
     const requestId = ++listRequestRef.current
     try {
-      const list = await service.listTrips()
+      const list = await service.listTrips(periodFilters(period))
       if (requestId === listRequestRef.current) applyTrips(list)
     } catch (reason) {
       if (requestId === listRequestRef.current) setError(approvalErrorMessage(reason))
     }
-  }, [applyTrips, service])
+  }, [applyTrips, period, service])
+
+  // Estável entre renderizações: a tabela busca a foto da nota de novo quando ela muda.
+  const readReceiptUrl = useCallback((objectKey: string) => service.readReceiptUrl(objectKey), [service])
 
   useEffect(() => { const timer = globalThis.setTimeout(() => { void load() }, 0); return () => globalThis.clearTimeout(timer) }, [load])
   useEffect(() => { if (openTrip) dialogRef.current?.focus() }, [openTrip])
@@ -129,10 +144,28 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
   }, [focusTripId, openTrip, trips, inAnalysis])
 
   const board = useMemo(() => buildBoard(trips, { tenantId, inAnalysis }), [trips, tenantId, inAnalysis])
+  const truncated = useMemo(() => hasTruncatedColumns(trips), [trips])
 
   if (!user) return null
   const currentUser = user
   const nameOf = (id: string) => names.get(id) ?? 'Colaborador'
+  const filtered = Boolean(period.from || period.to)
+
+  function applyPeriod(event: FormEvent) {
+    event.preventDefault()
+    if (draftPeriod.from && draftPeriod.to && draftPeriod.from > draftPeriod.to) {
+      setPeriodError('A data inicial não pode ser depois da final.')
+      return
+    }
+    setPeriodError('')
+    setPeriod(draftPeriod)
+  }
+
+  function clearPeriod() {
+    setPeriodError('')
+    setDraftPeriod(noPeriod)
+    setPeriod(noPeriod)
+  }
 
   function closeDetail() {
     setFocusTripId(openTripIdRef.current)
@@ -202,13 +235,35 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
 
   return (
     <AppPageLayout
-      eyebrow="Sprint 5 · S5-09"
+      eyebrow="Gestão"
       title="Aprovação de viagens"
       description="Acompanhe as viagens enviadas pela equipe e decida cada uma."
-      actions={<Button type="button" variant="secondary" onClick={() => void load()} disabled={loading}>Atualizar</Button>}
+      // aria-disabled (e não disabled) mantém o foco no botão enquanto recarrega (S6-14).
+      actions={<Button type="button" variant="secondary" onClick={() => { if (!loading) void load() }} aria-disabled={loading}>Atualizar</Button>}
     >
       <FeedbackMessage tone="success">{success}</FeedbackMessage>
       <FeedbackMessage tone="error">{error}</FeedbackMessage>
+
+      <form className="approval-period" onSubmit={applyPeriod} noValidate aria-label="Filtrar viagens por período">
+        <div className="field-group">
+          <label htmlFor="approval-period-from">Início a partir de</label>
+          <input id="approval-period-from" type="date" value={draftPeriod.from} onChange={(event) => setDraftPeriod((current) => ({ ...current, from: event.target.value }))} />
+        </div>
+        <div className="field-group">
+          <label htmlFor="approval-period-to">Início até</label>
+          <input id="approval-period-to" type="date" value={draftPeriod.to} aria-invalid={Boolean(periodError)} aria-describedby={periodError ? 'approval-period-error' : undefined} onChange={(event) => setDraftPeriod((current) => ({ ...current, to: event.target.value }))} />
+        </div>
+        <div className="form-actions">
+          <Button type="button" variant="secondary" onClick={clearPeriod} disabled={!filtered && !draftPeriod.from && !draftPeriod.to}>Limpar</Button>
+          <Button type="submit">Filtrar</Button>
+        </div>
+      </form>
+      {periodError ? <p id="approval-period-error" className="field-error" role="alert">{periodError}</p> : null}
+      {truncated && !loading ? (
+        <p className="approval-board__notice" role="status">
+          Cada coluna mostra as {BOARD_STATUS_LIMIT} viagens mais recentes. Use o período para ver as demais.
+        </p>
+      ) : null}
 
       {loading ? (
         <div className="panel-state" aria-busy="true"><p role="status">Carregando viagens…</p></div>
@@ -261,48 +316,22 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
               <Button type="button" variant="secondary" onClick={closeDetail}>Fechar</Button>
             </div>
             <p className="approval-dialog__subtitle">Saída de {openTrip.originCity}, {formatPeriod(openTrip.startDate, openTrip.endDate)}</p>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                backgroundColor: '#f0fdf4',
-                border: '1px solid #bbf7d0',
-                borderRadius: '8px',
-                padding: '10px 14px',
-                margin: '12px 0 16px',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '18px' }} aria-hidden="true">🧾</span>
-                <span style={{ fontSize: '13px', color: '#166534', fontWeight: 500 }}>
-                  Fotos das notas fiscais e leitura OCR disponíveis:
-                </span>
-              </div>
-              <Link
-                to={`/app/admin/aprovacoes/${openTrip.id}`}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  padding: '6px 14px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: '#15803d',
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #86efac',
-                  borderRadius: '6px',
-                  textDecoration: 'none',
-                  boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                Auditoria Completa (S5-10) →
-              </Link>
-            </div>
             {detail.status === 'loading' ? <div className="panel-state" aria-busy="true"><p role="status">Carregando despesas…</p></div> : null}
             {detail.status === 'error' ? <FeedbackMessage tone="error">{detail.message}</FeedbackMessage> : null}
-            {detail.status === 'ready' ? <TripExpensesTable detail={detail.detail} /> : null}
+            {detail.status === 'ready' ? <TripExpensesTable detail={detail.detail} readReceiptUrl={readReceiptUrl} /> : null}
+            {detail.status === 'ready' && detail.detail.expenses.length > 0 ? (
+              <p className="approval-dialog__receipts">
+                <Link className="approval-open" to={`/app/admin/aprovacoes/${openTrip.id}`}>
+                  Ver fotos das notas e dados lidos <span aria-hidden="true">→</span>
+                </Link>
+              </p>
+            ) : null}
+            {detail.status === 'ready' ? (
+              <TripDecisionInfo
+                trip={openTrip}
+                onReopened={(reopened) => { replaceTrip(reopened); closeDetail(); setSuccess('Viagem reaberta. O colaborador já pode corrigir e reenviar.') }}
+              />
+            ) : null}
             {dialogError ? <FeedbackMessage tone="error">{dialogError}</FeedbackMessage> : null}
             {detail.status === 'ready' ? (
               <TripDecisionActions

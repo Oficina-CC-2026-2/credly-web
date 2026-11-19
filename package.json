@@ -13,7 +13,8 @@
     "test:run": "vitest run --coverage",
     "mobile:start": "npm --prefix mobile run start",
     "mobile:typecheck": "npm --prefix mobile run typecheck",
-    "mobile:test": "npm --prefix mobile run test"
+    "mobile:test": "npm --prefix mobile run test",
+    "mobile:api:check": "npm --prefix mobile run api:check"
   },
   "dependencies": {
     "react": "^19.2.8",

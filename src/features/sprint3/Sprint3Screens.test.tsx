@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -89,11 +89,21 @@ describe('fluxos de Frontend da Sprint 3', () => {
   it('S3-08 valida, prepara, remove e envia convites', async () => {
     const service: InvitationService = { invite: vi.fn(async (input) => ({ ...input, id: 'sent-1', status: 'sent' })) }
     const user = userEvent.setup(); renderWithAuth(<InvitationManager service={service} />)
-    await user.click(screen.getByRole('button', { name: 'Adicionar à lista' })); expect(screen.getByLabelText('Nome')).toHaveAttribute('aria-invalid', 'true'); expect(screen.getByLabelText('E-mail corporativo')).toHaveAttribute('aria-invalid', 'true')
-    await user.type(screen.getByLabelText('Nome'), 'Maria Silva'); await user.type(screen.getByLabelText('E-mail corporativo'), 'maria@empresa.com'); await user.click(screen.getByRole('button', { name: 'Adicionar à lista' }))
-    expect(screen.getByText('maria@empresa.com · user')).toBeInTheDocument(); await user.click(screen.getByRole('button', { name: 'Remover' })); expect(screen.queryByText('maria@empresa.com · user')).not.toBeInTheDocument()
-    await user.type(screen.getByLabelText('Nome'), 'João Souza'); await user.type(screen.getByLabelText('E-mail corporativo'), 'joao@empresa.com'); await user.selectOptions(screen.getByLabelText('Perfil'), 'admin'); await user.click(screen.getByRole('button', { name: 'Adicionar à lista' })); await user.click(screen.getByRole('button', { name: 'Enviar convites' }))
-    await waitFor(() => expect(service.invite).toHaveBeenCalledWith({ name: 'João Souza', email: 'joao@empresa.com', role: 'admin' })); expect(await screen.findByText('Convites enviados com sucesso.')).toBeInTheDocument()
+    // a API ignora o nome (POST /users só aceita e-mail e papel): o formulário não o coleta
+    expect(screen.queryByLabelText('Nome')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Adicionar à lista' })); expect(screen.getByLabelText('E-mail corporativo')).toHaveAttribute('aria-invalid', 'true')
+    await user.type(screen.getByLabelText('E-mail corporativo'), 'maria@empresa.com'); await user.click(screen.getByRole('button', { name: 'Adicionar à lista' }))
+    expect(screen.getByText('maria@empresa.com')).toBeInTheDocument(); expect(screen.getByText('Colaborador', { selector: 'span' })).toBeInTheDocument(); await user.click(screen.getByRole('button', { name: 'Remover' })); expect(screen.queryByText('maria@empresa.com')).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('E-mail corporativo'), 'joao@empresa.com'); await user.selectOptions(screen.getByLabelText('Perfil'), 'admin'); await user.click(screen.getByRole('button', { name: 'Adicionar à lista' })); await user.click(screen.getByRole('button', { name: 'Enviar convites' }))
+    await waitFor(() => expect(service.invite).toHaveBeenCalledWith({ email: 'joao@empresa.com', role: 'admin' })); expect(await screen.findByText('Convites enviados com sucesso.')).toBeInTheDocument()
+  })
+
+  it('S3-08 permite convidar com o perfil Financeiro', async () => {
+    const service: InvitationService = { invite: vi.fn(async (input) => ({ ...input, id: 'sent-2', status: 'sent' })) }
+    const user = userEvent.setup(); renderWithAuth(<InvitationManager service={service} />)
+    await user.type(screen.getByLabelText('E-mail corporativo'), 'fin@empresa.com'); await user.selectOptions(screen.getByLabelText('Perfil'), 'financeiro')
+    await user.click(screen.getByRole('button', { name: 'Adicionar à lista' })); await user.click(screen.getByRole('button', { name: 'Enviar convites' }))
+    await waitFor(() => expect(service.invite).toHaveBeenCalledWith({ email: 'fin@empresa.com', role: 'financeiro' }))
   })
 
   it('S3-08 avança pelas quatro etapas, persiste e conclui', async () => {
@@ -121,5 +131,55 @@ describe('fluxos de Frontend da Sprint 3', () => {
     await waitFor(() => expect(simulator.simulate).toHaveBeenCalledWith(expect.objectContaining({ policyId: 'policy-1', categoryId: categories[0].id, amount: '150.50' })))
     expect(await screen.findByRole('heading', { name: 'Alerta' })).toBeInTheDocument(); expect(screen.getByText('Resultado apenas informativo — nada foi persistido.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Nova simulação' })); expect(screen.getByRole('heading', { name: 'Aguardando simulação' })).toBeInTheDocument()
+  })
+
+  it('S3-15 envia has_receipt (desmarcado por padrão) e mostra o veredito de cada regra, as violações e os alertas', async () => {
+    const result = {
+      status: 'violacao', persisted: false,
+      reasons: ['Alimentação acima do limite de R$ 80,00'],
+      warnings: ['Alimentação perto do limite diário'],
+      violations: ['Alimentação acima do limite de R$ 80,00'],
+      appliedRules: [
+        { id: 'r1', label: 'Alimentação: limite por despesa de R$ 80,00', outcome: 'Violada' },
+        { id: 'r2', label: 'Alimentação: limite diário de R$ 150,00', outcome: 'Alerta' },
+        { id: 'r3', label: 'Alimentação: comprovante obrigatório', outcome: 'Aprovada' },
+      ],
+    }
+    const simulator: PolicySimulationService = { simulate: vi.fn().mockResolvedValue(result) }
+    const user = userEvent.setup(); renderWithAuth(<PolicySimulatorPage service={policyService} categories={categoryService} simulator={simulator} />)
+    await screen.findByRole('option', { name: 'Política ativa · v2 · ativa' })
+    const receipt = screen.getByLabelText('Despesa com comprovante anexado')
+    expect(receipt).not.toBeChecked()
+    await user.type(screen.getByLabelText('Valor em BRL'), '120,00'); await user.click(screen.getByRole('button', { name: 'Executar simulação' }))
+    await waitFor(() => expect(simulator.simulate).toHaveBeenLastCalledWith(expect.objectContaining({ amount: '120.00', hasReceipt: false })))
+
+    expect(await screen.findByRole('heading', { name: 'Violação' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Violações' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Alertas' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Regras avaliadas' })).toBeInTheDocument()
+    expect(screen.getByText('Alimentação perto do limite diário')).toBeInTheDocument()
+    // o motivo que já está em Violações não se repete em Motivos
+    expect(screen.getAllByText('Alimentação acima do limite de R$ 80,00')).toHaveLength(1)
+    expect(screen.queryByRole('heading', { name: 'Motivos' })).not.toBeInTheDocument()
+    const ruleItem = (label: string) => screen.getByText(label).closest('li') as HTMLElement
+    expect(within(ruleItem('Alimentação: limite por despesa de R$ 80,00')).getByText('Violada')).toHaveClass('status-badge--violacao')
+    expect(within(ruleItem('Alimentação: limite diário de R$ 150,00')).getByText('Alerta')).toHaveClass('status-badge--alerta')
+    expect(within(ruleItem('Alimentação: comprovante obrigatório')).getByText('Aprovada')).toHaveClass('status-badge')
+
+    await user.click(screen.getByRole('button', { name: 'Nova simulação' }))
+    await user.click(receipt)
+    await user.type(screen.getByLabelText('Valor em BRL'), '120,00'); await user.click(screen.getByRole('button', { name: 'Executar simulação' }))
+    await waitFor(() => expect(simulator.simulate).toHaveBeenLastCalledWith(expect.objectContaining({ hasReceipt: true })))
+  })
+
+  it('S3-15 avisa quando a categoria não tem regras na política', async () => {
+    const simulator: PolicySimulationService = { simulate: vi.fn().mockResolvedValue({ status: 'conforme', reasons: ['Despesa conforme a política'], warnings: [], violations: [], appliedRules: [], persisted: false }) }
+    const user = userEvent.setup(); renderWithAuth(<PolicySimulatorPage service={policyService} categories={categoryService} simulator={simulator} />)
+    await screen.findByRole('option', { name: 'Política ativa · v2 · ativa' })
+    await user.type(screen.getByLabelText('Valor em BRL'), '10,00'); await user.click(screen.getByRole('button', { name: 'Executar simulação' }))
+
+    expect(await screen.findByRole('heading', { name: 'Conforme' })).toBeInTheDocument()
+    expect(screen.getByText('Despesa conforme a política')).toBeInTheDocument()
+    expect(screen.getByText('Esta categoria não tem regras na política selecionada.')).toBeInTheDocument()
   })
 })

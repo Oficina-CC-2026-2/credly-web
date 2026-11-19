@@ -524,12 +524,6 @@
   font-size: 0.9em;
 }
 
-.session-access-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
-}
-
 .session-panel {
   padding: 22px;
   border: 1px solid rgb(22 115 74 / 20%);
@@ -537,9 +531,8 @@
   background: #f8fdf9;
 }
 
-.session-panel--blocked {
-  border-color: rgb(180 35 24 / 18%);
-  background: #fffafa;
+.session-panel + .session-panel {
+  margin-top: 18px;
 }
 
 .session-panel__header {
@@ -569,11 +562,6 @@
 .session-status-dot--allowed {
   background: var(--feedback-success);
   box-shadow: 0 0 0 4px rgb(22 115 74 / 11%);
-}
-
-.session-status-dot--blocked {
-  background: var(--feedback-error);
-  box-shadow: 0 0 0 4px rgb(180 35 24 / 10%);
 }
 
 .session-area-list,
@@ -738,7 +726,6 @@
   }
 
   .session-hero,
-  .session-access-grid,
   .session-permission-list {
     grid-template-columns: 1fr;
   }

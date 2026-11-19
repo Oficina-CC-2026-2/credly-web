@@ -1,6 +1,24 @@
 /* S5-09 · painel Kanban de aprovação. Usa os tokens de src/theme/tokens.css e
    reaproveita status-badge, confirm-dialog e panel-state de sprint3.css. */
 
+.approval-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.approval-period .field-group { min-width: 170px; }
+.approval-period .form-actions { margin: 0; }
+.approval-period .button { width: auto; margin-top: 0; }
+
+.approval-board__notice {
+  margin: 0 0 var(--space-4);
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
 .approval-board {
   display: grid;
   grid-template-columns: repeat(4, minmax(220px, 1fr));
@@ -134,7 +152,39 @@
   font-size: 0.85rem;
 }
 
+/* sprint3.css (.status-badge) carrega depois deste arquivo: seletor composto. */
+.approval-expenses .status-badge--analysis {
+  background: #eef0fd;
+  color: var(--brand-primary);
+}
+
+.approval-expenses__receipt { display: grid; justify-items: start; gap: 4px; }
+.approval-expenses__links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.82rem; }
+.approval-expenses__none { color: var(--text-secondary); font-size: 0.85rem; }
+.approval-expenses__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-primary);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.approval-expenses__link:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Foto da nota aberta sobre o detalhe da viagem. */
+.confirm-dialog.approval-receipt-preview { width: min(440px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; }
+.approval-receipt-preview__header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
+.confirm-dialog .approval-receipt-preview__header h3 { margin: 0; color: var(--brand-ink); font-size: 1rem; }
+.approval-receipt-preview__body { margin: var(--space-3) 0; text-align: center; }
+.approval-receipt-preview__body img { display: block; width: 100%; max-height: 400px; object-fit: contain; border: 1px solid #e5e7eb; border-radius: 8px; }
+.confirm-dialog .approval-receipt-preview__body p { margin: 0 0 var(--space-2); }
+.approval-receipt-preview__footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); color: var(--brand-ink); font-weight: 600; font-size: 0.9rem; }
+
 .confirm-dialog .approval-dialog__note { margin: 0 0 var(--space-4); color: var(--text-secondary); }
+.confirm-dialog .approval-dialog__receipts { margin: var(--space-4) 0 0; }
 
 .approval-reject-form { display: grid; gap: var(--space-3); }
 .approval-dialog .approval-reject-form .field-error { margin: 0; color: var(--feedback-error); }
@@ -227,7 +277,7 @@
 .approval-decision textarea { width: 100%; min-height: 100px; resize: vertical; margin-top: 8px; }
 .approval-decision .approval-actions { margin-top: 16px; }
 .approval-decision .approval-error { color: #a92a20; }
-.approval-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 24px 0; }
+.approval-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; margin: 24px 0; }
 .approval-metrics > div { display: grid; gap: 12px; padding: 24px; background: #fff; border: 1px solid #e3e6f0; border-radius: 14px; color: #536079; font-size: 13px; }
 .approval-metrics strong { font-size: 30px; color: var(--brand-ink); letter-spacing: -1px; }
 .approval-metrics small { font-size: 12px; line-height: 1.6; }

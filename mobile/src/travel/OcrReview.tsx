@@ -5,7 +5,8 @@ import type { ExpenseCategory, ExpenseService } from './expense-service'
 import type { CorrectedExpense, ExpenseOcr, OcrService } from './ocr-service'
 import { isProcessing, receiptStatus, RECEIPT_STATUS_COPY, type ReceiptStatus } from './receipt-status'
 import type { TripSummary } from './trip-service'
-import { Button, Page, message, styles, validIsoDate } from './ui'
+import { Button, Page, message, styles } from './ui'
+import { decimalFromDigits, formatBrlDigits, validIsoDate } from './expense-validation'
 
 const BADGE_STYLES: Record<ReceiptStatus, [object, object]> = {
   'sem-nota': [styles.badgeNeutral, styles.badgeNeutralText],
@@ -152,36 +153,37 @@ export function OcrReviewScreen({ expenseId, trip, ocr, expenses, onBack, onDone
   const [error, setError] = useState('')
   const [saved, setSaved] = useState<CorrectedExpense | null>(null)
 
-  async function load(active: () => boolean = () => true) {
+  const [attempt, setAttempt] = useState(0)
+
+  function reload() {
     setLoading(true)
     setError('')
-    try {
-      const [result, items] = await Promise.all([ocr.get(expenseId), expenses.listCategories()])
-      if (!active()) return
-      setData(result)
-      setCategories(items)
-      setForm(valuesFromSuggestion(result, items))
-    } catch (reason) {
-      if (active()) setError(message(reason))
-    } finally {
-      if (active()) setLoading(false)
-    }
+    setAttempt((value) => value + 1)
   }
 
+  // O estado inicial já é "carregando"; o efeito só altera estado quando a resposta chega.
   useEffect(() => {
     let active = true
-    void load(() => active)
+    Promise.all([ocr.get(expenseId), expenses.listCategories()])
+      .then(([result, items]) => {
+        if (!active) return
+        setData(result)
+        setCategories(items)
+        setForm(valuesFromSuggestion(result, items))
+      })
+      .catch((reason: unknown) => { if (active) setError(message(reason)) })
+      .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [expenseId, ocr, expenses])
+  }, [expenseId, ocr, expenses, attempt])
 
   const categoryName = (id: string | null | undefined) =>
     categories.find((category) => category.id === id)?.name ?? (id ? 'Categoria indisponível' : null)
 
   async function confirm() {
     if (saving || !data) return
-    const amount = Number(form.amountDigits || '0') / 100
+    const amount = decimalFromDigits(form.amountDigits)
     if (!form.categoryId) { setError('Selecione a categoria da despesa.'); return }
-    if (amount <= 0) { setError('Informe um valor maior que zero.'); return }
+    if (amount === null) { setError('Informe um valor maior que zero.'); return }
     if (!validIsoDate(form.expenseDate)) { setError('Informe uma data válida no formato AAAA-MM-DD.'); return }
     if (form.expenseDate < trip.start_date) {
       setError(`A data não pode ser anterior ao início da viagem (${trip.start_date}).`)
@@ -191,7 +193,7 @@ export function OcrReviewScreen({ expenseId, trip, ocr, expenses, onBack, onDone
     setError('')
     try {
       setSaved(await ocr.correct(expenseId, {
-        amount: amount.toFixed(2),
+        amount,
         categoryId: form.categoryId,
         expenseDate: form.expenseDate,
       }))
@@ -220,7 +222,6 @@ export function OcrReviewScreen({ expenseId, trip, ocr, expenses, onBack, onDone
     )
   }
 
-  const amountValue = Number(form.amountDigits || '0') / 100
   const status = data ? receiptStatus(data) : null
   const canEdit = status === 'revisar'
   const confidence = data?.extraction?.confidence
@@ -273,7 +274,7 @@ export function OcrReviewScreen({ expenseId, trip, ocr, expenses, onBack, onDone
               editable={!saving}
               onChangeText={(value) => setForm((current) => ({ ...current, amountDigits: value.replace(/\D/g, '').slice(0, 12) }))}
               style={styles.input}
-              value={amountValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+              value={formatBrlDigits(form.amountDigits)}
             />
             <Text style={styles.label}>Data da despesa (AAAA-MM-DD)</Text>
             <TextInput
@@ -302,7 +303,7 @@ export function OcrReviewScreen({ expenseId, trip, ocr, expenses, onBack, onDone
         {error ? (
           <View style={styles.notice}>
             <Text accessibilityLiveRegion="assertive" style={styles.error}>{error}</Text>
-            {!data ? <Button label="Tentar carregar novamente" onPress={() => void load()} secondary /> : null}
+            {!data ? <Button label="Tentar carregar novamente" onPress={reload} secondary /> : null}
           </View>
         ) : null}
       </Page>

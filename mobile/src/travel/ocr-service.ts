@@ -1,8 +1,11 @@
+import {
+  enumValues, type ApiExpenseOcr, type ApiOcrCorrected, type ApiOcrCorrection, type ApiOcrExtraction, type ApiOcrStatus,
+} from '../api/contract'
 import { MobileApiClient, mobileApiClient } from '../auth/api-client'
-import type { PolicyStatus } from './expense-service'
+import { isPolicyStatus, type PolicyStatus } from './expense-service'
 
-/** Estados da nota publicados pelo servidor (S5-03): `receipt.ocr_status`. */
-export type OcrStatus = 'pendente' | 'processando' | 'concluido' | 'falhou'
+/** Estados da nota publicados pelo servidor (ReceiptOcrStatus): `receipt.ocr_status`. */
+export type OcrStatus = ApiOcrStatus
 
 /** Sugestões normalizadas do OCR; campos não lidos chegam nulos. */
 export type OcrExtraction = {
@@ -40,35 +43,8 @@ export type CorrectedExpense = {
   policyReasons: string[]
 }
 
-type ExtractionResponse = {
-  amount?: string | number | null
-  category_id?: string | null
-  expense_date?: string | null
-  confidence?: string | number | null
-}
-
-type ExpenseOcrResponse = {
-  expense_id: string
-  amount: string | number
-  category_id: string
-  expense_date: string
-  status: string
-  ocr_status: string | null
-  extraction: ExtractionResponse | null
-}
-
-type ExpenseResponse = {
-  id: string
-  amount: string | number
-  category_id: string
-  expense_date: string
-  status: string
-  policy_status: string | null
-  policy_reasons: unknown
-}
-
-const OCR_STATUSES: OcrStatus[] = ['pendente', 'processando', 'concluido', 'falhou']
-const POLICY_STATUSES: PolicyStatus[] = ['conforme', 'alerta', 'violacao']
+// Exaustivo: um novo valor de `ReceiptOcrStatus` no backend quebra o typecheck até ser tratado aqui.
+const OCR_STATUSES = enumValues<OcrStatus>({ pendente: true, processando: true, concluido: true, falhou: true, erro: true })
 
 export function parseOcrStatus(value: unknown): OcrStatus | null {
   return OCR_STATUSES.includes(value as OcrStatus) ? value as OcrStatus : null
@@ -80,7 +56,7 @@ function parseConfidence(value: unknown): number | null {
   return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : null
 }
 
-function parseExtraction(value: ExtractionResponse | null | undefined): OcrExtraction | null {
+function parseExtraction(value: ApiOcrExtraction | null | undefined): OcrExtraction | null {
   if (!value || typeof value !== 'object') return null
   return {
     amount: value.amount === null || value.amount === undefined ? null : String(value.amount),
@@ -99,7 +75,7 @@ export class HttpOcrService implements OcrService {
   constructor(private readonly api: MobileApiClient = mobileApiClient) {}
 
   async get(expenseId: string): Promise<ExpenseOcr> {
-    const response = await this.api.request<ExpenseOcrResponse>(
+    const response = await this.api.request<ApiExpenseOcr>(
       `/expenses/${encodeURIComponent(expenseId)}/ocr`,
       { authenticated: true },
     )
@@ -118,23 +94,20 @@ export class HttpOcrService implements OcrService {
   }
 
   async correct(expenseId: string, input: OcrCorrectionInput): Promise<CorrectedExpense> {
-    const response = await this.api.request<ExpenseResponse>(
+    const body: ApiOcrCorrection = {
+      amount: input.amount,
+      category_id: input.categoryId,
+      expense_date: input.expenseDate,
+    }
+    const response = await this.api.request<ApiOcrCorrected>(
       `/expenses/${encodeURIComponent(expenseId)}/ocr`,
-      {
-        method: 'PATCH',
-        authenticated: true,
-        body: JSON.stringify({
-          amount: input.amount,
-          category_id: input.categoryId,
-          expense_date: input.expenseDate,
-        }),
-      },
+      { method: 'PATCH', authenticated: true, body: JSON.stringify(body) },
     )
     if (
       !response ||
       !response.id ||
       !response.status ||
-      (response.policy_status !== null && !POLICY_STATUSES.includes(response.policy_status as PolicyStatus)) ||
+      (response.policy_status !== null && !isPolicyStatus(response.policy_status)) ||
       !Array.isArray(response.policy_reasons) ||
       response.policy_reasons.some((reason) => typeof reason !== 'string')
     ) {
@@ -146,8 +119,8 @@ export class HttpOcrService implements OcrService {
       categoryId: response.category_id,
       expenseDate: response.expense_date,
       status: response.status,
-      policyStatus: response.policy_status as PolicyStatus | null,
-      policyReasons: response.policy_reasons as string[],
+      policyStatus: response.policy_status,
+      policyReasons: response.policy_reasons,
     }
   }
 }

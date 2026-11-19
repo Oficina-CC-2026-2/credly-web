@@ -7,6 +7,7 @@ import {
 } from 'react'
 import { resolvePermissions } from './access-control'
 import { AuthContext, type AuthContextValue } from './auth-context-definition'
+import { isTransientAuthError } from './services/auth-errors'
 import { authService } from './services/auth-service'
 import { tokenStore } from './services/token-store'
 import type { AuthUser } from './types/auth'
@@ -14,10 +15,13 @@ import type { AuthUser } from './types/auth'
 export function AuthProvider({ children }: PropsWithChildren) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [isLoading, setIsLoading] = useState(() => authService.hasSession())
+  const [sessionUnavailable, setSessionUnavailable] = useState(false)
+  const [sessionExpired, setSessionExpired] = useState(false)
 
   const refreshSession = useCallback(async (): Promise<AuthUser | null> => {
     if (!authService.hasSession()) {
       setUser(null)
+      setSessionUnavailable(false)
       setIsLoading(false)
       return null
     }
@@ -26,10 +30,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
     try {
       const currentUser = await authService.getCurrentUser()
       setUser(currentUser)
+      setSessionUnavailable(false)
       return currentUser
     } catch (error) {
-      tokenStore.clear()
-      setUser(null)
+      if (isTransientAuthError(error)) {
+        // Rede fora, timeout ou 5xx: o refresh token continua válido no servidor. Mantém
+        // os tokens e oferece tentar de novo em vez de mandar a pessoa digitar a senha.
+        setSessionUnavailable(true)
+      } else {
+        tokenStore.clear()
+        setUser(null)
+      }
       throw error
     } finally {
       setIsLoading(false)
@@ -37,8 +48,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [])
 
   useEffect(() => {
-    const unsubscribe = tokenStore.subscribeToClear(() => {
+    const unsubscribe = tokenStore.subscribeToClear((reason) => {
       setUser(null)
+      setSessionUnavailable(false)
+      // Só o servidor recusar a sessão conta como expirada; sair pelo botão ou trocar de
+      // conta não mostra o aviso no login.
+      setSessionExpired(reason === 'expired')
       setIsLoading(false)
     })
 
@@ -57,11 +72,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const login = useCallback<AuthContextValue['login']>(async (profile, credentials) => {
     const result = await authService.login(profile, credentials)
     setUser(result.user)
+    setSessionUnavailable(false)
+    setSessionExpired(false)
     return result.user
   }, [])
 
   const logout = useCallback(async () => {
     setUser(null)
+    setSessionExpired(false)
     setIsLoading(false)
     try { await authService.logout() } catch { /* a sessão local já foi encerrada */ }
   }, [])
@@ -97,6 +115,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
     permissionsSource: access.permissionsSource,
     isAuthenticated: user !== null,
     isLoading,
+    sessionUnavailable,
+    sessionExpired,
     login,
     logout,
     refreshSession,
@@ -108,6 +128,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
     hasPermission,
     hasRole,
     isLoading,
+    sessionUnavailable,
+    sessionExpired,
     login,
     logout,
     refreshSession,

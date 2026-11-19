@@ -1,465 +1,251 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '../../../components/auth/Button'
-import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
 import { useAuth } from '../../auth/use-auth'
+import { formatCurrency, formatDate, formatDuration, formatMonth } from '../../approvals/format'
 import { AppPageLayout } from '../../sprint3/components/AppPageLayout'
 import { userFacingError } from '../../sprint3/error-message'
-import {
-  analyticsService,
-  type AnalyticsService,
-} from '../services/analytics-service'
+import { ForecastPanel } from '../components/ForecastPanel'
+import { toDashboardView } from '../dashboard-view'
+import { analyticsService, type AnalyticsService } from '../services/analytics-service'
 import type { ManagerDashboardData } from '../types'
+import '../../approvals/approvals.css'
+import '../analytics.css'
 
-type ManagerDashboardPageProps = {
-  service?: AnalyticsService
+// Quantas viagens a fila mostra; o contador do painel traz o total.
+const QUEUE_LIMIT = 10
+
+type ManagerDashboardPageProps = { service?: AnalyticsService }
+
+type BarRow = { key: string; label: string; detail?: string; amount: string }
+
+// Barras de valor como tabela: leitores de tela leem os mesmos números do gráfico.
+function SpendingBars({ rows, caption, heading, empty }: { rows: BarRow[]; caption: string; heading: string; empty: string }) {
+  if (!rows.length) return <p className="approval-empty">{empty}</p>
+  const max = Math.max(1, ...rows.map((row) => Number(row.amount)))
+  return (
+    <table className="approval-chart-table">
+      <caption className="sr-only">{caption}</caption>
+      <thead><tr><th scope="col">{heading}</th><th scope="col">Valor</th></tr></thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key}>
+            <th scope="row">{row.label}{row.detail && <small className="analytics-detail">{row.detail}</small>}</th>
+            <td>
+              <strong>{formatCurrency(row.amount)}</strong>
+              <span className="approval-chart-track" aria-hidden="true"><span style={{ width: `${Number(row.amount) / max * 100}%` }} /></span>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
 }
 
-function toNum(value: string | number | undefined): number {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : 0
-  if (typeof value === 'string') {
-    const parsed = Number(value)
-    return Number.isFinite(parsed) ? parsed : 0
-  }
-  return 0
-}
+const expenses = (count: number | null) => (count == null ? undefined : `${count} ${count === 1 ? 'despesa' : 'despesas'}`)
 
-function formatBrl(value: string | number): string {
-  return toNum(value).toLocaleString('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  })
-}
-
-function formatMonthLabel(monthIso: string): string {
-  const [year, month] = monthIso.split('-')
-  if (!year || !month) return monthIso
-  return `${month}/${year}`
-}
-
-function formatDateBr(dateIso: string | null): string {
-  if (!dateIso) return '—'
-  const clean = dateIso.slice(0, 10)
-  const [year, month, day] = clean.split('-')
-  return year && month && day ? `${day}/${month}/${year}` : dateIso
-}
-
-export function ManagerDashboardPage({
-  service = analyticsService,
-}: ManagerDashboardPageProps) {
+// Gestor (admin e financeiro): gastos, fila de aprovação e previsão num painel só.
+// Só o admin decide e recalcula a previsão (a API devolve 403 para os demais);
+// o financeiro apenas lê o painel, sem atalhos de revisão nem o botão de recálculo.
+export function ManagerDashboardPage({ service = analyticsService }: ManagerDashboardPageProps) {
   const { user, tenant } = useAuth()
-  const [dashboard, setDashboard] = useState<ManagerDashboardData | null>(null)
-  const [selectedCategory, setSelectedCategory] = useState<string>('ALL')
+  const canDecide = user?.role === 'admin'
+  const canRecalculate = user?.role === 'admin'
+  const tenantId = user?.tenantId
+  const [data, setData] = useState<ManagerDashboardData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [recalculating, setRecalculating] = useState(false)
   const [error, setError] = useState('')
+  const [recalculating, setRecalculating] = useState(false)
+  const [recalcError, setRecalcError] = useState('')
   const [feedback, setFeedback] = useState('')
+  const [start, setStart] = useState('')
+  const [end, setEnd] = useState('')
+  const [query, setQuery] = useState({ from: '', to: '', attempt: 0 })
+  const invalid = Boolean(start && end && start > end)
+  const customPeriod = Boolean(query.from || query.to)
 
-  const loadDashboard = useCallback(async () => {
+  // O estado inicial já é "carregando"; o efeito só altera estado quando a resposta chega.
+  useEffect(() => {
+    let active = true
+    service.getDashboard({ from: query.from, to: query.to }, tenantId)
+      .then((value) => { if (active) { setData(value); setError('') } })
+      .catch((failure: unknown) => { if (active) { setData(null); setError(userFacingError(failure)) } })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [service, tenantId, query])
+
+  function load(from: string, to: string) {
     setLoading(true)
     setError('')
-    try {
-      const data = await service.getDashboard(user?.tenantId)
-      setDashboard(data)
-    } catch (err) {
-      setError(userFacingError(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [service, user?.tenantId])
+    setFeedback('')
+    setQuery((current) => ({ from, to, attempt: current.attempt + 1 }))
+  }
 
-  useEffect(() => {
-    void loadDashboard()
-  }, [loadDashboard])
+  function apply() {
+    if (invalid || loading) return
+    load(start, end)
+  }
 
-  async function handleRecalculate() {
+  function clearPeriod() {
+    setStart('')
+    setEnd('')
+    load('', '')
+  }
+
+  async function recalculate() {
     setRecalculating(true)
-    setError('')
+    setRecalcError('')
     setFeedback('')
     try {
-      const updated = await service.recalculateForecasts(user?.tenantId)
-      setDashboard(updated)
+      const updated = await service.recalculateForecasts(tenantId)
+      // A resposta do recálculo é da janela móvel; num período escolhido, recarrega o período.
+      if (customPeriod) load(query.from, query.to)
+      else setData(updated)
       setFeedback('Previsão por categoria recalculada com média móvel ponderada.')
-    } catch (err) {
-      setError(userFacingError(err))
+    } catch (failure) {
+      setRecalcError(userFacingError(failure))
     } finally {
       setRecalculating(false)
     }
   }
 
-  const nextMonthTotalForecast = useMemo(() => {
-    if (!dashboard) return 0
-    return dashboard.forecast_by_category.reduce(
-      (sum, item) => sum + toNum(item.next_month_predicted_amount),
-      0,
-    )
-  }, [dashboard])
-
-  const chartSeries = useMemo(() => {
-    if (!dashboard) return []
-    const historicalPoints = dashboard.spending_by_month.map((m) => {
-      const val =
-        selectedCategory === 'ALL'
-          ? toNum(m.total_amount)
-          : toNum(
-              m.by_category.find((c) => c.category_name === selectedCategory)
-                ?.total_amount,
-            )
-      return {
-        month: m.month,
-        label: formatMonthLabel(m.month),
-        amount: val,
-        kind: 'historical' as const,
-      }
-    })
-
-    const forecastMonthsMap = new Map<string, number>()
-    for (const cat of dashboard.forecast_by_category) {
-      if (selectedCategory !== 'ALL' && cat.category_name !== selectedCategory) {
-        continue
-      }
-      for (const pred of cat.predictions) {
-        forecastMonthsMap.set(
-          pred.month,
-          (forecastMonthsMap.get(pred.month) ?? 0) + toNum(pred.predicted_amount),
-        )
-      }
-    }
-
-    const forecastPoints = Array.from(forecastMonthsMap.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([month, amount]) => ({
-        month,
-        label: `${formatMonthLabel(month)} (Prev.)`,
-        amount: Math.round(amount * 100) / 100,
-        kind: 'forecast' as const,
-      }))
-
-    return [...historicalPoints, ...forecastPoints]
-  }, [dashboard, selectedCategory])
-
-  const maxChartAmount = useMemo(() => {
-    const maxVal = chartSeries.reduce((acc, p) => Math.max(acc, p.amount), 0)
-    return maxVal > 0 ? maxVal : 1
-  }, [chartSeries])
+  const view = useMemo(() => (data ? toDashboardView(data) : null), [data])
+  const average = view?.averageApprovalSeconds
+  const queue = view?.pendingTrips.slice(0, QUEUE_LIMIT) ?? []
+  const approvalMonths = view?.approvalByMonth.filter((item) => item.decided_trips > 0) ?? []
 
   return (
     <AppPageLayout
-      eyebrow="Analytics & Módulo Preditivo · S6-06"
-      title="Dashboard do Gestor e Previsão de Gastos"
-      description="Acompanhe os gastos de viagens por categoria e por mês, o fluxo de aprovação do seu tenant e a projeção futura calculada com média móvel ponderada."
-      actions={
-        <Button
-          type="button"
-          variant="secondary"
-          loading={recalculating}
-          onClick={() => void handleRecalculate()}
-        >
-          Recalcular previsão
-        </Button>
-      }
+      eyebrow="Dashboard do gestor"
+      title="Gastos do seu time"
+      description="Acompanhe os gastos por categoria e por mês, as solicitações que precisam da sua atenção e a previsão dos próximos meses."
+      actions={<>
+        {canDecide && <Link className="approval-open" to="/app/admin/aprovacoes">Ir para aprovações →</Link>}
+        {canRecalculate && <Button type="button" variant="secondary" loading={recalculating} onClick={() => void recalculate()}>Recalcular previsão</Button>}
+      </>}
     >
-      {error && <FeedbackMessage tone="error">{error}</FeedbackMessage>}
-      {feedback && <FeedbackMessage tone="success">{feedback}</FeedbackMessage>}
-
-      {dashboard?.usingDemoFallback && (
-        <aside className="demo-mode-notice" aria-label="Modo de demonstração S6-05">
-          Exibindo dados de demonstração do tenant{' '}
-          <strong>{tenant?.name || dashboard.tenant_id}</strong> (6 meses de viagens
-          encerradas e aprovadas — S6-05).
+      {data?.usingDemoFallback && (
+        <aside className="demo-mode-notice" aria-label="Modo de demonstração">
+          Exibindo dados de demonstração do tenant <strong>{tenant?.name || data.tenant_id}</strong>.
         </aside>
       )}
+      {/* Sem suporte a type="month" (ex.: Safari desktop) o campo vira texto; pattern guia o formato. */}
+      <form className="approval-toolbar" onSubmit={(event) => { event.preventDefault(); apply() }}>
+        <label>Do mês<input type="month" placeholder="AAAA-MM" pattern="\d{4}-\d{2}" value={start} max={end || undefined} onChange={(event) => setStart(event.target.value)} /></label>
+        <label>Até o mês<input type="month" placeholder="AAAA-MM" pattern="\d{4}-\d{2}" value={end} min={start || undefined} onChange={(event) => setEnd(event.target.value)} /></label>
+        {customPeriod && <button type="button" className="approval-text-button" onClick={clearPeriod}>Voltar aos últimos 6 meses</button>}
+        <Button type="submit" variant="secondary" disabled={invalid} aria-disabled={loading}>Atualizar dados</Button>
+      </form>
+      {invalid && <p role="alert" className="approval-error">O mês final deve ser igual ou posterior ao inicial.</p>}
+      {recalcError && <p role="alert" className="approval-error">{recalcError}</p>}
+      {feedback && <p role="status" className="approval-success">{feedback}</p>}
 
-      {loading && !dashboard ? (
-        <section className="s3-card" aria-busy="true">
-          <p className="s3-empty">Carregando indicadores do dashboard...</p>
-        </section>
-      ) : dashboard ? (
-        <div className="s3-stack">
-          {/* KPIs principais (S6-06 + Preditivo) */}
-          <div className="s3-grid s3-grid-2" aria-label="Indicadores principais">
-            <section className="s3-card">
-              <p className="s3-eyebrow">Gasto acumulado (6 meses)</p>
-              <h2 className="s3-section-title" data-testid="kpi-total-spent">
-                {formatBrl(dashboard.total_spent)}
-              </h2>
-              <p className="s3-muted">
-                {dashboard.approved_trips_count} viagens encerradas e aprovadas no
-                tenant
-              </p>
-            </section>
-
-            <section className="s3-card">
-              <p className="s3-eyebrow">Previsão para o próximo mês (MMP)</p>
-              <h2 className="s3-section-title" data-testid="kpi-next-month-forecast">
-                {formatBrl(nextMonthTotalForecast)}
-              </h2>
-              <p className="s3-muted">
-                Média móvel ponderada calculada pelo job do Celery Beat
-              </p>
-            </section>
-
-            <section className="s3-card">
-              <p className="s3-eyebrow">Viagens aguardando aprovação</p>
-              <h2 className="s3-section-title" data-testid="kpi-pending-approvals">
-                {dashboard.pending_approval_count}
-              </h2>
-              <p className="s3-muted">
-                Viagens encerradas pendentes de revisão do gestor
-              </p>
-            </section>
-
-            <section className="s3-card">
-              <p className="s3-eyebrow">Tempo médio de aprovação</p>
-              <h2 className="s3-section-title" data-testid="kpi-avg-approval-time">
-                {dashboard.average_approval_time_hours}h
-              </h2>
-              <p className="s3-muted">
-                Média entre o encerramento da viagem e a aprovação final
-              </p>
-            </section>
+      {loading && !view ? <p role="status" className="approval-empty">Consolidando os gastos do seu time…</p> : error ? (
+        <div role="alert" className="approval-error"><p>{error}</p><Button onClick={() => load(query.from, query.to)}>Tentar novamente</Button></div>
+      ) : data && view && <>
+        {view.period && <p className="approval-period" role="status">Período: {formatMonth(view.period.start)} a {formatMonth(view.period.end)}{loading ? ' · atualizando…' : ''}</p>}
+        <div className="approval-metrics">
+          <div>
+            <span>Gastos no período</span>
+            <strong>{formatCurrency(view.amount)}</strong>
+            <small>
+              {view.expenseCount == null ? '' : `${view.expenseCount} despesas · `}
+              {customPeriod ? 'sem despesas ou viagens rejeitadas' : 'só viagens aprovadas'}
+            </small>
           </div>
-
-          {/* Gráfico de Previsão por Categoria com Média Móvel Ponderada */}
-          <section
-            className="s3-card"
-            aria-labelledby="predictive-chart-heading"
-            data-testid="predictive-forecast-chart"
-          >
-            <div className="s3-row-between">
-              <div>
-                <p className="s3-eyebrow">Módulo Preditivo · Celery Beat + Postgres</p>
-                <h2 id="predictive-chart-heading" className="s3-section-title">
-                  Gráfico de Histórico vs. Previsão por Categoria (Média Móvel Ponderada)
-                </h2>
-              </div>
-              <label className="s3-inline-field">
-                <span className="s3-muted">Filtrar categoria:</span>{' '}
-                <select
-                  aria-label="Filtrar categoria do gráfico preditivo"
-                  value={selectedCategory}
-                  onChange={(e) => setSelectedCategory(e.target.value)}
-                >
-                  <option value="ALL">Todas as categorias</option>
-                  {dashboard.forecast_by_category.map((cat) => (
-                    <option key={cat.category_id} value={cat.category_name}>
-                      {cat.category_name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+          <div>
+            <span>Aguardando aprovação</span>
+            <strong>{view.pendingCount}</strong>
+            <small>{view.pendingAmount == null ? 'Viagens encerradas pendentes de revisão' : `${formatCurrency(view.pendingAmount)} na fila atual · todos os períodos`}</small>
+          </div>
+          <div>
+            <span>Tempo médio de aprovação</span>
+            <strong>{average == null ? '—' : formatDuration(average)}</strong>
+            <small>
+              {view.decidedTrips
+                ? `Do envio à decisão · ${view.decidedTrips} ${customPeriod ? 'viagens decididas no período' : 'viagens aprovadas'}`
+                : `Nenhuma viagem ${customPeriod ? 'decidida no período' : 'aprovada'}.`}
+            </small>
+          </div>
+          {view.nextMonthForecast != null && (
+            <div>
+              <span>Previsão do próximo mês</span>
+              <strong>{formatCurrency(view.nextMonthForecast)}</strong>
+              <small>Soma da previsão de todas as categorias</small>
             </div>
+          )}
+        </div>
 
-            <svg
-              role="img"
-              aria-label="Gráfico de barras de gastos mensais e previsão por média móvel ponderada"
-              viewBox="0 0 760 220"
-              style={{ width: '100%', height: '220px', marginTop: '1rem' }}
-            >
-              {chartSeries.map((point, index) => {
-                const slotWidth = 720 / Math.max(chartSeries.length, 1)
-                const barWidth = Math.min(48, slotWidth * 0.65)
-                const x = 24 + index * slotWidth + (slotWidth - barWidth) / 2
-                const barHeight = Math.max(
-                  6,
-                  Math.round((point.amount / maxChartAmount) * 140),
-                )
-                const y = 165 - barHeight
-                const isForecast = point.kind === 'forecast'
-                return (
-                  <g key={point.month}>
-                    <rect
-                      x={x}
-                      y={y}
-                      width={barWidth}
-                      height={barHeight}
-                      rx={6}
-                      fill={isForecast ? '#0284c7' : '#0f766e'}
-                      opacity={isForecast ? 0.88 : 1}
-                    />
-                    <text
-                      x={x + barWidth / 2}
-                      y={y - 6}
-                      textAnchor="middle"
-                      fontSize="10"
-                      fill="#0f172a"
-                    >
-                      {formatBrl(point.amount)}
-                    </text>
-                    <text
-                      x={x + barWidth / 2}
-                      y={186}
-                      textAnchor="middle"
-                      fontSize="10"
-                      fontWeight={isForecast ? '700' : '500'}
-                      fill={isForecast ? '#0369a1' : '#334155'}
-                    >
-                      {point.label}
-                    </text>
-                  </g>
-                )
-              })}
-            </svg>
+        {view.forecastByCategory.length ? <ForecastPanel data={data} view={view} /> : (
+          <p className="approval-note" role="status">
+            {customPeriod
+              ? 'A previsão usa os últimos 6 meses e não acompanha o período escolhido. Use "Voltar aos últimos 6 meses" para vê-la.'
+              : 'Ainda não há previsão: nenhuma categoria com gastos aprovados nos últimos 6 meses.'}
+          </p>
+        )}
 
-            <div className="s3-table-wrap" style={{ marginTop: '1rem' }}>
-              <table className="s3-table" aria-label="Previsão de gastos por categoria">
-                <thead>
-                  <tr>
-                    <th>Categoria</th>
-                    <th>Média histórica (6m)</th>
-                    <th>Próximo mês (MMP)</th>
-                    <th>Projeção trimestral (próximos 3 meses)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dashboard.forecast_by_category.map((cat) => (
-                    <tr key={cat.category_id}>
-                      <td>
-                        <strong>{cat.category_name}</strong>
-                      </td>
-                      <td>{formatBrl(cat.historical_monthly_average)}</td>
-                      <td>
-                        <span className="s3-badge s3-badge-active">
-                          {formatBrl(cat.next_month_predicted_amount)}
-                        </span>
-                      </td>
-                      <td>
-                        {cat.predictions
-                          .map(
-                            (p) =>
-                              `${formatMonthLabel(p.month)}: ${formatBrl(p.predicted_amount)}`,
-                          )
-                          .join(' · ')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+        <div className="approval-dashboard-grid">
+          <section className="approval-chart">
+            <h2>Gastos por categoria</h2>
+            <p>Distribuição das despesas no período selecionado.</p>
+            <SpendingBars
+              caption="Gastos por categoria" heading="Categoria" empty="Nenhuma despesa neste período."
+              rows={view.categories.map((item) => ({
+                key: item.id,
+                label: item.label,
+                detail: [`${item.share.toLocaleString('pt-BR')}% do total`, expenses(item.expenseCount)].filter(Boolean).join(' · '),
+                amount: item.amount,
+              }))}
+            />
           </section>
-
-          {/* S6-06: Gastos por Categoria e por Mês */}
-          <div className="s3-grid s3-grid-2">
-            <section className="s3-card" aria-labelledby="spending-by-cat-heading">
-              <p className="s3-eyebrow">Distribuição acumulada</p>
-              <h2 id="spending-by-cat-heading" className="s3-section-title">
-                Gastos por Categoria
-              </h2>
-              <div className="s3-stack" style={{ marginTop: '0.75rem' }}>
-                {dashboard.spending_by_category.map((cat) => (
-                  <div key={cat.category_id} className="s3-card-Compact">
-                    <div className="s3-row-between">
-                      <strong>{cat.category_name}</strong>
-                      <span>
-                        {formatBrl(cat.total_amount)} ({cat.percentage}%)
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        height: '8px',
-                        background: '#e2e8f0',
-                        borderRadius: '999px',
-                        overflow: 'hidden',
-                        marginTop: '0.35rem',
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: `${Math.min(100, Math.max(cat.percentage, 2))}%`,
-                          height: '100%',
-                          background: '#0f766e',
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section className="s3-card" aria-labelledby="spending-by-month-heading">
-              <p className="s3-eyebrow">Série histórica (6 meses)</p>
-              <h2 id="spending-by-month-heading" className="s3-section-title">
-                Gastos por Mês
-              </h2>
-              <div className="s3-table-wrap" style={{ marginTop: '0.75rem' }}>
-                <table className="s3-table" aria-label="Gastos por mês">
-                  <thead>
-                    <tr>
-                      <th>Mês</th>
-                      <th>Total no mês</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dashboard.spending_by_month.map((item) => (
-                      <tr key={item.month}>
-                        <td>{formatMonthLabel(item.month)}</td>
-                        <td>
-                          <strong>{formatBrl(item.total_amount)}</strong>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </div>
-
-          {/* S6-06: Viagens aguardando aprovação */}
-          <section className="s3-card" aria-labelledby="pending-trips-heading">
-            <div className="s3-row-between">
-              <div>
-                <p className="s3-eyebrow">Fluxo de aprovação · S6-06</p>
-                <h2 id="pending-trips-heading" className="s3-section-title">
-                  Viagens Aguardando Aprovação ({dashboard.pending_approval_count})
-                </h2>
-              </div>
-              <span className="s3-badge s3-badge-pending">
-                Tempo médio de aprovação: {dashboard.average_approval_time_hours}h
-              </span>
-            </div>
-
-            {dashboard.pending_approval_trips.length === 0 ? (
-              <p className="s3-empty">
-                Nenhuma viagem aguardando aprovação neste momento.
-              </p>
-            ) : (
-              <div className="s3-table-wrap" style={{ marginTop: '0.75rem' }}>
-                <table
-                  className="s3-table"
-                  aria-label="Viagens aguardando aprovação"
-                >
-                  <thead>
-                    <tr>
-                      <th>Colaborador</th>
-                      <th>Cidade / Destino</th>
-                      <th>Período</th>
-                      <th>Despesas</th>
-                      <th>Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dashboard.pending_approval_trips.map((trip) => (
-                      <tr key={trip.trip_id}>
-                        <td>{trip.user_name}</td>
-                        <td>
-                          <strong>{trip.origin_city}</strong>
-                        </td>
-                        <td>
-                          {formatDateBr(trip.start_date)} até{' '}
-                          {formatDateBr(trip.end_date)}
-                        </td>
-                        <td>{trip.expense_count} itens</td>
-                        <td>
-                          <strong>{formatBrl(trip.total_amount)}</strong>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+          <section className="approval-chart">
+            <h2>Gastos por mês</h2>
+            <p>Valores agrupados pela data de cada despesa.</p>
+            <SpendingBars
+              caption="Gastos por mês" heading="Mês" empty="Nenhuma despesa neste período."
+              rows={view.months.map((item) => ({ key: item.month, label: formatMonth(item.month), detail: expenses(item.expenseCount), amount: item.amount }))}
+            />
           </section>
         </div>
-      ) : null}
+
+        {approvalMonths.length > 0 && (
+          <section className="approval-chart analytics-section" aria-labelledby="approval-by-month">
+            <h2 id="approval-by-month">Tempo de aprovação por mês</h2>
+            <p>Do envio à decisão, pelo mês em que a viagem foi decidida.</p>
+            <table className="analytics-table">
+              <thead><tr><th scope="col">Mês</th><th scope="col">Tempo médio</th><th scope="col">Viagens decididas</th></tr></thead>
+              <tbody>
+                {approvalMonths.map((item) => (
+                  <tr key={item.month}>
+                    <th scope="row">{formatMonth(item.month)}</th>
+                    <td>{item.average_seconds == null ? '—' : formatDuration(item.average_seconds)}</td>
+                    <td>{item.decided_trips}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        <section className="approval-chart approval-queue" aria-labelledby="oldest-pending">
+          <h2 id="oldest-pending">Há mais tempo na fila</h2>
+          <p>Viagens aguardando aprovação, das mais antigas para as mais recentes.</p>
+          {queue.length ? <ul>{queue.map((trip) => (
+            <li key={trip.id}>
+              <div>
+                <strong>{trip.userName}</strong>
+                <span>{[trip.originCity, trip.endDate ? `encerrada em ${formatDate(trip.endDate)}` : null, expenses(trip.expenseCount)].filter(Boolean).join(' · ')}</span>
+              </div>
+              <div>
+                <strong>{formatCurrency(trip.amount)}</strong>
+                <span>{trip.waitingSeconds == null ? 'Envio sem data registrada' : `Aguardando há ${formatDuration(trip.waitingSeconds)}`}</span>
+              </div>
+              {canDecide && <Link className="approval-open" to={`/app/admin/aprovacoes/${trip.id}`} aria-label={`Revisar viagem de ${trip.userName}`}>Revisar →</Link>}
+            </li>
+          ))}</ul> : <p className="approval-empty">Nenhuma viagem aguardando aprovação.</p>}
+          {view.pendingCount > queue.length && queue.length > 0 && <p>Mostrando as {queue.length} mais antigas de {view.pendingCount}.</p>}
+        </section>
+      </>}
     </AppPageLayout>
   )
 }

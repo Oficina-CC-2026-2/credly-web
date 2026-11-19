@@ -12,8 +12,10 @@ type PolicyRuleGroupsProps = {
 
 function formatMoney(value: string | null, unit: string) {
   if (value === null) return 'Não se aplica'
-  const parsed = Number(value)
-  if (!Number.isFinite(parsed)) return `${value} ${unit}`
+  const text = value.trim()
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return '—'
+  const parsed = Number(text)
+  if (!Number.isFinite(parsed)) return '—'
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: unit,

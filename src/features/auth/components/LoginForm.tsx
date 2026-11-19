@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
 import { FormField } from '../../../components/auth/FormField'
@@ -7,8 +7,13 @@ import { MailIcon, ShieldIcon } from '../../../components/auth/icons'
 import { PasswordField } from '../../../components/auth/PasswordField'
 import { useAuth } from '../use-auth'
 import { authFeatureFlags, authProfileConfig } from '../config'
-import { ApiError, ApiUnavailableError, InvalidCredentialsError } from '../services/auth-errors'
-import { roleHomePath } from '../role-routing'
+import {
+  ApiError,
+  ApiUnavailableError,
+  InvalidCredentialsError,
+  SESSION_EXPIRED_MESSAGE,
+} from '../services/auth-errors'
+import { roleHomePath, SESSION_EXPIRED_REASON } from '../role-routing'
 import type { AuthProfile } from '../types/auth'
 import { validateLogin, type LoginErrors } from '../validation'
 
@@ -18,6 +23,7 @@ type LoginFormProps = {
 
 export function LoginForm({ profile }: LoginFormProps) {
   const navigate = useNavigate()
+  const location = useLocation()
   const { login } = useAuth()
   const emailRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
@@ -28,7 +34,10 @@ export function LoginForm({ profile }: LoginFormProps) {
   const [showTenantCnpj, setShowTenantCnpj] = useState(false)
   const [rememberMe, setRememberMe] = useState(false)
   const [errors, setErrors] = useState<LoginErrors>({})
-  const [feedback, setFeedback] = useState('')
+  // Uma rota protegida que perdeu a sessão manda para cá com o motivo no estado da navegação.
+  const [feedback, setFeedback] = useState(() => (
+    (location.state as { reason?: string } | null)?.reason === SESSION_EXPIRED_REASON ? SESSION_EXPIRED_MESSAGE : ''
+  ))
   const [submitting, setSubmitting] = useState(false)
 
   const clearFieldError = (field: keyof LoginErrors) => {
@@ -61,7 +70,7 @@ export function LoginForm({ profile }: LoginFormProps) {
 
     setSubmitting(true)
     try {
-      const user = await login(profile, { email, password, tenantCnpj: tenantCnpj || undefined })
+      const user = await login(profile, { email, password, tenantCnpj: tenantCnpj || undefined, rememberMe })
       navigate(roleHomePath(user.role), { replace: true })
     } catch (error) {
       if (error instanceof InvalidCredentialsError) setFeedback(error.message)
@@ -156,11 +165,11 @@ export function LoginForm({ profile }: LoginFormProps) {
         </Link>
       </div>
 
-      {rememberMe ? (
-        <p className="session-note" role="status">
-          Por segurança, esta versão mantém a sessão somente enquanto esta aba estiver aberta.
-        </p>
-      ) : null}
+      <p className="session-note" role="status">
+        {rememberMe
+          ? 'A sessão será mantida neste navegador por até 7 dias. Marque só em um computador seu.'
+          : 'A sessão será mantida somente enquanto esta aba estiver aberta.'}
+      </p>
 
       <FeedbackMessage tone="error">{feedback}</FeedbackMessage>
 

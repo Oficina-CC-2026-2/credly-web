@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCurrency, formatDate, formatPeriod } from './format'
+import { formatCurrency, formatDate, formatDuration, formatInstant, formatMonth, formatPeriod } from './format'
 
 // Intl usa espaço não separável depois de "R$".
 const plain = (text: string) => text.replace(/\u00a0/g, ' ')
@@ -18,5 +18,38 @@ describe('S5-09 · formatação', () => {
   it('valores decimais da API viram reais', () => {
     expect(plain(formatCurrency('1450.00'))).toBe('R$ 1.450,00')
     expect(plain(formatCurrency('75.5'))).toBe('R$ 75,50')
+  })
+
+  it('mostra traço para valor ausente ou inválido', () => {
+    expect(formatCurrency(null)).toBe('—')
+    expect(formatCurrency('abc')).toBe('—')
+    expect(formatCurrency('1e3')).toBe('—')
+  })
+
+  it('timestamp ISO usa só a data e o mês vira MM/AAAA', () => {
+    expect(formatDate('2026-11-03T10:00:00Z')).toBe('03/11/2026')
+    expect(formatMonth('2026-11')).toBe('11/2026')
+  })
+
+  it('instante ISO em UTC vira data e hora no fuso de Brasília', () => {
+    expect(formatInstant('2026-11-05T03:00:00Z')).toMatch(/^05\/11\/2026,? 00:00$/)
+    expect(formatInstant('2026-11-30T23:30:00Z')).toMatch(/^30\/11\/2026,? 20:30$/)
+  })
+
+  // Regressão (revisão M4): formatDate corta o texto e, aplicada a um instante, mostrava o
+  // dia UTC, que à noite em Brasília é o dia seguinte. Instantes usam formatInstant.
+  it('um instante de 22:30 em Brasília mostra o dia de Brasília, não o dia UTC', () => {
+    const instant = '2026-11-20T01:30:00Z'
+
+    expect(formatDate(instant)).toBe('20/11/2026')
+    expect(formatInstant(instant)).toMatch(/^19\/11\/2026,? 22:30$/)
+  })
+
+  it('formata o tempo de aprovação em minutos, horas ou dias', () => {
+    expect(formatDuration(30)).toBe('1 min')
+    expect(formatDuration(1800)).toBe('30 min')
+    expect(formatDuration(5400)).toBe('1,5 h')
+    expect(formatDuration(42000)).toBe('11,7 h')
+    expect(formatDuration(3 * 86400)).toBe('3 dias')
   })
 })

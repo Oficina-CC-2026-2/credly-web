@@ -3,23 +3,28 @@ import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { periodDashboard, windowDashboard } from '../analytics/dashboard-fixtures'
+import { ManagerDashboardPage } from '../analytics/screens/ManagerDashboardPage'
+import { analyticsService } from '../analytics/services/analytics-service'
 import { LoginScreen } from '../auth/screens/LoginScreen'
-import { ApprovalBoard } from './ApprovalBoard'
-import { ManagerDashboard } from './ManagerDashboard'
-import { approvalService, type TripDetail } from './service'
+import { ApprovalBoardPage } from './screens/ApprovalBoardPage'
+import type { ApprovalBoardService } from './services/approval-service'
+import type { Trip } from './types'
 
-vi.mock('../auth/use-auth', () => ({ useAuth: () => ({ user: { id: 'admin', role: 'admin' }, logout: vi.fn(), login: vi.fn() }) }))
-const trip: TripDetail = { id: 't1', user_id: 'person', origin_city: 'Recife', start_date: '2026-11-01', end_date: '2026-11-02', status: 'aguardando_aprovacao', expenses: [], totals_by_category: [], total: '0.00' }
+vi.mock('../auth/use-auth', () => ({ useAuth: () => ({ user: { id: 'admin', role: 'admin', tenantId: 'tenant-1' }, logout: vi.fn(), login: vi.fn() }) }))
+const trip: Trip = { id: 't1', tenantId: 'tenant-1', userId: 'person', originCity: 'Recife', startDate: '2026-11-01', endDate: '2026-11-02', status: 'aguardando_aprovacao' }
+const boardService = {
+  listTrips: vi.fn<ApprovalBoardService['listTrips']>(),
+  listTeamMembers: vi.fn<ApprovalBoardService['listTeamMembers']>(),
+  getTripDetail: vi.fn<ApprovalBoardService['getTripDetail']>(),
+  approveTrip: vi.fn<ApprovalBoardService['approveTrip']>(),
+  rejectTrip: vi.fn<ApprovalBoardService['rejectTrip']>(),
+  readReceiptUrl: vi.fn<ApprovalBoardService['readReceiptUrl']>(),
+} as unknown as ApprovalBoardService
 beforeEach(() => {
-  vi.spyOn(approvalService, 'list').mockResolvedValue([trip])
-  vi.spyOn(approvalService, 'details').mockResolvedValue([trip])
-  vi.spyOn(approvalService, 'people').mockResolvedValue([{ id: 'person', name: 'Pessoa Teste' }])
-  vi.spyOn(approvalService, 'dashboard').mockResolvedValue({
-    period: { start: '2026-06', end: '2026-11', timezone: 'America/Sao_Paulo' }, currency: 'BRL', amount: '0.00', expense_count: 0,
-    by_category: [], by_month: [{ month: '2026-11', amount: '0.00', expense_count: 0 }],
-    pending_approval: { count: 1, amount: '0.00', oldest: [{ trip_id: 't1', user_name: 'Pessoa Teste', origin_city: 'Recife', end_date: '2026-11-02', submitted_at: '2026-11-03T10:00:00Z', waiting_seconds: 7200, amount: '0.00' }] },
-    approval_time: { average_seconds: null, decided_trips: 0, by_month: [] },
-  })
+  vi.mocked(boardService.listTrips).mockReset().mockResolvedValue([trip])
+  vi.mocked(boardService.listTeamMembers).mockReset().mockResolvedValue([{ id: 'person', name: 'Pessoa Teste' }])
+  vi.spyOn(analyticsService, 'getDashboard').mockResolvedValue(windowDashboard)
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -42,13 +47,20 @@ describe('S6-14 acessibilidade das telas principais', () => {
     await audit()
   })
   it('Kanban expõe etapas e cartões para leitores de tela', async () => {
-    render(<MemoryRouter><ApprovalBoard /></MemoryRouter>)
+    render(<MemoryRouter><ApprovalBoardPage service={boardService} storage={null} /></MemoryRouter>)
     await screen.findByRole('region', { name: 'Aguardando' })
     await audit()
   })
   it('dashboard expõe gráficos como tabelas acessíveis', async () => {
-    render(<MemoryRouter><ManagerDashboard /></MemoryRouter>)
-    await screen.findByText('0 despesas · sem despesas ou viagens rejeitadas')
+    render(<MemoryRouter><ManagerDashboardPage /></MemoryRouter>)
+    await screen.findByRole('region', { name: 'Há mais tempo na fila' })
+    expect(screen.getByRole('table', { name: 'Previsão de gastos por categoria' })).toBeInTheDocument()
+    await audit()
+  })
+  it('dashboard de um período fechado também passa na auditoria', async () => {
+    vi.mocked(analyticsService.getDashboard).mockResolvedValue(periodDashboard)
+    render(<MemoryRouter><ManagerDashboardPage /></MemoryRouter>)
+    await screen.findByRole('region', { name: 'Tempo de aprovação por mês' })
     await audit()
   })
   it('paleta de texto e estados tem contraste mínimo de 4,5:1', () => {
@@ -75,12 +87,12 @@ describe('S6-14 acessibilidade das telas principais', () => {
     const { unmount } = render(<MemoryRouter><LoginScreen profile="adminFinance" /></MemoryRouter>)
     expect(document.title).toBe('Entrar como Admin/Financeiro | Credly')
     unmount()
-    const board = render(<MemoryRouter><ApprovalBoard /></MemoryRouter>)
+    const board = render(<MemoryRouter><ApprovalBoardPage service={boardService} storage={null} /></MemoryRouter>)
     await screen.findByRole('region', { name: 'Aguardando' })
-    expect(document.title).toBe('Aprovações | Credly')
+    expect(document.title).toBe('Aprovação de viagens | Credly')
     board.unmount()
-    render(<MemoryRouter><ManagerDashboard /></MemoryRouter>)
-    await screen.findByText('0 despesas · sem despesas ou viagens rejeitadas')
+    render(<MemoryRouter><ManagerDashboardPage /></MemoryRouter>)
+    await screen.findByRole('region', { name: 'Há mais tempo na fila' })
     expect(document.title).toBe('Gastos do seu time | Credly')
   })
   it('ao sair da tela, o título volta ao anterior em vez de ficar com um nome errado', () => {
@@ -91,35 +103,35 @@ describe('S6-14 acessibilidade das telas principais', () => {
     expect(document.title).toBe('Credly | Acesso')
   })
   it('telas internas têm atalho para o conteúdo, com cabeçalho e menu fora do main', async () => {
-    render(<MemoryRouter><ApprovalBoard /></MemoryRouter>)
+    render(<MemoryRouter><ApprovalBoardPage service={boardService} storage={null} /></MemoryRouter>)
     await screen.findByRole('region', { name: 'Aguardando' })
     expect(screen.getByRole('link', { name: 'Pular para o conteúdo' })).toHaveAttribute('href', '#main-content')
     const main = screen.getByRole('main')
     expect(main).toHaveAttribute('id', 'main-content')
     expect(within(main).queryByRole('navigation')).not.toBeInTheDocument()
-    expect(within(main).getByRole('heading', { level: 1, name: 'Aprovações' })).toBeInTheDocument()
+    expect(within(main).getByRole('heading', { level: 1, name: 'Aprovação de viagens' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Credly, ir para a área inicial' })).toBeInTheDocument()
   })
   it('"Atualizar" do Kanban continua com o foco enquanto recarrega', async () => {
-    render(<MemoryRouter><ApprovalBoard /></MemoryRouter>)
+    render(<MemoryRouter><ApprovalBoardPage service={boardService} storage={null} /></MemoryRouter>)
     await screen.findByRole('region', { name: 'Aguardando' })
-    vi.mocked(approvalService.list).mockReturnValueOnce(new Promise(() => {}))
+    vi.mocked(boardService.listTrips).mockReturnValueOnce(new Promise(() => {}))
     const refresh = screen.getByRole('button', { name: 'Atualizar' })
     await userEvent.click(refresh)
     expect(refresh).toHaveAttribute('aria-disabled', 'true')
     expect(refresh).toHaveFocus()
     await userEvent.click(refresh)
-    expect(approvalService.list).toHaveBeenCalledTimes(2)
+    expect(boardService.listTrips).toHaveBeenCalledTimes(2)
   })
   it('"Atualizar dados" do dashboard continua com o foco enquanto recarrega', async () => {
-    render(<MemoryRouter><ManagerDashboard /></MemoryRouter>)
-    await screen.findByText('0 despesas · sem despesas ou viagens rejeitadas')
-    vi.mocked(approvalService.dashboard).mockReturnValueOnce(new Promise(() => {}))
+    render(<MemoryRouter><ManagerDashboardPage /></MemoryRouter>)
+    await screen.findByRole('region', { name: 'Há mais tempo na fila' })
+    vi.mocked(analyticsService.getDashboard).mockReturnValueOnce(new Promise(() => {}))
     const refresh = screen.getByRole('button', { name: 'Atualizar dados' })
     await userEvent.click(refresh)
     expect(refresh).toHaveAttribute('aria-disabled', 'true')
     expect(refresh).toHaveFocus()
     await userEvent.click(refresh)
-    expect(approvalService.dashboard).toHaveBeenCalledTimes(2)
+    expect(analyticsService.getDashboard).toHaveBeenCalledTimes(2)
   })
 })

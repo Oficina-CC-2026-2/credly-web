@@ -4,26 +4,30 @@ Este guia foi elaborado para que **clientes, colaboradores, gestores e administr
 
 ---
 
-## 1. Contas Pré-configuradas para Testes Rápidos (Seed de Demonstração)
+## 1. Contas de Desenvolvimento (Seed do Backend)
 
-O sistema possui duas empresas fictícias configuradas com 6 meses de histórico de viagens, despesas e políticas reais: **Aurora Alimentos** e **Boreal Tecnologia**.
+Para subir a API com os dados de exemplo, siga o README do `credly-server`:
 
-Todas as contas abaixo utilizam a senha padrão de demonstração:
-> **Senha padrão:** `SenhaDemo123!` (ou a configurada em `CREDLY_SEED_PASSWORD`).
+```bash
+cp .env.example .env && docker compose up -d --build && docker compose --profile seed run --rm seed
+```
+
+Depois, rode o painel com `npm run dev` (<http://localhost:5173>). Todas as contas abaixo usam a senha `123456`:
 
 | Papel | E-mail | Onde Acessar | O que pode fazer |
 | :--- | :--- | :--- | :--- |
-| **Colaborador** | `colaborador@aurora.example.com` | App Mobile ou `/login/colaborador` | Criar viagens, registrar despesas, tirar foto de notas e enviar prestação de contas. |
-| **Gestor / Admin** | `admin@aurora.example.com` | Web: `/login/admin-financeiro` | Aprovar/rejeitar viagens no Kanban, ver Dashboard de gastos e previsões. |
-| **Financeiro** | `financeiro1@aurora.example.com` | Web: `/login/admin-financeiro` | Segunda aprovação, visualização de reembolsos e auditoria financeira. |
-| **Admin Outro Tenant** | `admin@boreal.example.com` | Web: `/login/admin-financeiro` | Teste de isolamento multi-tenant (não enxerga dados da Aurora). |
-| **Super Admin** | `admin@credly.com` | Web: `/login/superadmin` | Visão global da plataforma, saúde dos serviços e status de tenants. |
+| **Colaborador** | `colaborador@empresaa.com` | App Mobile (viagens e despesas) ou `/login/colaborador` (notificações) | Criar viagens, registrar despesas, tirar foto de notas, enviar para aprovação e ver a decisão. |
+| **Gestor / Admin** | `admin@empresaa.com` | Web: `/login/admin-financeiro` | Aprovar ou rejeitar viagens, gerir usuários, políticas e empresa, ver o dashboard de gastos. |
+| **Financeiro** | `financeiro@empresaa.com` | Web: `/login/admin-financeiro` | Somente leitura: consultar as viagens da empresa, a decisão do gestor e o dashboard. Não aprova e não há pagamentos. |
+| **Super Admin** | `admin@credly.com` | Web: `/login/superadmin` | Cadastrar empresas, convidar o primeiro admin, suspender ou reativar empresas e ver métricas globais. |
+
+A Empresa B (`admin@`, `financeiro@` e `colaborador@empresab.com`) existe para conferir que uma empresa não enxerga os dados da outra.
 
 ---
 
 ## 2. Guia do Colaborador (Viagens e Prestação de Contas)
 
-O colaborador realiza toda a sua jornada pelo aplicativo mobile ou pela área `/app/colaborador`.
+O colaborador faz a jornada de viagens e despesas pelo aplicativo mobile. No painel web (`/app/colaborador`) ele só vê a página inicial e as notificações (`/app/notificacoes`), com o aviso de aprovação ou rejeição de cada viagem.
 
 ```mermaid
 flowchart LR
@@ -78,12 +82,14 @@ O gestor acessa o painel web em `http://localhost:5173/login/admin-financeiro`.
 
 ### 3.1. Painel Kanban de Aprovações (`/app/admin/aprovacoes`)
 
-O Kanban organiza todas as viagens do seu time em 4 colunas em tempo real:
+O Kanban organiza as viagens do seu time em 4 colunas. Cada coluna carrega só o seu status, e as 200 viagens mais recentes de cada um:
 
-1. **Aguardando:** Viagens encerradas pelos colaboradores aguardando primeira análise.
-2. **Em análise:** Viagens abertas pelo gestor para conferência detalhada.
-3. **Aprovadas:** Viagens liberadas para reembolso ou pagamento.
+1. **Aguardando:** Viagens enviadas pelos colaboradores aguardando primeira análise.
+2. **Em análise:** Viagens abertas pelo gestor para conferência detalhada (marcação feita neste navegador).
+3. **Aprovadas:** Viagens aprovadas pelo gestor.
 4. **Rejeitadas:** Viagens reprovadas com apontamento de motivo.
+
+Use o **filtro de período** acima do quadro ("Início a partir de" e "Início até", pela data de início da viagem) para ver viagens mais antigas ou restringir o quadro a um mês. Quando uma coluna chega ao limite de 200, a tela avisa. **Limpar** volta ao quadro completo.
 
 #### Como avaliar uma viagem:
 1. Clique no card da viagem para abrir o **Detalhe da Prestação de Contas**.
@@ -94,12 +100,12 @@ O Kanban organiza todas as viagens do seu time em 4 colunas em tempo real:
    - **Visualização da Nota Fiscal:** clique na nota para abrir a imagem real através de link seguro pré-assinado (S3/MinIO).
 3. **Decisão:**
    - **Para Aprovar:** clique em **"Aprovar viagem"** (ação de 1 clique). O card se moverá para a coluna *Aprovadas* e o colaborador receberá uma notificação.
-   - **Para Rejeitar:** clique em **"Rejeitar viagem"**. O sistema abrirá um campo obrigatório para você redigir a **Justificativa da Rejeição** (mínimo de 5 caracteres). Essa justificativa fica gravada na trilha de auditoria e é enviada ao colaborador.
+   - **Para Rejeitar:** clique em **"Rejeitar viagem"**. O sistema abrirá um campo obrigatório para você redigir a **Justificativa da Rejeição** (até 500 caracteres). Essa justificativa fica gravada na trilha de auditoria e é enviada ao colaborador.
 
-#### Aprovação em Lote (Bulk Approval):
-Para gestores com alto volume de viagens:
+#### Aprovação em Lote (`/app/admin/aprovacoes/fila`):
+Para gestores com alto volume de viagens, a **Fila de aprovação** lista as viagens aguardando, das mais antigas para as mais novas:
 - Viagens 100% conformes (sem nenhuma violação de política) exibem uma caixa de seleção.
-- Selecione as viagens desejadas e clique em **"Aprovar Selecionadas"**.
+- Selecione as viagens desejadas e clique em **"Aprovar selecionadas"**; as ignoradas aparecem com o motivo.
 
 ---
 
@@ -121,27 +127,50 @@ O Dashboard oferece visão analítica consolidada das finanças da sua empresa:
 
 ---
 
-## 4. Guia do Super Admin (`/app/super-admin/dashboard`)
+### 3.3. Simulador de Política (`/app/admin/policies/simulador`)
+
+Testa uma despesa hipotética contra a política, sem registrar nada:
+
+1. Escolha a **política**, a **categoria**, o **valor** e a **data** da despesa.
+2. Marque **"Despesa com comprovante anexado"** para testar as regras que exigem comprovante (desmarcado, a despesa é avaliada sem nota).
+3. Clique em **"Executar simulação"**. O resultado mostra o status (*Conforme*, *Alerta* ou *Violação*), as **violações** e os **alertas** encontrados e o veredito de cada regra da categoria: **Aprovada**, **Alerta** ou **Violada**. Se a categoria não tem regras na política, a tela avisa.
+
+---
+
+## 4. Guia do Financeiro (somente leitura)
+
+O Financeiro entra em `/login/admin-financeiro` e acompanha os gastos da empresa sem alterar nada:
+
+1. **Viagens da empresa (`/app/financeiro/viagens`):** todas as viagens da empresa, com filtro por status e por período, o gestor que decidiu, a data da decisão e o motivo das rejeições.
+2. **Dashboard (`/app/financeiro/dashboard`):** gastos por categoria, evolução mensal e previsão, os mesmos indicadores do gestor.
+
+O Financeiro não aprova nem rejeita viagens (a decisão é do gestor), e o Credly não processa pagamentos nem reembolsos.
+
+---
+
+## 5. Guia do Super Admin (`/app/super-admin/dashboard`)
 
 Destinado aos administradores globais da plataforma Credly (`/login/superadmin`):
 
-1. **Gestão de Tenants:**
-   - Consulta de empresas cadastradas (`/app/super-admin/tenants`).
+1. **Empresas (`/app/super-admin/empresas`):**
+   - Cadastro de empresas, edição dos dados e convite do primeiro administrador.
+2. **Gestão de Tenants (`/app/super-admin/tenants`):**
+   - Consulta de empresas cadastradas.
    - Ações de suspensão temporária e reativação de empresas com auditoria.
-2. **Dashboard de Saúde da Plataforma:**
+3. **Dashboard da Plataforma:**
    - Contagem de empresas ativas vs suspensas.
    - Volume global de viagens criadas por mês.
    - Monitoramento de notas com falha de OCR em toda a infraestrutura.
 
 ---
 
-## 5. Dúvidas Frequentes (FAQ)
+## 6. Dúvidas Frequentes (FAQ)
 
 ### Posso aprovar minha própria viagem como gestor?
 **Não.** A regra de governança da API impede autoaprovação (`403 Forbidden`). O botão é desabilitado no painel e rejeitado pelo backend para garantir conformidade e integridade contábil.
 
 ### O que acontece se o colaborador perder a conexão durante o registro?
-O aplicativo mobile conta com armazenamento seguro local (`AsyncStorage`). A despesa pode ser registrada offline e será sincronizada automaticamente com o servidor assim que a conexão for restabelecida.
+O aplicativo mobile não guarda despesas offline: se a conexão cair, a despesa não é registrada e o app mostra o erro. Tente salvar de novo quando a conexão voltar; o login continua guardado de forma segura no aparelho.
 
 ### Como garantir que uma empresa não veja dados da outra?
 O Credly utiliza isolamento no nível do banco de dados através de **Row Level Security (RLS)** do PostgreSQL. Todas as consultas SQL injetam automaticamente o `tenant_id` derivado do token JWT assinado, impedindo vazamento de dados entre empresas.

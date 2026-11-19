@@ -131,6 +131,8 @@ export function PoliciesPage({ service = policyService, categoryService = defaul
       setEditingRule(null)
       setFeedback(editingRule ? 'Regra atualizada em uma nova versão da política.' : 'Regra criada com sucesso.')
       const selectedId = await loadPolicies(saved.policy_id)
+      // Um policy_id novo dispara o efeito que carrega suas regras; se o backend
+      // não versionar a mutação, recarregamos explicitamente o mesmo id.
       if (selectedId && selectedId === selectedPolicyId) await loadRules(selectedId)
     } catch (error) {
       setFormError(userFacingError(error))
@@ -160,7 +162,7 @@ export function PoliciesPage({ service = policyService, categoryService = defaul
 
   return (
     <AppPageLayout
-      eyebrow="Sprint 3 · S3-17"
+      eyebrow="Regras"
       title="Políticas de reembolso"
       description="Consulte versões e administre as regras da política do seu tenant."
       actions={canMutateSelectedPolicy ? (

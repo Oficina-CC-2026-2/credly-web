@@ -1,25 +1,34 @@
-import { ApiError, ApiUnavailableError, InvalidCredentialsError } from './errors'
+import type { ApiAccessTokenResponse, ApiErrorBody, ApiRefreshRequest } from '../api/contract'
+import { ApiError, ApiUnavailableError, InvalidCredentialsError, isRefreshRejection, SessionExpiredError } from './errors'
 import { secureTokenStore } from './secure-token-store'
 import type { TokenStorage } from './types'
 
 type RequestOptions = RequestInit & {
   authenticated?: boolean
   retryAfterRefresh?: boolean
+  timeoutMs?: number
 }
 
-type RefreshResponse = {
-  access_token: string
-}
+type ErrorBody = ApiErrorBody
 
-type ErrorBody = {
-  detail?: string | Array<{ msg?: string }>
+// `detail` é texto simples na maioria dos erros e uma lista `{loc, msg}` no 422.
+function detailText(detail: ErrorBody['detail']): string | null {
+  if (typeof detail === 'string') return detail.trim() || null
+  if (!Array.isArray(detail)) return null
+  const parts = detail.flatMap((item) => {
+    if (!item?.msg) return []
+    const field = (item.loc ?? []).filter((part) => part !== 'body' && part !== 'query').join('.')
+    return [field ? `${field}: ${item.msg}` : item.msg]
+  })
+  return parts.length ? parts.join('; ') : null
 }
 
 function errorMessage(status: number, body: ErrorBody) {
-  if (status === 422) return 'Confira os dados informados e tente novamente.'
+  const detail = detailText(body.detail)
   if (status === 429) return 'Muitas tentativas. Aguarde um pouco e tente novamente.'
-  if (status === 503) return 'A autenticação está temporariamente indisponível.'
-  if (typeof body.detail === 'string') return body.detail
+  if (detail) return detail
+  if (status === 422) return 'Confira os dados informados e tente novamente.'
+  if (status === 503) return 'O serviço está temporariamente indisponível. Tente novamente em instantes.'
   return 'Não foi possível concluir a solicitação.'
 }
 
@@ -45,7 +54,7 @@ export class MobileApiClient {
   }
 
   private async rawRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-    const { authenticated, retryAfterRefresh, ...requestInit } = options
+    const { authenticated, retryAfterRefresh, timeoutMs, ...requestInit } = options
     const headers = new Headers(options.headers)
     let requestAccessToken: string | null = null
     if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
@@ -55,7 +64,7 @@ export class MobileApiClient {
     }
 
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), this.timeoutMs)
+    const timeout = setTimeout(() => controller.abort(), timeoutMs ?? this.timeoutMs)
     let response: Response
     try {
       response = await this.fetcher(`${this.baseUrl}${path}`, {
@@ -83,6 +92,11 @@ export class MobileApiClient {
       return this.rawRequest<T>(path, { ...options, retryAfterRefresh: false })
     }
 
+    if (response.status === 401 && authenticated && retryAfterRefresh === false) {
+      await this.storage.clear()
+      throw new SessionExpiredError()
+    }
+
     if (!response.ok) return this.parseError(response)
     if (response.status === 204) return undefined as T
     try {
@@ -100,14 +114,17 @@ export class MobileApiClient {
       if (!refreshToken) throw new InvalidCredentialsError()
 
       try {
-        const response = await this.rawRequest<RefreshResponse>('/auth/refresh', {
+        const refreshBody: ApiRefreshRequest = { refresh_token: refreshToken }
+        const response = await this.rawRequest<ApiAccessTokenResponse>('/auth/refresh', {
           method: 'POST',
-          body: JSON.stringify({ refresh_token: refreshToken }),
+          body: JSON.stringify(refreshBody),
           retryAfterRefresh: false,
         })
         await this.storage.setAccessToken(response.access_token)
       } catch (error) {
-        await this.storage.clear()
+        // Rede fora, timeout ou 5xx não invalidam o refresh token: sem conexão o app não
+        // pode perder a sessão. Só a recusa definitiva do servidor apaga os tokens.
+        if (isRefreshRejection(error)) await this.storage.clear()
         throw error
       }
     })()

@@ -1,17 +1,25 @@
 import react from '@vitejs/plugin-react'
+import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:8000',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ''),
+// Alvo do proxy /api em desenvolvimento. Padrão: API local em 127.0.0.1:8000.
+// Sobrescreva com VITE_API_PROXY_TARGET (variável de shell ou .env.local).
+export default defineConfig(({ mode }) => {
+  // loadEnv também inclui variáveis do shell (process.env) com o prefixo pedido.
+  const env = loadEnv(mode, '.', '')
+  const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8000'
+
+  return {
+    plugins: [react()],
+    server: {
+      proxy: {
+        '/api': {
+          target: apiProxyTarget,
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api/, ''),
+        },
       },
     },
-  },
   test: {
     environment: 'jsdom',
     // Os testes não dependem do .env local: o modo demonstração começa desligado.
@@ -27,4 +35,5 @@ export default defineConfig({
       reporter: ['text', 'html'],
     },
   },
+  }
 })

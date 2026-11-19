@@ -13,6 +13,10 @@ ENV VITE_DEMO_MODE=$VITE_DEMO_MODE
 RUN npm run build
 
 FROM nginx:1.29-alpine
-COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+# deploy/nginx.conf é template: o entrypoint da imagem aplica envsubst em
+# /etc/nginx/templates/*.template e gera conf.d/default.conf.
+# API_UPSTREAM: destino do proxy /api (sem o prefixo). Sobrescreva no run/compose.
+ENV API_UPSTREAM=http://api:8000
+COPY deploy/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80

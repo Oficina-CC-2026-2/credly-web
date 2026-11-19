@@ -9,6 +9,13 @@ export function formatDate(isoDate: string) {
   return `${day}/${month}/${year}`
 }
 
+// Instante ISO (UTC) no fuso de Brasília, o mesmo em que o servidor fecha dias e meses.
+export function formatInstant(isoInstant: string) {
+  return new Date(isoInstant).toLocaleString('pt-BR', {
+    dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
+  })
+}
+
 export function formatPeriod(start: string, end: string | null) {
   return end ? `${formatDate(start)} a ${formatDate(end)}` : `desde ${formatDate(start)}`
 }

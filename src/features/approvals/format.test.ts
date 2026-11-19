@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCurrency, formatDate, formatDuration, formatMonth, formatPeriod } from './format'
+import { formatCurrency, formatDate, formatDuration, formatInstant, formatMonth, formatPeriod } from './format'
 
 // Intl usa espaço não separável depois de "R$".
 const plain = (text: string) => text.replace(/\u00a0/g, ' ')
@@ -23,6 +23,11 @@ describe('S5-09 · formatação', () => {
   it('timestamp ISO usa só a data e o mês vira MM/AAAA', () => {
     expect(formatDate('2026-11-03T10:00:00Z')).toBe('03/11/2026')
     expect(formatMonth('2026-11')).toBe('11/2026')
+  })
+
+  it('instante ISO em UTC vira data e hora no fuso de Brasília', () => {
+    expect(formatInstant('2026-11-05T03:00:00Z')).toMatch(/^05\/11\/2026,? 00:00$/)
+    expect(formatInstant('2026-11-30T23:30:00Z')).toMatch(/^30\/11\/2026,? 20:30$/)
   })
 
   it('formata o tempo de aprovação em minutos, horas ou dias', () => {

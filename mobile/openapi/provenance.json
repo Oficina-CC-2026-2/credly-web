@@ -1,7 +1,8 @@
 {
   "repository": "https://github.com/Oficina-CC-2026-2/credly-server",
-  "ref": "merge-Sprint-4",
-  "commit": "5cea05352d9fc137b4ad1e8f3f081924797fae6f",
-  "export": "create_app(Settings(_env_file=None)).openapi() em cópia temporária, sem lifespan, banco ou rede",
-  "sha256": "c5b60f72fb09beb6eb7daa7375c474896b0f4952f7f0daf9a1de9ee0718dd243"
+  "ref": "integracao/produto-final",
+  "commit": "b78da057b0b8239235bd55e47f7046b3d360a468",
+  "export": "GET /openapi.json do backend em execução (uvicorn, branch integracao/produto-final)",
+  "source": "http://127.0.0.1:8000/openapi.json",
+  "sha256": "04c6c60c2889475b05a460f806ada62835e2d774c0ee5bcf0a9f42cbb5f33f3b"
 }

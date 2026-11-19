@@ -1,8 +1,25 @@
 import type { BackendRole } from '../auth/types/auth'
-import type { Trip } from './types'
+import type { Trip, TripStatus } from './types'
 
 export type BoardColumnId = 'aguardando' | 'em_analise' | 'aprovado' | 'rejeitado'
 export type ApprovalBoard = Record<BoardColumnId, Trip[]>
+
+// Status que o quadro mostra: cada um vira uma consulta GET /trips?status=... (aberta
+// e encerrada nunca entram, então nem são pedidas). "Aguardando" e "Em análise" saem
+// do mesmo status da API.
+export const boardStatuses: readonly TripStatus[] = ['aguardando_aprovacao', 'aprovada', 'rejeitada']
+
+// Tamanho da janela de cada consulta (máximo de `limit` em GET /trips). O quadro
+// traz as viagens mais recentes de cada status; o filtro de período refina.
+export const BOARD_STATUS_LIMIT = 200
+
+// Período (datas de início da viagem, AAAA-MM-DD, inclusivas) aplicado ao quadro.
+export type BoardPeriod = { from?: string; to?: string }
+
+// Algum status voltou com a janela cheia: pode haver viagens mais antigas fora do quadro.
+export function hasTruncatedColumns(trips: readonly Trip[]): boolean {
+  return boardStatuses.some((status) => trips.filter((trip) => trip.status === status).length >= BOARD_STATUS_LIMIT)
+}
 
 export const boardColumns: ReadonlyArray<{ id: BoardColumnId; title: string }> = [
   { id: 'aguardando', title: 'Aguardando' },

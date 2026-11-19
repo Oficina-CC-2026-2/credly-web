@@ -14,48 +14,78 @@ const tripDto: TripDto = {
 }
 
 describe('S5-09 · contrato HTTP do painel de aprovação', () => {
-  it('lista as viagens do tenant em páginas de 100 e converte para o modelo da tela', async () => {
-    const request = vi.fn().mockResolvedValue({ items: [tripDto], page: 1, page_size: 100, total: 1 })
+  // Uma consulta por status do quadro, cada uma com a janela das 200 mais recentes.
+  const byStatus = (items: Record<string, TripDto[]>) => vi.fn().mockImplementation(async (path: string) => {
+    const status = new URL(path, 'http://x').searchParams.get('status') ?? ''
+    const list = items[status] ?? []
+    return { items: list, page: 1, page_size: 200, total: list.length }
+  })
+
+  it('pede cada coluna do quadro por status, em uma janela de 200, e converte para o modelo da tela', async () => {
+    const request = byStatus({ aguardando_aprovacao: [tripDto] })
     const trips = await new HttpApprovalService({ request }).listTrips()
 
-    expect(request).toHaveBeenCalledWith('/trips?page=1&page_size=100', { authenticated: true })
+    expect(request).toHaveBeenCalledTimes(3)
+    expect(request).toHaveBeenCalledWith('/trips?status=aguardando_aprovacao&limit=200&offset=0', { authenticated: true })
+    expect(request).toHaveBeenCalledWith('/trips?status=aprovada&limit=200&offset=0', { authenticated: true })
+    expect(request).toHaveBeenCalledWith('/trips?status=rejeitada&limit=200&offset=0', { authenticated: true })
     expect(trips).toEqual([{
       id: 'trip-1', tenantId: 'tenant-1', userId: 'user-2', originCity: 'Brasília',
       startDate: '2026-10-20', endDate: '2026-10-24', status: 'aguardando_aprovacao',
     }])
   })
 
-  it('percorre todas as páginas de GET /trips', async () => {
-    const request = vi.fn()
-      .mockResolvedValueOnce({ items: [tripDto, { ...tripDto, id: 'trip-2' }], page: 1, page_size: 100, total: 3 })
-      .mockResolvedValueOnce({ items: [{ ...tripDto, id: 'trip-3' }], page: 2, page_size: 100, total: 3 })
-    const trips = await new HttpApprovalService({ request }).listTrips()
+  it('não carrega o histórico inteiro: nem pagina, nem pede viagens abertas ou encerradas', async () => {
+    const request = vi.fn().mockResolvedValue({ items: [tripDto], page: 1, page_size: 200, total: 5000 })
+    await new HttpApprovalService({ request }).listTrips()
 
-    expect(trips.map((trip) => trip.id)).toEqual(['trip-1', 'trip-2', 'trip-3'])
-    expect(request).toHaveBeenNthCalledWith(2, '/trips?page=2&page_size=100', { authenticated: true })
+    expect(request).toHaveBeenCalledTimes(3)
+    const urls = request.mock.calls.map(([path]) => String(path))
+    expect(urls.every((url) => url.includes('limit=200&offset=0'))).toBe(true)
+    expect(urls.some((url) => /status=(aberta|encerrada)/.test(url) || !url.includes('status='))).toBe(false)
   })
 
-  it('não repete viagem que mudou de página entre as requisições', async () => {
-    const request = vi.fn()
-      .mockResolvedValueOnce({ items: [tripDto, { ...tripDto, id: 'trip-2' }], page: 1, page_size: 100, total: 3 })
-      .mockResolvedValueOnce({ items: [{ ...tripDto, id: 'trip-2' }, { ...tripDto, id: 'trip-3' }], page: 2, page_size: 100, total: 3 })
+  it('junta as colunas na ordem aguardando, aprovada, rejeitada', async () => {
+    const request = byStatus({
+      rejeitada: [{ ...tripDto, id: 'trip-r', status: 'rejeitada' }],
+      aprovada: [{ ...tripDto, id: 'trip-a', status: 'aprovada' }],
+      aguardando_aprovacao: [tripDto, { ...tripDto, id: 'trip-2' }],
+    })
     const trips = await new HttpApprovalService({ request }).listTrips()
 
-    expect(trips.map((trip) => trip.id)).toEqual(['trip-1', 'trip-2', 'trip-3'])
+    expect(trips.map((trip) => trip.id)).toEqual(['trip-1', 'trip-2', 'trip-a', 'trip-r'])
   })
 
-  it('para quando uma página volta vazia', async () => {
-    const request = vi.fn().mockResolvedValue({ items: [], page: 1, page_size: 100, total: 5 })
-    expect(await new HttpApprovalService({ request }).listTrips()).toEqual([])
-    expect(request).toHaveBeenCalledTimes(1)
+  it('envia o período como from e to (datas de início) em todas as consultas', async () => {
+    const request = byStatus({})
+    await new HttpApprovalService({ request }).listTrips({ from: '2026-10-01', to: '2026-10-31' })
+
+    expect(request).toHaveBeenCalledTimes(3)
+    for (const [path] of request.mock.calls) {
+      const params = new URL(String(path), 'http://x').searchParams
+      expect(params.get('from')).toBe('2026-10-01')
+      expect(params.get('to')).toBe('2026-10-31')
+    }
   })
 
-  it('não fica em laço se o backend ignorar a página pedida', async () => {
-    const request = vi.fn().mockResolvedValue({ items: [tripDto, { ...tripDto, id: 'trip-2' }], page: 1, page_size: 100, total: 5 })
-    const trips = await new HttpApprovalService({ request }).listTrips()
+  it('período só com um limite envia apenas esse limite', async () => {
+    const request = byStatus({})
+    await new HttpApprovalService({ request }).listTrips({ from: '2026-10-01' })
 
-    expect(trips.map((trip) => trip.id)).toEqual(['trip-1', 'trip-2'])
-    expect(request.mock.calls.length).toBeLessThanOrEqual(2)
+    for (const [path] of request.mock.calls) {
+      const params = new URL(String(path), 'http://x').searchParams
+      expect(params.get('from')).toBe('2026-10-01')
+      expect(params.has('to')).toBe(false)
+    }
+  })
+
+  it('falha de uma das consultas chega à tela em vez de um quadro incompleto', async () => {
+    const request = vi.fn().mockImplementation(async (path: string) => {
+      if (path.includes('status=aprovada')) throw new ApiError('A API respondeu com erro.', 500)
+      return { items: [], page: 1, page_size: 200, total: 0 }
+    })
+
+    await expect(new HttpApprovalService({ request }).listTrips()).rejects.toMatchObject({ status: 500 })
   })
 
   it('detalha a viagem trocando o id da categoria pelo nome', async () => {

@@ -1,7 +1,7 @@
 import { ApiClient } from '../../auth/services/api-client'
 import { ApiError } from '../../auth/services/auth-errors'
 import { demoFallback, isDemoSession } from '../../auth/services/demo-mode'
-import { validateRejectionReason } from '../approval-board'
+import { BOARD_STATUS_LIMIT, boardStatuses, validateRejectionReason, type BoardPeriod } from '../approval-board'
 import {
   teamMemberFromDto,
   tripDetailFromDto,
@@ -22,7 +22,9 @@ import {
 // viagem (fotos das notas, leitura do OCR, decisão por despesa). Os indicadores do
 // gestor (GET /analytics/dashboard) ficam em features/analytics.
 export interface ApprovalService {
-  listTrips(): Promise<Trip[]>
+  // Viagens do quadro: uma consulta por status do quadro (GET /trips?status=), cada uma
+  // limitada às mais recentes, com o período opcional aplicado às datas de início.
+  listTrips(period?: BoardPeriod): Promise<Trip[]>
   getTripDetail(tripId: string): Promise<TripDetail>
   listTeamMembers(): Promise<TeamMember[]>
   approveTrip(tripId: string): Promise<Trip>
@@ -41,7 +43,6 @@ export type ApprovalBoardService = Pick<
 
 type ApprovalApi = Pick<ApiClient, 'request'>
 
-const PAGE_SIZE = 100
 const tripPath = (tripId: string) => `/trips/${encodeURIComponent(tripId)}`
 
 const DEMO_USERS: TeamMember[] = [
@@ -83,24 +84,22 @@ const demoTrips: Trip[] = [
 export class HttpApprovalService implements ApprovalService {
   constructor(private readonly api: ApprovalApi = new ApiClient()) {}
 
-  async listTrips() {
+  async listTrips({ from, to }: BoardPeriod = {}) {
+    const demo = () => demoTrips.filter((trip) => (!from || trip.startDate >= from) && (!to || trip.startDate <= to))
     if (isDemoSession()) {
-      return [...demoTrips]
+      return demo()
     }
     try {
-      const trips = new Map<string, Trip>()
-      for (let page = 1; ; page += 1) {
-        const response = await this.api.request<TripListDto>(`/trips?page=${page}&page_size=${PAGE_SIZE}`, { authenticated: true })
-        const before = trips.size
-        for (const dto of response.items) trips.set(dto.id, tripFromDto(dto))
-        if (trips.size >= response.total || trips.size === before) {
-          return [...trips.values()]
-        }
-      }
+      const windows = await Promise.all(boardStatuses.map(async (status) => {
+        const params = new URLSearchParams({ status, limit: String(BOARD_STATUS_LIMIT), offset: '0' })
+        if (from) params.set('from', from)
+        if (to) params.set('to', to)
+        const response = await this.api.request<TripListDto>(`/trips?${params}`, { authenticated: true })
+        return response.items.map(tripFromDto)
+      }))
+      return windows.flat()
     } catch (error) {
-      return demoFallback(error, () => {
-        return [...demoTrips]
-      })
+      return demoFallback(error, demo)
     }
   }
 

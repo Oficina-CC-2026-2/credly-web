@@ -1,6 +1,24 @@
 /* S5-09 · painel Kanban de aprovação. Usa os tokens de src/theme/tokens.css e
    reaproveita status-badge, confirm-dialog e panel-state de sprint3.css. */
 
+.approval-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.approval-period .field-group { min-width: 170px; }
+.approval-period .form-actions { margin: 0; }
+.approval-period .button { width: auto; margin-top: 0; }
+
+.approval-board__notice {
+  margin: 0 0 var(--space-4);
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
 .approval-board {
   display: grid;
   grid-template-columns: repeat(4, minmax(220px, 1fr));

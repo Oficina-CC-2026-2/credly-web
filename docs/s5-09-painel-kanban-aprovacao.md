@@ -28,7 +28,7 @@ Fora da pasta da feature, só três registros, como nas telas da Sprint 3: a rot
 
 | Método e rota | Request | Response | Uso no painel |
 | --- | --- | --- | --- |
-| `GET /trips?page=&page_size=100` | — | `{ items, page, page_size, total }` | Todas as páginas, deduplicadas por `id` |
+| `GET /trips?status=&from=&to=&limit=200&offset=0` | — | `{ items, page, page_size, total }` | Uma consulta por status do quadro (`aguardando_aprovacao`, `aprovada`, `rejeitada`), em paralelo, só as 200 mais recentes de cada; `from` e `to` (data de início da viagem) vêm do filtro de período |
 | `GET /trips/{trip_id}` | — | `TripDetailResponse` | Despesas, política e total no detalhe |
 | `GET /users` | — | `UserResponse[]` | Nome do colaborador no card |
 | `POST /trips/{trip_id}/approve` | — | `TripResponse` | Aprovar |
@@ -50,6 +50,8 @@ Viagens `aberta` ficam fora do quadro. A migração da S5-07 converte as antigas
 O credly-server não tem status "em análise". Quando o Admin abre uma viagem aguardando que pode decidir e o detalhe carrega, ela passa para em análise. A marcação fica no navegador (`localStorage`), separada por tenant e por gestor, então outro gestor não a vê. Ela some quando a viagem é decidida, e "Voltar para aguardando" a desfaz. A decisão, ao contrário, é sempre gravada na API.
 
 O `GET /trips` já devolve só as viagens do tenant do token. O quadro confere de novo o `tenant_id` de cada viagem.
+
+O quadro não varre mais o histórico: cada status é uma consulta com `limit=200`, e viagens `aberta` e `encerrada` nem são pedidas. Acima do quadro há um filtro de período ("Início a partir de" e "Início até", validado para a data inicial não passar da final). Se algum status volta com a janela cheia, a tela avisa que mostra as 200 viagens mais recentes e sugere o período para ver as demais. "Atualizar" e a recarga depois de uma decisão mantêm o período escolhido.
 
 ## Regras
 

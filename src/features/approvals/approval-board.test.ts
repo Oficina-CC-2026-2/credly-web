@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BOARD_STATUS_LIMIT,
   REJECTION_REASON_MAX,
   boardColumns,
+  boardStatuses,
   buildBoard,
   decisionAvailability,
+  hasTruncatedColumns,
   validateRejectionReason,
 } from './approval-board'
 import type { Trip, TripStatus } from './types'
@@ -106,6 +109,25 @@ describe('S5-09 · regras do quadro de aprovação', () => {
     )
 
     expect(ids(board.aguardando)).toEqual(['t3', 't1', 't2'])
+  })
+
+  it('só os status exibidos no quadro são consultados, e a janela é a máxima de GET /trips', () => {
+    expect(boardStatuses).toEqual(['aguardando_aprovacao', 'aprovada', 'rejeitada'])
+    expect(BOARD_STATUS_LIMIT).toBe(200)
+  })
+
+  it('avisa que há viagens fora do quadro quando um status volta com a janela cheia', () => {
+    const full = Array.from({ length: BOARD_STATUS_LIMIT }, (_, index) => trip(`a${index}`, 'aprovada'))
+    expect(hasTruncatedColumns(full)).toBe(true)
+    expect(hasTruncatedColumns(full.slice(1))).toBe(false)
+  })
+
+  it('a janela cheia de um status não é somada às dos outros', () => {
+    const mixed = [
+      ...Array.from({ length: 150 }, (_, index) => trip(`a${index}`, 'aprovada')),
+      ...Array.from({ length: 150 }, (_, index) => trip(`r${index}`, 'rejeitada')),
+    ]
+    expect(hasTruncatedColumns(mixed)).toBe(false)
   })
 
   it('admin pode decidir viagem aguardando de outra pessoa', () => {

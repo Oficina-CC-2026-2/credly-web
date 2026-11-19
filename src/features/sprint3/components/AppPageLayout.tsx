@@ -45,7 +45,7 @@ export function AppPageLayout({
     : user.role === 'financeiro'
       ? [{ to: '/app/financeiro/dashboard', label: 'Dashboard' }]
       : user.role === 'super_admin'
-        ? [{ to: '/app/super-admin/tenants', label: 'Tenants' }, { to: '/app/super-admin/dashboard', label: 'Dashboard' }]
+        ? [{ to: '/app/super-admin/empresas', label: 'Empresas' }, { to: '/app/super-admin/tenants', label: 'Tenants' }, { to: '/app/super-admin/dashboard', label: 'Dashboard' }]
         : []
 
   async function handleLogout() {

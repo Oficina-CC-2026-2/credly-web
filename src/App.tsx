@@ -23,6 +23,8 @@ import { ManagerDashboard } from './features/approvals/ManagerDashboard'
 import { ApprovalBoardPage } from './features/approvals/screens/ApprovalBoardPage'
 import { ApprovalQueuePage } from './features/approvals/queue/ApprovalQueuePage'
 import { UsersPage } from './features/users/screens/UsersPage'
+import { TenantAdminPage } from './features/tenants/admin/TenantAdminPage'
+import { PolicyAdminPage } from './features/policies/admin/PolicyAdminPage'
 import { ManagerDashboardPage } from './features/analytics/screens/ManagerDashboardPage'
 
 import { SuperAdminDashboardPage } from './features/super-admin/SuperAdminDashboardPage'
@@ -74,6 +76,7 @@ export function App() {
       <Route path="/app/super-admin/dashboard" element={<ProtectedRoute roles={['super_admin']}><SuperAdminDashboardPage /></ProtectedRoute>} />
       <Route path="/app/super-admin/tenants" element={<ProtectedRoute roles={['super_admin']}><TenantStatusPage /></ProtectedRoute>} />
       <Route path="/app/admin-financeiro" element={<ProtectedRoute roles={['admin', 'financeiro']}><RoleHomeRedirect /></ProtectedRoute>} />
+      <Route path="/app/super-admin/empresas" element={<ProtectedRoute roles={['super_admin']}><TenantAdminPage /></ProtectedRoute>} />
       <Route path="/app/superadmin" element={<ProtectedRoute roles={['super_admin']}><RoleHomeRedirect /></ProtectedRoute>} />
       <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

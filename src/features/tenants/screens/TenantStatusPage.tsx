@@ -4,7 +4,8 @@ import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
 import { AppPageLayout } from '../../sprint3/components/AppPageLayout'
 import { userFacingError } from '../../sprint3/error-message'
 import { tenantService, type TenantService } from '../services/tenant-service'
-import type { TenantDetails, TenantStatus } from '../types'
+import { tenantStatusLabels, type TenantDetails, type TenantStatus } from '../types'
+import '../tenants.css'
 
 export function TenantStatusPage({ service = tenantService }: { service?: TenantService }) {
   const [tenants, setTenants] = useState<TenantDetails[]>([])
@@ -33,7 +34,7 @@ export function TenantStatusPage({ service = tenantService }: { service?: Tenant
 
   async function confirm(event: FormEvent) {
     event.preventDefault()
-    if (!target) return
+    if (!target || target.status === 'pending') return
     const nextStatus: TenantStatus = target.status === 'active' ? 'suspended' : 'active'
     setUpdating(true); setError(''); setSuccess('')
     try {
@@ -54,8 +55,11 @@ export function TenantStatusPage({ service = tenantService }: { service?: Tenant
         {loading ? <div className="panel-state" aria-busy="true"><p role="status">Carregando tenants…</p></div> : filtered.length === 0 ? <div className="empty-state" role="status"><strong>Nenhum tenant encontrado</strong><p>Revise o termo da busca ou atualize a listagem.</p></div> : (
           <div className="tenant-list">{filtered.map((tenant) => (
             <article key={tenant.id} className="tenant-row">
-              <div><span className={`status-badge status-badge--${tenant.status}`}>{tenant.status === 'active' ? 'Ativa' : 'Suspensa'}</span><h3>{tenant.name}</h3><p>CNPJ {tenant.cnpj} · Plano {tenant.plan}</p></div>
-              <Button type="button" variant="secondary" onClick={() => setTarget(tenant)}>{tenant.status === 'active' ? 'Suspender' : 'Reativar'}</Button>
+              <div><span className={`status-badge status-badge--${tenant.status}`}>{tenantStatusLabels[tenant.status]}</span><h3>{tenant.name}</h3><p>CNPJ {tenant.cnpj} · Plano {tenant.plan}</p></div>
+              {tenant.status === 'pending'
+                // Reativar uma empresa pendente a ativaria antes de o primeiro admin aceitar o convite.
+                ? <p className="tenant-pending-note">Aguardando o aceite do convite do primeiro administrador.</p>
+                : <Button type="button" variant="secondary" onClick={() => setTarget(tenant)}>{tenant.status === 'active' ? 'Suspender' : 'Reativar'}</Button>}
             </article>
           ))}</div>
         )}

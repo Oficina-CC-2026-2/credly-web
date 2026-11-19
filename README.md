@@ -134,9 +134,10 @@ Depois do login, o frontend consulta `/auth/me` e direciona o usuário pela `rol
 
 ### Sessão e segurança
 
-- o `token-store.ts` mantém access e refresh tokens em memória e em `localStorage` (`credly:auth:tokens:v1`), quando esse storage está disponível;
-- a sessão pode ser restaurada após recarregar a página, respeitando a validade dos tokens;
-- logout e falha no refresh removem os tokens do storage e notificam o contexto;
+- o `token-store.ts` mantém o access token só em memória e persiste apenas o refresh token em `localStorage` (`credly:auth:refresh:v1`), quando esse storage está disponível; o item antigo `credly:auth:tokens:v1` é apagado;
+- após recarregar a página a sessão é restaurada: o `ApiClient` renova o access token com o refresh token persistido antes da primeira chamada autenticada (`POST /auth/refresh`), e o `AuthProvider` carrega o usuário em `/auth/me`;
+- a sessão de demonstração (`VITE_DEMO_MODE=true`) nunca é persistida;
+- logout e falha no refresh removem o refresh token do storage e notificam o contexto;
 - uma resposta 401 em rota autenticada inicia no máximo um refresh compartilhado;
 - a requisição original é repetida apenas uma vez;
 - falha no refresh limpa a sessão local;
@@ -144,9 +145,9 @@ Depois do login, o frontend consulta `/auth/me` e direciona o usuário pela `rol
 - logout limpa primeiro o estado local e solicita a revogação do refresh token;
 - erros do servidor e de rede são convertidos em mensagens seguras para a interface.
 
-O contexto global expõe `user`, `tenant`, `role`, `permissions`, `isAuthenticated`, `isLoading`, `login`, `logout`, `refreshSession`, `hasRole` e `hasPermission`. As rotas não renderizam conteúdo protegido enquanto uma sessão está sendo restaurada. O uso existente de `localStorage` não oferece a proteção contra leitura por JavaScript de um cookie `httpOnly`. Esta entrega não altera o mecanismo de autenticação.
+O contexto global expõe `user`, `tenant`, `role`, `permissions`, `isAuthenticated`, `isLoading`, `login`, `logout`, `refreshSession`, `hasRole` e `hasPermission`. As rotas não renderizam conteúdo protegido enquanto uma sessão está sendo restaurada. O uso de `localStorage` para o refresh token não oferece a proteção contra leitura por JavaScript de um cookie `httpOnly`.
 
-No Web desta base, o checkbox “Manter-me conectado” não é enviado ao serviço e não controla a persistência; a mensagem de sessão limitada à aba está desatualizada. Essa divergência de interface permanece registrada para a frente de autenticação. Uma mudança para cookie `httpOnly`, `Secure` e `SameSite` exige contrato e configuração do backend.
+No Web desta base, o checkbox “Manter-me conectado” não é enviado ao serviço e não controla a persistência (o refresh token sempre é persistido); a mensagem de sessão limitada à aba está desatualizada. Essa divergência de interface permanece registrada para a frente de autenticação. Uma mudança para cookie `httpOnly`, `Secure` e `SameSite` exige contrato e configuração do backend.
 
 ## Integração com a API e Regras Corporativas
 
@@ -160,12 +161,12 @@ A aplicação consome a API REST oficial do `credly-server` para a gestão corpo
 
 Os payloads mantêm tipagem estrita TypeScript sincronizada com os schemas do backend, com valores monetários em formato decimal e tenant inferido pelo token de autenticação JWT. Versões históricas são apresentadas como somente leitura para conformidade de auditoria.
 
-O frontend consome diretamente os adaptadores HTTP configurados por `VITE_API_BASE_URL`, com fallbacks resilientes para visualização e demonstração contínua.
+O frontend consome diretamente os adaptadores HTTP configurados por `VITE_API_BASE_URL`. Os erros da API chegam às telas (estado de erro com nova tentativa); dados de demonstração só aparecem com `VITE_DEMO_MODE=true` (veja "Modo demonstração").
 
 
 ## Aplicativo Mobile
 
-O app React Native/Expo está isolado em `mobile/` e usa o mesmo contrato HTTP do Web. O login reconhece os quatro papéis da API, mas o fluxo de viagens e despesas do aplicativo é exclusivo para colaboradores; os demais são orientados a usar o painel web. A sessão usa armazenamento seguro no aparelho e refresh com retry único.
+O app React Native/Expo está isolado em `mobile/` e usa o mesmo contrato HTTP do Web. O login reconhece os quatro papéis da API, mas o fluxo de viagens e despesas do aplicativo é exclusivo para colaboradores; os demais são orientados a usar o painel web. A sessão usa armazenamento seguro no aparelho e refresh com retry único. O app mobile não tem modo demonstração: nenhum serviço devolve dados fictícios e os erros da API aparecem nas telas.
 
 ```bash
 cd mobile
@@ -257,7 +258,7 @@ A versão consolidada em `Prototipo_Final` reúne todos os módulos do frontend 
 ### 1. Painel de Aprovações e Gestão de Viagens
 Rota `/app/admin/aprovacoes` e `/app/admin/aprovacoes/:tripId`:
 - **Kanban Interativo de Viagens:** Visualização clara das viagens em diferentes etapas do fluxo de prestação de contas;
-- **Filtros Dinâmicos:** Filtragem rápida por status (Rascunho, Submetida, Aprovada, Reprovada, Cancelada), colaborador ou destino;
+- **Quadro em quatro colunas:** Aguardando, Em análise, Aprovado e Rejeitado; ao abrir uma viagem aguardando, o detalhe mostra as despesas e leva à revisão completa (`/app/admin/aprovacoes/:tripId`);
 - **Auditoria Detalhada de Despesas:** Inspeção detalhada de cada despesa da viagem com status de conformidade de políticas e visualização de comprovantes fiscais (com extração inteligente de OCR);
 - **Decisão com 1 Clique:** Aprovação ágil de solicitações conformes ou reprovação estruturada com justificativa obrigatória registrada para auditoria.
 
@@ -278,8 +279,8 @@ Rota `/app/super-admin/dashboard` e `/app/super-admin/tenants`:
 ### 4. Acessibilidade e Experiência do Usuário (WCAG 2.1 AA)
 - Conformidade completa de acessibilidade com suporte integral a navegação por teclado, foco visível, contraste de cores e anotações ARIA em todos os fluxos críticos.
 
-### 5. Resiliência e Modo Demonstração Offline (Zero `ECONNREFUSED`)
-Para permitir testes manuais e demonstrações fluidas mesmo quando o backend `credly-server` estiver temporariamente desligado, todos os serviços do frontend contam com fallbacks interativos em memória:
+### 5. Modo demonstração (`VITE_DEMO_MODE`)
+Por padrão o frontend usa somente a API real: quando uma chamada falha, a tela mostra o erro (e, onde há, o botão para tentar novamente), e o login com a API fora do ar falha. Para demonstrações sem o backend `credly-server`, defina `VITE_DEMO_MODE=true` (por exemplo em `.env.local`) e reinicie o servidor de desenvolvimento. Com a flag ligada, o login com a API indisponível cria uma sessão fictícia (nunca persistida) e os serviços abaixo devolvem dados de demonstração em memória quando a API falha:
 - **Empresa (`/app/admin/empresa`):** Visualização e edição cadastral (razão social, CNPJ, domínio) sem quebras;
 - **Políticas de Reembolso (`/app/admin/policies`):** Exibição de regras de teto e comprovantes com possibilidade de criar/editar novas regras;
 - **Simulador de Políticas (`/app/admin/policies/simulador`):** Teste em tempo real de despesas hipotéticas avaliando regras corporativas (conforme, alerta ou violação);

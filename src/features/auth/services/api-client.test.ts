@@ -153,8 +153,8 @@ describe('integração HTTP de autenticação', () => {
   })
 
   it('não força Content-Type JSON em envio multipart', async () => {
-    const fetcher = vi.fn(async () => jsonResponse({ ok: true }))
-    const client = new ApiClient('/api', fetcher as typeof fetch)
+    const fetcher = vi.fn<typeof fetch>(async () => jsonResponse({ ok: true }))
+    const client = new ApiClient('/api', fetcher)
     const body = new FormData()
     body.append('file', new Blob(['nome,email'], { type: 'text/csv' }), 'usuarios.csv')
 

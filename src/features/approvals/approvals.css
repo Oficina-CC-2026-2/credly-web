@@ -135,6 +135,7 @@
 }
 
 .confirm-dialog .approval-dialog__note { margin: 0 0 var(--space-4); color: var(--text-secondary); }
+.confirm-dialog .approval-dialog__receipts { margin: var(--space-4) 0 0; }
 
 .approval-reject-form { display: grid; gap: var(--space-3); }
 .approval-dialog .approval-reject-form .field-error { margin: 0; color: var(--feedback-error); }

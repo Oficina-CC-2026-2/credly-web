@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import axe from 'axe-core'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -382,5 +383,47 @@ describe('S5-09 · painel Kanban de aprovação', () => {
     await user.click(within(dialog()).getByRole('button', { name: 'Fechar' }))
 
     expect(card('Em análise', 'Brasília')).toHaveFocus()
+  })
+})
+
+describe('S5-09 · ligação com o detalhe da S5-10', () => {
+  it('o detalhe leva à tela com as fotos das notas e os dados lidos', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService())
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+
+    const link = await within(dialog()).findByRole('link', { name: /Ver fotos das notas e dados lidos/ })
+    expect(link).toHaveAttribute('href', '/app/admin/aprovacoes/t-brasilia')
+  })
+
+  it('viagem sem despesas não oferece o link', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService({ getTripDetail: vi.fn(async () => ({ trip: brasilia, total: '0.00', expenses: [] })) }))
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+
+    await within(dialog()).findByText('Nenhuma despesa registrada nesta viagem.')
+    expect(within(dialog()).queryByRole('link')).not.toBeInTheDocument()
+  })
+})
+
+describe('S6-14 · acessibilidade do Kanban de aprovação', () => {
+  async function audit() {
+    // jsdom não calcula layout/contraste; as cores são conferidas em accessibility.test.tsx.
+    const result = await axe.run(document.body, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+      rules: { 'color-contrast': { enabled: false } },
+    })
+    expect(result.violations.map((violation) => ({ id: violation.id, elements: violation.nodes.map((node) => node.html) }))).toEqual([])
+  }
+
+  it('quadro e detalhe aberto não têm violações WCAG 2.1 AA', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService())
+    await screen.findByRole('region', { name: 'Aguardando' })
+    await audit()
+
+    await user.click(screen.getByRole('button', { name: /Saída de Brasília/ }))
+    await within(dialog()).findByRole('link', { name: /Ver fotos das notas e dados lidos/ })
+    await audit()
   })
 })

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
 import { ApiError, InvalidCredentialsError } from '../../auth/services/auth-errors'
@@ -263,6 +264,13 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
             {detail.status === 'loading' ? <div className="panel-state" aria-busy="true"><p role="status">Carregando despesas…</p></div> : null}
             {detail.status === 'error' ? <FeedbackMessage tone="error">{detail.message}</FeedbackMessage> : null}
             {detail.status === 'ready' ? <TripExpensesTable detail={detail.detail} /> : null}
+            {detail.status === 'ready' && detail.detail.expenses.length > 0 ? (
+              <p className="approval-dialog__receipts">
+                <Link className="approval-open" to={`/app/admin/aprovacoes/${openTrip.id}`}>
+                  Ver fotos das notas e dados lidos <span aria-hidden="true">→</span>
+                </Link>
+              </p>
+            ) : null}
             {dialogError ? <FeedbackMessage tone="error">{dialogError}</FeedbackMessage> : null}
             {detail.status === 'ready' ? (
               <TripDecisionActions

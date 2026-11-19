@@ -22,7 +22,8 @@ const adminLinks: NavItem[] = [
   { to: '/app/admin/aprovacoes/fila', label: 'Fila de aprovação' },
   { to: '/app/admin/usuarios', label: 'Usuários' },
   { to: '/app/admin/empresa', label: 'Empresa' },
-  { to: '/app/admin/policies', label: 'Políticas' },
+  { to: '/app/admin/policies', label: 'Políticas', end: true },
+  { to: '/app/admin/policies/gestao', label: 'Gestão de políticas' },
   { to: '/app/admin/onboarding', label: 'Onboarding' },
   { to: '/app/admin/policies/simulador', label: 'Simulador' },
 ]

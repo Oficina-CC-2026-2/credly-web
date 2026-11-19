@@ -65,7 +65,8 @@ export function App() {
       <Route path="/app/admin/aprovacoes/:tripId" element={<ProtectedRoute roles={['admin']}><ApprovalDetail /></ProtectedRoute>} />
       <Route path="/app/admin/empresa" element={<ProtectedRoute roles={['admin']}><TenantSettingsPage /></ProtectedRoute>} />
       <Route path="/app/admin/policies" element={<ProtectedRoute roles={['admin']}><PoliciesPage /></ProtectedRoute>} />
-      <Route path="/app/admin/policies/simulador" element={<ProtectedRoute roles={['admin']}><PolicySimulatorPage /></ProtectedRoute>} />
+      <Route path="/app/admin/policies/gestao" element={<ProtectedRoute roles={['admin']}><PolicyAdminPage /></ProtectedRoute>} />
+      <Route path="/app/admin/policies/simulador"element={<ProtectedRoute roles={['admin']}><PolicySimulatorPage /></ProtectedRoute>} />
       <Route path="/app/admin/onboarding" element={<ProtectedRoute roles={['admin']}><OnboardingPage /></ProtectedRoute>} />
       <Route path="/app/admin/aprovacoes" element={<ProtectedRoute roles={['admin']}><ApprovalBoardPage /></ProtectedRoute>} />
       <Route path="/app/admin/usuarios" element={<ProtectedRoute roles={['admin']}><UsersPage /></ProtectedRoute>} />

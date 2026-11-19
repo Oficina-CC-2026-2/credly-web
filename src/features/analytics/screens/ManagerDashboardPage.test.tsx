@@ -92,15 +92,25 @@ describe('dashboard do gestor, janela móvel (S6-06 + S6-13)', () => {
     expect(within(queue).getByRole('link', { name: 'Revisar viagem de Bruno Dias' })).toHaveAttribute('href', '/app/admin/aprovacoes/trip-new')
   })
 
-  it('financeiro vê os mesmos dados sem os atalhos de aprovação', async () => {
-    auth.role = 'financeiro'
+  it('admin vê o botão de recalcular a previsão', async () => {
     renderPage(makeService())
+    await screen.findByText('Período: 10/2026 a 11/2026')
+
+    expect(screen.getByRole('button', { name: 'Recalcular previsão' })).toBeInTheDocument()
+  })
+
+  it('financeiro vê os mesmos dados sem os atalhos de aprovação nem o recálculo da previsão', async () => {
+    auth.role = 'financeiro'
+    const service = makeService()
+    renderPage(service)
     const queue = await screen.findByRole('region', { name: 'Há mais tempo na fila' })
 
     expect(within(queue).getAllByRole('listitem')).toHaveLength(2)
     expect(screen.getByRole('table', { name: 'Previsão de gastos por categoria' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Revisar viagem/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Ir para aprovações →' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Recalcular previsão' })).not.toBeInTheDocument()
+    expect(service.recalculateForecasts).not.toHaveBeenCalled()
   })
 
   it('filtra o gráfico por categoria sem nova chamada à API', async () => {
@@ -295,13 +305,13 @@ describe('dashboard do gestor, erros e recálculo', () => {
 
   it('falha no recálculo avisa o erro e mantém os dados na tela', async () => {
     const service = makeService()
-    service.recalculateForecasts.mockRejectedValueOnce(new ApiError('Apenas admin e financeiro veem o dashboard', 403))
+    service.recalculateForecasts.mockRejectedValueOnce(new ApiError('Apenas admin recalcula a previsão', 403))
     renderPage(service)
     await screen.findByText('Período: 10/2026 a 11/2026')
 
     await userEvent.click(screen.getByRole('button', { name: 'Recalcular previsão' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Apenas admin e financeiro veem o dashboard')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Apenas admin recalcula a previsão')
     expect(metric('Gastos no período')).toHaveTextContent(money('160.00'))
     expect(screen.queryByText('Previsão por categoria recalculada com média móvel ponderada.')).not.toBeInTheDocument()
   })

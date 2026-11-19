@@ -45,10 +45,12 @@ function SpendingBars({ rows, caption, heading, empty }: { rows: BarRow[]; capti
 const expenses = (count: number | null) => (count == null ? undefined : `${count} ${count === 1 ? 'despesa' : 'despesas'}`)
 
 // Gestor (admin e financeiro): gastos, fila de aprovação e previsão num painel só.
-// Só o admin decide, então só ele vê os atalhos para a revisão das viagens.
+// Só o admin decide e recalcula a previsão (a API devolve 403 para os demais);
+// o financeiro apenas lê o painel, sem atalhos de revisão nem o botão de recálculo.
 export function ManagerDashboardPage({ service = analyticsService }: ManagerDashboardPageProps) {
   const { user, tenant } = useAuth()
   const canDecide = user?.role === 'admin'
+  const canRecalculate = user?.role === 'admin'
   const tenantId = user?.tenantId
   const [data, setData] = useState<ManagerDashboardData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -119,7 +121,7 @@ export function ManagerDashboardPage({ service = analyticsService }: ManagerDash
       description="Acompanhe os gastos por categoria e por mês, as solicitações que precisam da sua atenção e a previsão dos próximos meses."
       actions={<>
         {canDecide && <Link className="approval-open" to="/app/admin/aprovacoes">Ir para aprovações →</Link>}
-        <Button type="button" variant="secondary" loading={recalculating} onClick={() => void recalculate()}>Recalcular previsão</Button>
+        {canRecalculate && <Button type="button" variant="secondary" loading={recalculating} onClick={() => void recalculate()}>Recalcular previsão</Button>}
       </>}
     >
       {data?.usingDemoFallback && (

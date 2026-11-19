@@ -46,6 +46,7 @@ describe('dashboard do gestor nas rotas do app', () => {
 
     expect(await dashboardHeading()).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: 'Ir para aprovações →' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Recalcular previsão' })).toBeInTheDocument()
   })
 
   it('o endereço antigo dos indicadores continua valendo e leva ao dashboard', async () => {
@@ -56,7 +57,7 @@ describe('dashboard do gestor nas rotas do app', () => {
   })
 
   it.each(['/app/financeiro/dashboard', '/app/admin/dashboard', '/app/admin/dashboard/indicadores'])(
-    'financeiro abre %s e vê o dashboard sem os atalhos de aprovação',
+    'financeiro abre %s e vê o dashboard sem os atalhos de aprovação nem o recálculo',
     async (path) => {
       renderAt(path, 'financeiro')
 
@@ -64,6 +65,7 @@ describe('dashboard do gestor nas rotas do app', () => {
       await screen.findByRole('region', { name: 'Há mais tempo na fila' })
       expect(screen.queryByRole('link', { name: 'Ir para aprovações →' })).not.toBeInTheDocument()
       expect(screen.queryByRole('link', { name: /Revisar viagem/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Recalcular previsão' })).not.toBeInTheDocument()
     },
   )
 

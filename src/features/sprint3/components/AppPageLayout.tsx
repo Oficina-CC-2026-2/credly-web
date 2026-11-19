@@ -14,9 +14,12 @@ type AppPageLayoutProps = PropsWithChildren<{
   actions?: ReactNode
 }>
 
-const adminLinks = [
+type NavItem = { to: string; label: string; end?: boolean }
+
+const adminLinks: NavItem[] = [
   { to: '/app/admin/dashboard', label: 'Dashboard' },
-  { to: '/app/admin/aprovacoes', label: 'Aprovações' },
+  { to: '/app/admin/aprovacoes', label: 'Aprovações', end: true },
+  { to: '/app/admin/aprovacoes/fila', label: 'Fila de aprovação' },
   { to: '/app/admin/empresa', label: 'Empresa' },
   { to: '/app/admin/policies', label: 'Políticas' },
   { to: '/app/admin/onboarding', label: 'Onboarding' },
@@ -36,7 +39,7 @@ export function AppPageLayout({
 
   if (!user) return null
 
-  const links = user.role === 'admin'
+  const links: NavItem[] = user.role === 'admin'
     ? adminLinks
     : user.role === 'financeiro'
       ? [{ to: '/app/financeiro/dashboard', label: 'Dashboard' }]
@@ -61,6 +64,7 @@ export function AppPageLayout({
             <NavLink
               key={link.to}
               to={link.to}
+              end={link.end}
               className={({ isActive }) => isActive ? 'app-nav__link app-nav__link--active' : 'app-nav__link'}
             >
               {link.label}

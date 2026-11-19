@@ -21,6 +21,7 @@ import { PolicySimulatorPage } from './features/policies/screens/PolicySimulator
 import { ApprovalDetail } from './features/approvals/ApprovalDetail'
 import { ManagerDashboard } from './features/approvals/ManagerDashboard'
 import { ApprovalBoardPage } from './features/approvals/screens/ApprovalBoardPage'
+import { ApprovalQueuePage } from './features/approvals/queue/ApprovalQueuePage'
 import { ManagerDashboardPage } from './features/analytics/screens/ManagerDashboardPage'
 
 import { SuperAdminDashboardPage } from './features/super-admin/SuperAdminDashboardPage'
@@ -53,8 +54,8 @@ export function App() {
       <Route path="/verificar-codigo" element={<RecoveryCodeScreen />} />
       <Route path="/redefinir-senha" element={<ResetPasswordScreen />} />
       <Route path="/acesso-negado" element={<AccessDeniedScreen />} />
-      <Route path="/app/colaborador" element={<ProtectedRoute roles={['colaborador']}><AuthenticatedHomeScreen /></ProtectedRoute>} />
       <Route path="/app/notificacoes" element={<ProtectedRoute roles={['admin', 'financeiro', 'colaborador']}><NotificationsPage /></ProtectedRoute>} />
+      <Route path="/app/colaborador" element={<ProtectedRoute roles={['colaborador']}><AuthenticatedHomeScreen /></ProtectedRoute>} />
       <Route path="/app/admin" element={<ProtectedRoute roles={['admin']}><AuthenticatedHomeScreen /></ProtectedRoute>} />
       <Route path="/app/admin/dashboard" element={<ProtectedRoute roles={['admin', 'financeiro']}><ManagerDashboardPage /></ProtectedRoute>} />
       <Route path="/app/admin/dashboard/indicadores" element={<ProtectedRoute roles={['admin', 'financeiro']}><ManagerDashboard /></ProtectedRoute>} />
@@ -64,6 +65,7 @@ export function App() {
       <Route path="/app/admin/policies/simulador" element={<ProtectedRoute roles={['admin']}><PolicySimulatorPage /></ProtectedRoute>} />
       <Route path="/app/admin/onboarding" element={<ProtectedRoute roles={['admin']}><OnboardingPage /></ProtectedRoute>} />
       <Route path="/app/admin/aprovacoes" element={<ProtectedRoute roles={['admin']}><ApprovalBoardPage /></ProtectedRoute>} />
+      <Route path="/app/admin/aprovacoes/fila" element={<ProtectedRoute roles={['admin']}><ApprovalQueuePage /></ProtectedRoute>} />
       <Route path="/app/financeiro" element={<ProtectedRoute roles={['financeiro']}><AuthenticatedHomeScreen /></ProtectedRoute>} />
       <Route path="/app/financeiro/dashboard" element={<ProtectedRoute roles={['admin', 'financeiro']}><ManagerDashboardPage /></ProtectedRoute>} />
       <Route path="/app/super-admin" element={<ProtectedRoute roles={['super_admin']}><AuthenticatedHomeScreen /></ProtectedRoute>} />

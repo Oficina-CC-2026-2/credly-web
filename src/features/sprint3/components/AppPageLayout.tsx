@@ -14,11 +14,11 @@ type AppPageLayoutProps = PropsWithChildren<{
 
 const adminLinks = [
   { to: '/app/admin/dashboard', label: 'Dashboard' },
+  { to: '/app/admin/aprovacoes', label: 'Aprovações' },
   { to: '/app/admin/empresa', label: 'Empresa' },
   { to: '/app/admin/policies', label: 'Políticas' },
   { to: '/app/admin/onboarding', label: 'Onboarding' },
   { to: '/app/admin/policies/simulador', label: 'Simulador' },
-  { to: '/app/admin/aprovacoes', label: 'Aprovações' },
 ]
 
 export function AppPageLayout({

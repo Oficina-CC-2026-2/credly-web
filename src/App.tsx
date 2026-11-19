@@ -16,6 +16,9 @@ import { TenantStatusPage } from './features/tenants/screens/TenantStatusPage'
 import { OnboardingPage } from './features/onboarding/screens/OnboardingPage'
 import { PoliciesPage } from './features/policies/screens/PoliciesPage'
 import { PolicySimulatorPage } from './features/policies/screens/PolicySimulatorPage'
+import { ApprovalBoard } from './features/approvals/ApprovalBoard'
+import { ApprovalDetail } from './features/approvals/ApprovalDetail'
+import { ManagerDashboard } from './features/approvals/ManagerDashboard'
 import { ApprovalBoardPage } from './features/approvals/screens/ApprovalBoardPage'
 import { ManagerDashboardPage } from './features/analytics/screens/ManagerDashboardPage'
 
@@ -49,6 +52,8 @@ export function App() {
       <Route path="/app/colaborador" element={<ProtectedRoute roles={['colaborador']}><AuthenticatedHomeScreen /></ProtectedRoute>} />
       <Route path="/app/admin" element={<ProtectedRoute roles={['admin']}><AuthenticatedHomeScreen /></ProtectedRoute>} />
       <Route path="/app/admin/dashboard" element={<ProtectedRoute roles={['admin', 'financeiro']}><ManagerDashboardPage /></ProtectedRoute>} />
+      <Route path="/app/admin/dashboard/indicadores" element={<ProtectedRoute roles={['admin', 'financeiro']}><ManagerDashboard /></ProtectedRoute>} />
+      <Route path="/app/admin/aprovacoes/:tripId" element={<ProtectedRoute roles={['admin']}><ApprovalDetail /></ProtectedRoute>} />
       <Route path="/app/admin/empresa" element={<ProtectedRoute roles={['admin']}><TenantSettingsPage /></ProtectedRoute>} />
       <Route path="/app/admin/policies" element={<ProtectedRoute roles={['admin']}><PoliciesPage /></ProtectedRoute>} />
       <Route path="/app/admin/policies/simulador" element={<ProtectedRoute roles={['admin']}><PolicySimulatorPage /></ProtectedRoute>} />

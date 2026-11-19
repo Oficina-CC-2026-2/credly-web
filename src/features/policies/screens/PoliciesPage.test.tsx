@@ -56,11 +56,19 @@ function service(overrides: Partial<PolicyService> = {}): PolicyService {
   }
 }
 
+const emptyCategoryService = {
+  list: vi.fn().mockResolvedValue([]),
+  create: vi.fn(),
+  update: vi.fn(),
+  setActive: vi.fn(),
+  remove: vi.fn(),
+}
+
 function renderPage(policyService: PolicyService) {
   return render(
     <AuthContext.Provider value={authValue()}>
       <MemoryRouter>
-        <PoliciesPage service={policyService} />
+        <PoliciesPage service={policyService} categoryService={emptyCategoryService} />
       </MemoryRouter>
     </AuthContext.Provider>,
   )

@@ -65,12 +65,17 @@ function makeServices(overrides: Partial<TravelServices> = {}): TravelServices {
     expenses: {
       listCategories: jest.fn().mockResolvedValue(categories),
       create: jest.fn(),
+      update: jest.fn(),
+      remove: jest.fn(),
     },
     media: {
       capture: jest.fn(),
       chooseFromGallery: jest.fn().mockResolvedValue({ kind: 'ready', receipt: { uri: 'file:///r.jpg', contentType: 'image/jpeg', sizeBytes: 500 } }),
     },
-    receipts: { upload: jest.fn().mockResolvedValue('tenant-1/receipts/r.jpg') },
+    receipts: {
+      upload: jest.fn().mockResolvedValue('tenant-1/receipts/r.jpg'),
+      read: jest.fn().mockResolvedValue({ url: 'http://localhost/r.jpg', contentType: 'image/jpeg' }),
+    },
     ocr: {
       get: jest.fn().mockResolvedValue(reviewOcr),
       correct: jest.fn().mockResolvedValue({

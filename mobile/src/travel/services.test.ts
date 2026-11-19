@@ -14,6 +14,32 @@ function api(request: jest.Mock) {
 }
 
 describe('contratos de viagens e despesas', () => {
+  it('edita os campos e usa a política reavaliada pelo servidor', async () => {
+    const request = jest.fn().mockResolvedValue({ id: 'e1', policy_status: 'alerta', policy_reasons: ['Limite diário excedido.'], ocr_status: null })
+    const result = await new HttpExpenseService(api(request)).update('e/1', { categoryId: 'c1', amount: '90.00', expenseDate: '2026-11-01' })
+    expect(result.policyStatus).toBe('alerta')
+    expect(request).toHaveBeenCalledWith('/expenses/e%2F1', { method: 'PATCH', authenticated: true, body: JSON.stringify({ category_id: 'c1', amount: '90.00', expense_date: '2026-11-01' }) })
+  })
+
+  it('exclui pela rota oficial e propaga falhas sem simular sucesso', async () => {
+    const request = jest.fn().mockRejectedValue(new Error('Viagem encerrada'))
+    await expect(new HttpExpenseService(api(request)).remove('e1')).rejects.toThrow('Viagem encerrada')
+    expect(request).toHaveBeenCalledWith('/expenses/e1', { method: 'DELETE', authenticated: true })
+  })
+
+  it('lê comprovante com ticket temporário, sem chave na URL', async () => {
+    const request = jest.fn().mockResolvedValue({ read_url: 'https://storage.example/private?signature=test' })
+    await expect(new HttpReceiptUploader(api(request)).read('tenant/receipts/nota.jpg')).resolves.toContain('https://storage.example/')
+    expect(request).toHaveBeenCalledWith('/uploads/receipts/read', { method: 'POST', authenticated: true, body: JSON.stringify({ object_key: 'tenant/receipts/nota.jpg' }) })
+  })
+
+  it('busca a próxima página e coloca abertas antes das encerradas', async () => {
+    const request = jest.fn().mockResolvedValueOnce({ items: [{ id: 'old', origin_city: 'Recife', start_date: '2026-11-02', status: 'encerrada' }], total: 2 })
+      .mockResolvedValueOnce({ items: [{ id: 'open', origin_city: 'Natal', start_date: '2026-10-01', status: 'aberta' }], total: 2 })
+    const trips = await new HttpTripService(api(request)).list()
+    expect(trips.map((trip) => trip.id)).toEqual(['open', 'old'])
+    expect(request).toHaveBeenLastCalledWith('/trips?page=2&page_size=100', { authenticated: true })
+  })
   it('filtra categorias inativas recebidas do tenant', async () => {
     const request = jest.fn().mockResolvedValue([
       { id: 'a', name: 'Alimentação', active: true },
@@ -94,7 +120,7 @@ describe('contratos de viagens e despesas', () => {
       expect(result).toHaveLength(2)
       expect(result[0]!.origin_city).toBe('Curitiba')
       expect(result[1]!.origin_city).toBe('São Paulo')
-      expect(request).toHaveBeenCalledWith('/trips', { authenticated: true })
+      expect(request).toHaveBeenCalledWith('/trips?page=1&page_size=100', { authenticated: true })
     })
 
     it('processa lista em array direto e rejeita formato desconhecido', async () => {

@@ -109,7 +109,9 @@ describe('fluxos de Frontend da Sprint 3', () => {
   it('S3-08 permite pular e voltar ao painel', async () => {
     const user = userEvent.setup()
     render(<AuthContext.Provider value={authValue()}><MemoryRouter initialEntries={['/app/admin/onboarding']}><Routes><Route path="/app/admin/onboarding" element={<OnboardingPage progressService={progressService} tenants={tenantService} categories={categoryService} policyService={policyService} invitations={invitationService} />} /><Route path="/app/admin" element={<h1>Área Admin</h1>} /></Routes></MemoryRouter></AuthContext.Provider>)
-    await waitFor(() => expect(document.getElementById('onboarding-step-empresa')).toHaveFocus()); await user.click(screen.getByRole('button', { name: 'Pular por agora' })); expect(screen.getByRole('heading', { name: 'Área Admin' })).toBeInTheDocument()
+    await waitFor(() => expect(document.getElementById('onboarding-step-empresa')).toHaveFocus())
+    await user.click(screen.getByRole('button', { name: 'Pular por agora' }))
+    expect(await screen.findByRole('heading', { name: 'Área Admin' })).toBeInTheDocument()
   })
 
   it('S3-15 valida o formulário e mostra resultado sem persistência', async () => {

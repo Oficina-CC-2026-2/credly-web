@@ -1,11 +1,13 @@
 import { MobileApiClient, mobileApiClient } from '../auth/api-client'
 
+export type TripStatus = 'aberta' | 'encerrada' | 'aguardando_aprovacao' | 'em_analise' | 'aprovada' | 'rejeitada'
+
 export type TripSummary = {
   id: string
   origin_city: string
   start_date: string
   end_date?: string | null
-  status: 'aberta' | 'encerrada'
+  status: TripStatus
 }
 
 export type TripExpenseItem = {
@@ -37,7 +39,7 @@ export type TripDetail = {
   origin_city: string
   start_date: string
   end_date?: string | null
-  status: 'aberta' | 'encerrada'
+  status: TripStatus
   expenses: TripExpenseItem[]
   totals_by_category: CategoryTotal[]
   total: string
@@ -55,7 +57,7 @@ export type TripCloseResult = {
   origin_city: string
   start_date: string
   end_date: string
-  status: 'encerrada'
+  status: 'encerrada' | 'aguardando_aprovacao'
   summary: TripCloseSummary
 }
 
@@ -70,12 +72,19 @@ export class HttpTripService implements TripService {
   constructor(private readonly api: MobileApiClient = mobileApiClient) {}
 
   async list(): Promise<TripSummary[]> {
-    const response = await this.api.request<TripSummary[] | { items: TripSummary[] }>('/trips', {
-      authenticated: true,
-    })
-    const trips = Array.isArray(response) ? response : response?.items
-    if (!Array.isArray(trips)) throw new Error('A API retornou viagens em formato inválido.')
-    return trips.filter((trip) => Boolean(trip && trip.id && trip.origin_city && trip.start_date))
+    const trips: TripSummary[] = []
+    let page = 1
+    while (true) {
+      const response = await this.api.request<TripSummary[] | { items: TripSummary[]; total: number }>(
+        `/trips?page=${page}&page_size=100`, { authenticated: true },
+      )
+      const items = Array.isArray(response) ? response : response?.items
+      if (!Array.isArray(items) || (!Array.isArray(response) && !Number.isFinite(response.total))) throw new Error('A API retornou viagens em formato inválido.')
+      trips.push(...items.filter((trip) => Boolean(trip && trip.id && trip.origin_city && trip.start_date)))
+      if (Array.isArray(response) || items.length === 0 || trips.length >= response.total) break
+      page += 1
+    }
+    return trips.sort((a, b) => Number(b.status === 'aberta') - Number(a.status === 'aberta') || b.start_date.localeCompare(a.start_date))
   }
 
   async create(input: { origin_city: string; start_date: string }): Promise<TripSummary> {
@@ -116,7 +125,7 @@ export class HttpTripService implements TripService {
         body: JSON.stringify(endDate ? { end_date: endDate } : {}),
       },
     )
-    if (!result || !result.id || result.status !== 'encerrada') {
+    if (!result || !result.id || !['encerrada', 'aguardando_aprovacao'].includes(result.status)) {
       throw new Error('A API não confirmou o encerramento da viagem.')
     }
     return result

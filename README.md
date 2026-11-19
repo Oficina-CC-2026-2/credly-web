@@ -46,8 +46,9 @@ Na homologação, o painel roda pela imagem Docker deste repositório atrás do 
 | `/redefinir-senha` | Definição da nova senha |
 | `/app/colaborador` | Área protegida de colaborador |
 | `/app/admin` | Área protegida do Admin/Gestor do tenant |
-| `/app/admin/dashboard` | S6-06 / S6-13: Dashboard gerencial com métricas de viagens, aprovação e previsão WMA |
-| `/app/admin/aprovacoes` | S5-09: Painel de aprovação e reprovação de viagens e prestação de contas |
+| `/app/admin/dashboard` | S6-06 / S6-13: Dashboard gerencial com métricas de viagens, aprovação, gastos e previsão WMA |
+| `/app/admin/aprovacoes` | S5-09 / S6-06: Painel e Kanban de aprovação de viagens com detalhe de despesas, OCR e decisão |
+| `/app/admin/aprovacoes/:tripId` | Detalhe da viagem para aprovação, despesas, comprovantes, OCR e decisão |
 | `/app/admin/empresa` | S3-03: consulta e edição segura dos dados da empresa |
 | `/app/admin/policies` | S3-17: gestão das regras das políticas do tenant |
 | `/app/admin/policies/simulador` | S3-15: simulação de política sem registrar despesa |

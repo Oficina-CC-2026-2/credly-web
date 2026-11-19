@@ -29,6 +29,8 @@ type ExpenseResponse = {
 export interface ExpenseService {
   listCategories(): Promise<ExpenseCategory[]>
   create(input: ExpenseInput): Promise<ExpenseResult>
+  update(expenseId: string, input: Pick<ExpenseInput, 'categoryId' | 'amount' | 'expenseDate'>): Promise<ExpenseResult>
+  remove(expenseId: string): Promise<void>
 }
 
 export class HttpExpenseService implements ExpenseService {
@@ -54,6 +56,24 @@ export class HttpExpenseService implements ExpenseService {
         }),
       },
     )
+    return this.result(response)
+  }
+
+  async update(expenseId: string, input: Pick<ExpenseInput, 'categoryId' | 'amount' | 'expenseDate'>) {
+    const response = await this.api.request<ExpenseResponse>(`/expenses/${encodeURIComponent(expenseId)}`, {
+      method: 'PATCH', authenticated: true,
+      body: JSON.stringify({ category_id: input.categoryId, amount: input.amount, expense_date: input.expenseDate }),
+    })
+    return this.result(response)
+  }
+
+  async remove(expenseId: string) {
+    await this.api.request<void>(`/expenses/${encodeURIComponent(expenseId)}`, {
+      method: 'DELETE', authenticated: true,
+    })
+  }
+
+  private result(response: ExpenseResponse): ExpenseResult {
     if (
       !response.id ||
       !['conforme', 'alerta', 'violacao'].includes(response.policy_status) ||

@@ -16,7 +16,7 @@ beforeEach(() => {
 })
 
 describe('integração HTTP de autenticação', () => {
-  it('faz login, persiste os tokens e carrega /auth/me', async () => {
+  it('faz login, mantém tokens em memória e carrega /auth/me', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(jsonResponse({
         access_token: 'access-1', refresh_token: 'refresh-1', token_type: 'bearer', expires_in: 1800,
@@ -40,7 +40,7 @@ describe('integração HTTP de autenticação', () => {
     expect(meHeaders.get('Authorization')).toBe('Bearer access-1')
     expect(result.user).toMatchObject({ role: 'admin', tenantName: 'Empresa A' })
     expect(tokenStore.hasSession()).toBe(true)
-    expect(JSON.parse(localStorage.getItem('credly:auth:tokens:v1') ?? '{}')).toEqual({ accessToken: 'access-1', refreshToken: 'refresh-1' })
+    expect(localStorage.getItem('credly:auth:tokens:v1')).toBeNull()
   })
 
   it('renova o token após 401 e repete a requisição uma única vez', async () => {

@@ -4,7 +4,8 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage'] },
+  // generated.ts é gerado por openapi-typescript a partir do snapshot em mobile/openapi.
+  { ignores: ['dist', 'coverage', 'mobile/dist', 'mobile/src/api/generated.ts', 'mobile/tools'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],

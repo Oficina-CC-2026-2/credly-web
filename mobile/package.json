@@ -10,7 +10,10 @@
     "web": "expo start --web",
     "lint": "oxlint --deny-warnings src App.tsx",
     "typecheck": "tsc --noEmit --pretty false",
-    "test": "jest --runInBand"
+    "test": "jest --runInBand",
+    "api:generate": "node scripts/openapi.mjs",
+    "api:check": "node scripts/openapi.mjs --check",
+    "export:android": "expo export --platform android --output-dir dist"
   },
   "dependencies": {
     "expo": "^57.0.23",

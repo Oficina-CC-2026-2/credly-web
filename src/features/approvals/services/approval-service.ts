@@ -7,7 +7,6 @@ import {
   tripDetailFromDto,
   tripFromDto,
   type ExpenseDecisionResultDto,
-  type ManagerDashboardData,
   type OcrResultDto,
   type TeamMember,
   type TeamMemberDto,
@@ -19,8 +18,9 @@ import {
   type TripReviewDto,
 } from '../types'
 
-// Único ponto de acesso à API de aprovação: quadro Kanban, tela de revisão da
-// viagem (fotos das notas, leitura do OCR, decisão por despesa) e indicadores.
+// Único ponto de acesso à API de aprovação: quadro Kanban e tela de revisão da
+// viagem (fotos das notas, leitura do OCR, decisão por despesa). Os indicadores do
+// gestor (GET /analytics/dashboard) ficam em features/analytics.
 export interface ApprovalService {
   listTrips(): Promise<Trip[]>
   getTripDetail(tripId: string): Promise<TripDetail>
@@ -31,7 +31,6 @@ export interface ApprovalService {
   getExpenseOcr(expenseId: string): Promise<OcrResultDto>
   readReceiptUrl(objectKey: string): Promise<string>
   decideExpense(expenseId: string, decision: 'approve' | 'reject', reason?: string): Promise<ExpenseDecisionResultDto>
-  getManagerDashboard(from?: string, to?: string): Promise<ManagerDashboardData>
 }
 
 // O que o quadro Kanban consome; as telas recebem só a parte de que precisam.
@@ -263,15 +262,6 @@ export class HttpApprovalService implements ApprovalService {
       }
       throw error
     }
-  }
-
-  // `from`/`to` em AAAA-MM; vazio usa os últimos 6 meses.
-  getManagerDashboard(from = '', to = '') {
-    const query = new URLSearchParams(Object.entries({ from, to }).filter(([, value]) => value))
-    return this.api.request<ManagerDashboardData>(
-      `/analytics/dashboard${query.size ? `?${query}` : ''}`,
-      { authenticated: true },
-    )
   }
 }
 

@@ -228,7 +228,7 @@
 .approval-decision textarea { width: 100%; min-height: 100px; resize: vertical; margin-top: 8px; }
 .approval-decision .approval-actions { margin-top: 16px; }
 .approval-decision .approval-error { color: #a92a20; }
-.approval-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 24px 0; }
+.approval-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; margin: 24px 0; }
 .approval-metrics > div { display: grid; gap: 12px; padding: 24px; background: #fff; border: 1px solid #e3e6f0; border-radius: 14px; color: #536079; font-size: 13px; }
 .approval-metrics strong { font-size: 30px; color: var(--brand-ink); letter-spacing: -1px; }
 .approval-metrics small { font-size: 12px; line-height: 1.6; }

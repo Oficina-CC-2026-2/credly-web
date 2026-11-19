@@ -1,0 +1,15 @@
+/* Dashboard do gestor: complementa os blocos de approvals.css (métricas, barras e fila). */
+.analytics-forecast { margin: 24px 0; }
+.analytics-forecast__heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; }
+.analytics-forecast__chart { display: block; width: 100%; height: 220px; margin-top: 16px; }
+.analytics-field { display: grid; gap: 8px; color: #334155; font-size: 13px; font-weight: 600; }
+.analytics-field select { min-height: 44px; border: 1px solid var(--border-input); border-radius: 8px; padding: 10px 12px; color: #14213d; background: #fff; font: inherit; }
+.analytics-table { width: 100%; text-align: left; border-collapse: collapse; margin-top: 24px; font-size: 13px; }
+.analytics-table th, .analytics-table td { padding: 12px 8px; border-bottom: 1px solid #eef0f5; color: #14213d; vertical-align: top; }
+.analytics-table thead th { color: #536079; font-weight: 500; }
+.analytics-table tbody th { font-weight: 600; }
+.analytics-detail { display: block; margin-top: 2px; color: #536079; font-size: 12px; font-weight: 400; }
+.analytics-section { margin-top: 24px; }
+@media (max-width: 700px) {
+  .analytics-table { display: block; overflow-x: auto; }
+}

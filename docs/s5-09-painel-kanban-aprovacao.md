@@ -17,11 +17,10 @@ src/features/approvals/
   components/TripDecisionActions.tsx
   screens/ApprovalBoardPage.tsx    # Kanban em /app/admin/aprovacoes
   ApprovalDetail.tsx               # revisão da viagem em /app/admin/aprovacoes/:tripId
-  ManagerDashboard.tsx             # indicadores em /app/admin/dashboard/indicadores (S6-06)
   approvals.css
 ```
 
-`HttpApprovalService` atende o quadro, a tela de revisão (fotos das notas, leitura do OCR e decisão por despesa) e os indicadores. O Kanban antigo da Sprint 5 (`ApprovalBoard` e o `service.ts` próprio) foi removido; o detalhe do quadro leva a `ApprovalDetail` pelo link "Ver fotos das notas e dados lidos".
+`HttpApprovalService` atende o quadro e a tela de revisão (fotos das notas, leitura do OCR e decisão por despesa). Os indicadores do gestor (`GET /analytics/dashboard`) saíram daqui: ficam em `src/features/analytics`, numa tela única em `/app/admin/dashboard` e `/app/financeiro/dashboard` (a rota antiga `/app/admin/dashboard/indicadores` redireciona para ela). O Kanban antigo da Sprint 5 (`ApprovalBoard` e o `service.ts` próprio) foi removido; o detalhe do quadro leva a `ApprovalDetail` pelo link "Ver fotos das notas e dados lidos".
 
 Fora da pasta da feature, só três registros, como nas telas da Sprint 3: a rota em `src/App.tsx`, o link "Aprovações" no menu de `AppPageLayout` e o atalho na home do Admin (`AuthenticatedHomeScreen`).
 

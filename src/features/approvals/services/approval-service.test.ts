@@ -124,7 +124,7 @@ describe('S5-09 · contrato HTTP do painel de aprovação', () => {
   })
 })
 
-describe('tela de revisão da viagem e indicadores (mesmo serviço do quadro)', () => {
+describe('tela de revisão da viagem (mesmo serviço do quadro)', () => {
   it('busca a viagem com comprovantes e status da leitura em GET /trips/{id}', async () => {
     const request = vi.fn().mockResolvedValue({ id: 'trip/1' })
     await new HttpApprovalService({ request }).getTripReview('trip/1')
@@ -170,18 +170,5 @@ describe('tela de revisão da viagem e indicadores (mesmo serviço do quadro)', 
   it('expõe indisponibilidade da decisão por despesa sem simular sucesso', async () => {
     const request = vi.fn().mockRejectedValue(new ApiError('Not Found', 404))
     await expect(new HttpApprovalService({ request }).decideExpense('1', 'approve')).rejects.toThrow('decisão não foi salva')
-  })
-
-  it('pede o dashboard agregado com o período em AAAA-MM e sem tenant na query (S6-06)', async () => {
-    const request = vi.fn().mockResolvedValue({})
-    const service = new HttpApprovalService({ request })
-    await service.getManagerDashboard()
-    await service.getManagerDashboard('2026-06', '2026-11')
-    await service.getManagerDashboard('', '2026-11')
-    expect(request.mock.calls).toEqual([
-      ['/analytics/dashboard', { authenticated: true }],
-      ['/analytics/dashboard?from=2026-06&to=2026-11', { authenticated: true }],
-      ['/analytics/dashboard?to=2026-11', { authenticated: true }],
-    ])
   })
 })

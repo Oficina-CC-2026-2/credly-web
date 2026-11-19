@@ -263,8 +263,8 @@ Rota `/app/admin/aprovacoes` e `/app/admin/aprovacoes/:tripId`:
 - **Decisão com 1 Clique:** Aprovação ágil de solicitações conformes ou reprovação estruturada com justificativa obrigatória registrada para auditoria.
 
 ### 2. Dashboard Executivo e Inteligência de Gastos
-Rota `/app/admin/dashboard`:
-- **Indicadores Gerenciais (KPIs):** Total gasto no mês, volume de viagens ativas, solicitações pendentes e tempo médio decorrido até a aprovação;
+Rota `/app/admin/dashboard` (Financeiro: `/app/financeiro/dashboard`; `/app/admin/dashboard/indicadores` redireciona para a mesma tela). Uma única tela consome `GET /analytics/dashboard` e `POST /analytics/forecasts/recalculate`: por padrão, a janela móvel de 6 meses com previsão de 3; com "Do mês" e "Até o mês", os indicadores de um período fechado (sem previsão). Só o Admin vê os atalhos para revisar as viagens da fila.
+- **Indicadores Gerenciais (KPIs):** Total gasto no período, solicitações pendentes com o valor na fila, tempo médio decorrido até a aprovação (e por mês, num período fechado) e a fila das viagens mais antigas;
 - **Distribuição por Categorias:** Gráficos visuais discriminando despesas de Hospedagem, Alimentação, Transporte e Outros;
 - **Evolução Histórica de Gastos:** Análise comparativa mensal para acompanhamento de tendências;
 - **Módulo Preditivo de Gastos (WMA):** Projeção inteligente de despesas para os meses subsequentes calculada por Média Móvel Ponderada (*Weighted Moving Average*), apoiando o planejamento orçamentário;

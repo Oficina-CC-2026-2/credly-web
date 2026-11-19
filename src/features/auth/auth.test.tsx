@@ -277,6 +277,7 @@ describe('fluxo de autenticação', () => {
     expect(screen.queryByText('demo:expenses:view-own')).not.toBeInTheDocument()
     expect(screen.queryByText('Demonstração por papel')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Limites desta demonstração')).not.toBeInTheDocument()
+    expect(screen.queryByText('Áreas bloqueadas')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Ver notificações →' })).toHaveAttribute('href', '/app/notificacoes')
   })
 
@@ -334,6 +335,8 @@ describe('fluxo de autenticação', () => {
     expect(screen.queryByText(/demo:/)).not.toBeInTheDocument()
     expect(screen.queryByText('Segunda aprovação financeira')).not.toBeInTheDocument()
     expect(screen.queryByText('Status de pagamentos')).not.toBeInTheDocument()
+    expect(screen.queryByText('Pagamentos e reembolsos')).not.toBeInTheDocument()
+    expect(screen.queryByText('Áreas bloqueadas')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Viagens da empresa' })).toHaveAttribute('href', '/app/financeiro/viagens')
   })
 

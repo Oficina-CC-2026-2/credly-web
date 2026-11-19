@@ -25,7 +25,6 @@ export type RoleAccessDefinition = {
   summary: string
   tenantRequirement: TenantRequirement
   allowedAreas: readonly AccessArea[]
-  blockedAreas: readonly AccessArea[]
   fallbackPermissions: readonly string[]
 }
 
@@ -47,13 +46,13 @@ const areas = {
   },
   ownReimbursements: {
     id: 'own-reimbursements',
-    label: 'Status de reembolsos',
-    description: 'Acompanhar o andamento dos próprios pedidos de reembolso.',
+    label: 'Status das viagens',
+    description: 'Acompanhar se as próprias viagens foram aprovadas ou rejeitadas.',
   },
   ownProfile: {
     id: 'own-profile',
-    label: 'Perfil pessoal e PIX',
-    description: 'Consultar os próprios dados cadastrais, chave PIX e notificações.',
+    label: 'Notificações',
+    description: 'Receber o aviso da decisão sobre as próprias viagens.',
   },
   tenantApprovals: {
     id: 'tenant-approvals',
@@ -73,7 +72,7 @@ const areas = {
   tenantPolicies: {
     id: 'tenant-policies',
     label: 'Políticas de despesas',
-    description: 'Configurar regras demonstrativas de despesas no próprio tenant.',
+    description: 'Configurar as regras de despesas por categoria da empresa atual.',
   },
   tenantReports: {
     id: 'tenant-reports',
@@ -84,11 +83,6 @@ const areas = {
     id: 'tenant-settings',
     label: 'Configurações da empresa',
     description: 'Visualizar configurações administrativas do próprio tenant.',
-  },
-  financialOperations: {
-    id: 'financial-operations',
-    label: 'Pagamentos e reembolsos',
-    description: 'Processar pagamentos e reembolsos (ainda sem módulo de pagamento).',
   },
   tenantTrips: {
     id: 'tenant-trips',
@@ -113,7 +107,7 @@ const areas = {
   platformHealth: {
     id: 'platform-health',
     label: 'Saúde da plataforma',
-    description: 'Consultar a visão demonstrativa de disponibilidade global.',
+    description: 'Acompanhar a disponibilidade global da plataforma.',
   },
   platformAdmins: {
     id: 'platform-admins',
@@ -123,7 +117,7 @@ const areas = {
   platformAudit: {
     id: 'platform-audit',
     label: 'Auditoria global',
-    description: 'Consultar eventos demonstrativos de auditoria entre tenants.',
+    description: 'Consultar eventos de auditoria entre tenants.',
   },
   platformSettings: {
     id: 'platform-settings',
@@ -144,16 +138,6 @@ export const roleAccess: Record<BackendRole, RoleAccessDefinition> = {
       areas.ownReceipts,
       areas.ownReimbursements,
       areas.ownProfile,
-    ],
-    blockedAreas: [
-      areas.tenantApprovals,
-      areas.tenantUsers,
-      areas.tenantDepartments,
-      areas.tenantPolicies,
-      areas.financialOperations,
-      areas.financialReports,
-      areas.platformTenants,
-      areas.platformMetrics,
     ],
     fallbackPermissions: [
       'demo:expenses:create-own',
@@ -179,13 +163,6 @@ export const roleAccess: Record<BackendRole, RoleAccessDefinition> = {
       areas.tenantReports,
       areas.tenantSettings,
     ],
-    blockedAreas: [
-      areas.ownExpenses,
-      areas.financialOperations,
-      areas.financialReports,
-      areas.platformTenants,
-      areas.platformMetrics,
-    ],
     fallbackPermissions: [
       'demo:expenses:approve-tenant',
       'demo:users:view-tenant',
@@ -205,13 +182,6 @@ export const roleAccess: Record<BackendRole, RoleAccessDefinition> = {
       areas.tenantTrips,
       areas.financialReports,
     ],
-    blockedAreas: [
-      areas.tenantApprovals,
-      areas.tenantUsers,
-      areas.financialOperations,
-      areas.platformTenants,
-      areas.platformMetrics,
-    ],
     fallbackPermissions: [
       'demo:trips:view-tenant',
       'demo:reports:view-financial-tenant',
@@ -229,13 +199,6 @@ export const roleAccess: Record<BackendRole, RoleAccessDefinition> = {
       areas.platformAdmins,
       areas.platformAudit,
       areas.platformSettings,
-    ],
-    blockedAreas: [
-      areas.ownExpenses,
-      areas.tenantApprovals,
-      areas.tenantUsers,
-      areas.financialOperations,
-      areas.financialReports,
     ],
     fallbackPermissions: [
       'demo:tenants:view-all',

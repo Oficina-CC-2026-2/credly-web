@@ -160,7 +160,7 @@ export function PoliciesPage({ service = policyService, categoryService = defaul
 
   return (
     <AppPageLayout
-      eyebrow="Sprint 3 · S3-17"
+      eyebrow="Regras"
       title="Políticas de reembolso"
       description="Consulte versões e administre as regras da política do seu tenant."
       actions={canMutateSelectedPolicy ? (

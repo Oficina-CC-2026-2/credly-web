@@ -93,12 +93,16 @@ export function NotificationsPage({ service = notificationService }: { service?:
   const unread = data?.unreadCount ?? 0
   // Só o gestor (admin) tem a tela de revisão da viagem; os demais perfis recebem o texto.
   const canOpenTrip = user?.role === 'admin'
+  // O colaborador é avisado sobre as próprias viagens; o gestor, sobre as da equipe.
+  const description = user?.role === 'colaborador'
+    ? 'Acompanhe o envio e a decisão das suas viagens.'
+    : 'Acompanhe o envio e a decisão das viagens da sua equipe.'
 
   return (
     <AppPageLayout
       eyebrow="Avisos"
       title="Notificações"
-      description="Acompanhe o envio e a decisão das viagens da sua equipe."
+      description={description}
       actions={(
         <Button type="button" variant="secondary" loading={markingAll} disabled={unread === 0 || loading} onClick={() => void markAllRead()}>
           Marcar todas como lidas

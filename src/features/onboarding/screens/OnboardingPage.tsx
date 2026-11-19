@@ -96,7 +96,7 @@ export function OnboardingPage({ progressService = onboardingService, tenants = 
   }
 
   return (
-    <AppPageLayout eyebrow="Sprint 3 · S3-08" title="Assistente de onboarding" description="Prepare a empresa em quatro etapas e retome de onde parou." actions={<Button type="button" variant="secondary" onClick={() => void skip()} disabled={saving}>Pular por agora</Button>}>
+    <AppPageLayout eyebrow="Primeiros passos" title="Assistente de onboarding" description="Prepare a empresa em quatro etapas e retome de onde parou." actions={<Button type="button" variant="secondary" onClick={() => void skip()} disabled={saving}>Pular por agora</Button>}>
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
       <FeedbackMessage tone="error">{error}</FeedbackMessage>
       {loading || !progress ? <section className="panel-state" aria-busy="true"><p role="status">Restaurando seu progresso…</p>{error ? <Button type="button" onClick={() => void load()}>Tentar novamente</Button> : null}</section> : progress.status === 'completed' ? (

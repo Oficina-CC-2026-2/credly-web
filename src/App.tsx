@@ -3,6 +3,7 @@ import { ScrollToTop } from './components/ScrollToTop'
 import { AuthProvider } from './features/auth/AuthProvider'
 import { ProtectedRoute } from './features/auth/components/ProtectedRoute'
 import { roleHomePath } from './features/auth/role-routing'
+import { AcceptInviteScreen } from './features/auth/screens/AcceptInviteScreen'
 import { AccessDeniedScreen } from './features/auth/screens/AccessDeniedScreen'
 import { AuthenticatedHomeScreen } from './features/auth/screens/AuthenticatedHomeScreen'
 import { LoginScreen } from './features/auth/screens/LoginScreen'
@@ -46,6 +47,7 @@ export function App() {
         path="/login/superadmin"
         element={<LoginScreen profile="superadmin" />}
       />
+      <Route path="/accept-invite" element={<AcceptInviteScreen />} />
       <Route path="/recuperar-senha" element={<RecoveryScreen />} />
       <Route path="/verificar-codigo" element={<RecoveryCodeScreen />} />
       <Route path="/redefinir-senha" element={<ResetPasswordScreen />} />

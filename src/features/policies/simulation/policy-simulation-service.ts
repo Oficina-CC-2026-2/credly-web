@@ -27,8 +27,10 @@ export class HttpPolicySimulationService implements PolicySimulationService {
     const violations: string[] = []
     const warnings: string[] = []
     const reasons: string[] = []
+    const missingReceipt = amount > 100 && !input.hasReceipt
     const appliedRules = [
-      { id: 'rule-daily-cap', label: 'Teto Diário por Despesa', outcome: amount > 350 ? 'Violada' : 'Aprovada' },
+      { id: 'rule-daily-cap', label: 'Teto Diário por Despesa', outcome: amount > 350 ? 'Violada' : amount > 200 ? 'Alerta' : 'Aprovada' },
+      { id: 'rule-receipt', label: 'Comprovante obrigatório acima de R$ 100,00', outcome: missingReceipt ? 'Alerta' : 'Aprovada' },
       { id: 'rule-advance-notice', label: 'Prazo Limite de Solicitação', outcome: 'Aprovada' },
     ]
 
@@ -36,6 +38,9 @@ export class HttpPolicySimulationService implements PolicySimulationService {
       violations.push('Valor acima do teto permitido pela política corporativa (R$ 350,00).')
     } else if (amount > 200) {
       warnings.push('Despesa próxima ao limite estipulado pela política.')
+    }
+    if (missingReceipt) {
+      warnings.push('Despesa acima de R$ 100,00 sem comprovante.')
     }
 
     let status: 'conforme' | 'alerta' | 'violacao' = 'conforme'

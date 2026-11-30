@@ -1,6 +1,6 @@
-import { File } from 'expo-file-system'
 import * as ImageManipulator from 'expo-image-manipulator'
 import * as ImagePicker from 'expo-image-picker'
+import { receiptFileSize } from './receipt-io'
 
 export const MAX_RECEIPT_BYTES = 10 * 1024 * 1024
 
@@ -35,7 +35,7 @@ export async function prepareReceipt(asset: ImagePicker.ImagePickerAsset): Promi
       compress: quality,
       format: ImageManipulator.SaveFormat.JPEG,
     })
-    const sizeBytes = new File(result.uri).size
+    const sizeBytes = await receiptFileSize(result.uri)
     if (sizeBytes > 0 && sizeBytes <= MAX_RECEIPT_BYTES) {
       return { uri: result.uri, contentType: 'image/jpeg', sizeBytes }
     }

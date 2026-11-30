@@ -38,7 +38,9 @@ export class MobileApiClient {
   constructor(
     private readonly baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://10.0.2.2:8000',
     private readonly storage: TokenStorage = secureTokenStore,
-    private readonly fetcher: typeof fetch = fetch,
+    // Wrapper, not `fetch` itself: on the web, calling it as `this.fetcher()` throws
+    // "Illegal invocation" because fetch must be invoked on the global object.
+    private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
     private readonly timeoutMs = 10_000,
   ) {}
 

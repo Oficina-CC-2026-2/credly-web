@@ -205,6 +205,25 @@ describe('MobileWorkspace (S4-12 & S4-15)', () => {
     expect(await screen.findByText('Resumo financeiro')).toBeTruthy()
   })
 
+  it('edição de despesa que passou à revisão do aprovador mostra o estado na tela de resultado', async () => {
+    const services = makeServices()
+    ;(services.expenses.update as jest.Mock).mockResolvedValue({
+      id: 'exp-1', policyStatus: 'conforme', policyReasons: [], ocrStatus: 'concluido', status: 'revisao_aprovador',
+    })
+    render(<MobileWorkspace user={user} onLogout={jest.fn()} services={services} polling={{ intervalMs: 60_000, maxAttempts: 0 }} />)
+    await screen.findByText('Curitiba')
+    fireEvent.press(screen.getByRole('button', { name: 'Ver detalhes e despesas' }))
+    fireEvent.press(await screen.findByRole('button', { name: `Editar despesa de ${money('45.00')}` }))
+    await screen.findByText('Dados da despesa')
+    fireEvent.changeText(screen.getByLabelText('Valor da despesa'), '9000')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar alterações' }).props.accessibilityState.disabled).toBe(false))
+    fireEvent.press(screen.getByRole('button', { name: 'Salvar alterações' }))
+
+    expect(await screen.findByText('Despesa atualizada')).toBeTruthy()
+    expect(screen.getByLabelText('Status da nota: Em análise do aprovador')).toBeTruthy()
+    expect(screen.getByText(/Ela fica aguardando a conferência do aprovador/)).toBeTruthy()
+  })
+
   it('pede confirmação antes de excluir e recarrega os totais (S4-16)', async () => {
     const services = makeServices()
     render(<MobileWorkspace user={user} onLogout={jest.fn()} services={services} />)

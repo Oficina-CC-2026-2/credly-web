@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   BackHandler,
@@ -11,9 +11,13 @@ import {
   View,
 } from 'react-native'
 import type { AuthUser } from '../auth/types'
-import { ApiError } from '../auth/errors'
+import { isApiError, isApiUnavailableError, isDuplicateReceiptError, isInvalidReceiptError } from '../auth/errors'
+import { offlineQueue } from '../offline/offline-queue'
+import { offlineReferenceCache, type OfflineReferenceCache } from '../offline/reference-cache'
+import { isLocalTripId, type OfflineQueue, type PendingTrip, type QueueOwner } from '../offline/types'
 import { theme } from '../theme'
 import { Button, Page, message, styles } from './ui'
+import { DateField } from './DateField'
 import { decimalFromDigits, formatBrlDigits, localToday, validIsoDate } from './expense-validation'
 import { expenseService, newIdempotencyKey, type ExpenseCategory, type ExpenseResult, type ExpenseService } from './expense-service'
 import { NotificationsScreen } from './NotificationsScreen'
@@ -32,7 +36,14 @@ import { isProcessing, receiptStatus, RECEIPT_STATUS_COPY } from './receipt-stat
 import { tripService, type TripDetail, type TripExpenseItem, type TripService, type TripSummary } from './trip-service'
 import { closeSuccessText, lockedTripNotice, tripStatusLabel } from './trip-status'
 import { ReceiptPreview } from './ReceiptPreview'
+import { PendingSyncCard, usePendingOperations, useQueueDrained } from './PendingSync'
 import { money, shortDate, shortInstant } from './format'
+
+/** Fila persistente de viagens e despesas criadas sem rede, mais o cache de viagens e categorias. */
+export type OfflineServices = {
+  queue: OfflineQueue
+  references: OfflineReferenceCache
+}
 
 export type TravelServices = {
   trips: TripService
@@ -42,6 +53,8 @@ export type TravelServices = {
   ocr: OcrService
   /** Avisos de aprovação e rejeição; sem ele a tela de avisos não é oferecida. */
   notifications?: NotificationService
+  /** Modo offline; sem ele o app exige rede em todas as telas. */
+  offline?: OfflineServices
 }
 
 export type OcrPolling = { intervalMs: number; maxAttempts: number }
@@ -53,6 +66,7 @@ const defaultServices: TravelServices = {
   receipts: receiptUploader,
   ocr: ocrService,
   notifications: notificationService,
+  offline: { queue: offlineQueue, references: offlineReferenceCache },
 }
 
 const defaultPolling: OcrPolling = {
@@ -65,11 +79,12 @@ type Route =
   | { name: 'new-trip' }
   | { name: 'trip-detail'; trip: TripSummary }
   | { name: 'receipt'; trip: TripSummary }
-  | { name: 'expense'; trip: TripSummary; objectKey?: string }
+  | { name: 'expense'; trip: TripSummary; objectKey?: string; receipt?: PreparedReceipt }
   | { name: 'edit-expense'; trip: TripSummary; expense: TripExpenseItem }
   | { name: 'result'; trip: TripSummary; result: ExpenseResult; edited?: boolean }
   | { name: 'ocr-review'; trip: TripSummary; expenseId: string }
   | { name: 'notifications' }
+  | { name: 'queued'; title: string; text: string }
 
 function TripTotal({ trip, service }: { trip: TripSummary; service: TripService }) {
   const [total, setTotal] = useState<string | null>(null)
@@ -83,8 +98,44 @@ function TripTotal({ trip, service }: { trip: TripSummary; service: TripService 
   return <Text style={styles.cardTitle}>{error ? 'Total indisponível — abra os detalhes' : total === null ? 'Carregando total…' : `Total parcial: ${money(total)}`}</Text>
 }
 
-function TripsScreen({ user, services, onSelect, onOpenDetail, onNewTrip, onOpenNotifications, onLogout }: {
+/** Viagem criada sem rede, ainda só no aparelho, no formato que as telas de despesa esperam. */
+function localTrip(trip: PendingTrip): TripSummary {
+  return { id: trip.localId, origin_city: trip.originCity, start_date: trip.startDate, status: 'aberta' }
+}
+
+/** Lista as viagens do servidor e guarda uma cópia; sem rede, devolve a última cópia salva. */
+async function loadTrips(services: Pick<TravelServices, 'trips' | 'offline'>, owner: QueueOwner) {
+  try {
+    const trips = await services.trips.list()
+    await services.offline?.references.saveTrips(owner, trips).catch(() => undefined)
+    return { trips, fromCache: false }
+  } catch (reason) {
+    if (services.offline && isApiUnavailableError(reason)) {
+      const cached = await services.offline.references.trips(owner).catch(() => [])
+      if (cached.length > 0) return { trips: cached, fromCache: true }
+    }
+    throw reason
+  }
+}
+
+/** Lista as categorias do servidor e guarda uma cópia; sem rede, devolve a última cópia salva. */
+async function loadCategories(services: Pick<TravelServices, 'expenses' | 'offline'>, owner: QueueOwner) {
+  try {
+    const categories = await services.expenses.listCategories()
+    await services.offline?.references.saveCategories(owner, categories).catch(() => undefined)
+    return { categories, fromCache: false }
+  } catch (reason) {
+    if (services.offline && isApiUnavailableError(reason)) {
+      const cached = await services.offline.references.categories(owner).catch(() => [])
+      if (cached.length > 0) return { categories: cached, fromCache: true }
+    }
+    throw reason
+  }
+}
+
+function TripsScreen({ user, owner, services, onSelect, onOpenDetail, onNewTrip, onOpenNotifications, onLogout }: {
   user: AuthUser
+  owner: QueueOwner
   services: TravelServices
   onSelect(trip: TripSummary): void
   onOpenDetail(trip: TripSummary): void
@@ -97,7 +148,10 @@ function TripsScreen({ user, services, onSelect, onOpenDetail, onNewTrip, onOpen
   const [error, setError] = useState('')
   const [visibleCount, setVisibleCount] = useState(10)
   const [unreadNotices, setUnreadNotices] = useState<number | null>(null)
+  const [fromCache, setFromCache] = useState(false)
   const notifications = services.notifications
+  const pending = usePendingOperations(services.offline?.queue, owner)
+  const pendingTrips = pending.filter((item): item is PendingTrip => item.kind === 'trip')
 
   // Contagem de avisos não lidos no botão; se falhar, o botão continua sem número.
   useEffect(() => {
@@ -109,26 +163,38 @@ function TripsScreen({ user, services, onSelect, onOpenDetail, onNewTrip, onOpen
     return () => { active = false }
   }, [notifications])
 
-  async function reload() {
+  // Só o que `loadTrips` lê: o objeto `services` inteiro muda de identidade sem que isso importe.
+  const tripService = services.trips
+  const offline = services.offline
+
+  // Só a resposta da carga mais recente vale: sem isso, uma carga antiga que termina depois
+  // (a da abertura da tela, lenta) sobrescreveria a lista recarregada quando a fila esvaziou.
+  const loadSeq = useRef(0)
+  const load = useCallback(() => {
+    const seq = ++loadSeq.current
+    return loadTrips({ trips: tripService, offline }, owner)
+      .then((result) => {
+        if (seq !== loadSeq.current) return
+        setTrips(result.trips)
+        setFromCache(result.fromCache)
+      })
+      .catch((reason: unknown) => { if (seq === loadSeq.current) setError(message(reason)) })
+      .finally(() => { if (seq === loadSeq.current) setLoading(false) })
+  }, [tripService, offline, owner])
+  const reload = useCallback(() => {
     setLoading(true)
     setError('')
-    try {
-      setTrips(await services.trips.list())
-    } catch (reason) {
-      setError(message(reason))
-    } finally {
-      setLoading(false)
-    }
-  }
+    return load()
+  }, [load])
 
   useEffect(() => {
-    let active = true
-    services.trips.list()
-      .then((items) => { if (active) setTrips(items) })
-      .catch((reason: unknown) => { if (active) setError(message(reason)) })
-      .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
-  }, [services.trips])
+    void load()
+    // Ao sair da tela (ou trocar de serviço/pessoa) a carga em andamento deixa de valer.
+    return () => { loadSeq.current += 1 }
+  }, [load])
+
+  // Quando itens da fila saem (enviados ao servidor), a lista ganha as viagens novas.
+  useQueueDrained(pending, reload)
 
   return (
     <Page title="Minhas viagens" subtitle={`Olá, ${user.name}. Selecione uma viagem ou abra uma nova.`}>
@@ -141,13 +207,31 @@ function TripsScreen({ user, services, onSelect, onOpenDetail, onNewTrip, onOpen
         />
       ) : null}
       {loading ? <ActivityIndicator accessibilityLabel="Carregando viagens" color={theme.colors.primary} /> : null}
+      {services.offline ? <PendingSyncCard items={pending} queue={services.offline.queue} owner={owner} /> : null}
+      {fromCache && !error ? (
+        <View style={styles.notice}>
+          <Text accessibilityLiveRegion="polite" style={styles.warning}>Sem conexão: estas são as viagens salvas neste aparelho na última vez em que o app esteve online.</Text>
+          <Button label="Atualizar" onPress={() => void reload()} disabled={loading} secondary />
+        </View>
+      ) : null}
       {error ? (
         <View style={styles.notice}>
           <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
+          {services.offline ? <Text style={styles.body}>Você pode abrir uma nova viagem agora; ela é enviada quando a conexão voltar.</Text> : null}
           <Button label="Tentar carregar novamente" onPress={() => void reload()} secondary />
         </View>
       ) : null}
-      {!loading && !error && trips.length === 0 ? (
+      {pendingTrips.map((trip) => (
+        <View key={trip.localId} style={styles.card}>
+          <Text style={styles.cardTitle}>{trip.originCity}</Text>
+          <Text style={styles.body}>Início: {shortDate(trip.startDate)} • Aguardando envio</Text>
+          <Text style={styles.warning}>Esta viagem está só neste aparelho e será enviada quando houver conexão.</Text>
+          {trip.status === 'pending' ? (
+            <Button label={`Registrar despesa em ${trip.originCity}`} onPress={() => onSelect(localTrip(trip))} />
+          ) : null}
+        </View>
+      ))}
+      {!loading && !error && trips.length === 0 && pendingTrips.length === 0 ? (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Nenhuma viagem aberta</Text>
           <Text style={styles.body}>Abra uma nova viagem para começar a registrar despesas da sua deslocação.</Text>
@@ -161,7 +245,7 @@ function TripsScreen({ user, services, onSelect, onOpenDetail, onNewTrip, onOpen
           {trip.status === 'rejeitada' && trip.rejection_reason ? (
             <Text style={styles.error}>Motivo da rejeição: {trip.rejection_reason}</Text>
           ) : null}
-          <TripTotal trip={trip} service={services.trips} />
+          {fromCache ? <Text style={styles.body}>Total disponível quando houver conexão.</Text> : <TripTotal trip={trip} service={services.trips} />}
           <View style={{ gap: 8 }}>
             <Button label="Ver detalhes e despesas" onPress={() => onOpenDetail(trip)} secondary />
             {trip.status === 'aberta' ? (
@@ -176,15 +260,18 @@ function TripsScreen({ user, services, onSelect, onOpenDetail, onNewTrip, onOpen
   )
 }
 
-function NewTripScreen({ services, onBack, onSaved }: {
+function NewTripScreen({ services, owner, onBack, onSaved, onQueued }: {
   services: TravelServices
+  owner: QueueOwner
   onBack(): void
   onSaved(trip: TripSummary): void
+  onQueued(): void
 }) {
   const [originCity, setOriginCity] = useState('')
   const [startDate, setStartDate] = useState(localToday())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const lastAttempt = useRef<{ signature: string; key: string } | null>(null)
 
   async function handleSave() {
     if (!originCity.trim()) {
@@ -192,19 +279,35 @@ function NewTripScreen({ services, onBack, onSaved }: {
       return
     }
     if (!validIsoDate(startDate)) {
-      setError('Informe uma data de início válida no formato AAAA-MM-DD.')
+      setError('Selecione uma data de início válida.')
       return
     }
     setBusy(true)
     setError('')
+    // Mesma chave na tentativa online e na fila: se o pedido chegou ao servidor e a resposta se
+    // perdeu, o reenvio repete a viagem em vez de criar outra (assim que o servidor aceitar a chave).
+    const signature = `${originCity.trim()}|${startDate}`
+    if (lastAttempt.current?.signature !== signature) lastAttempt.current = { signature, key: newIdempotencyKey() }
+    const idempotencyKey = lastAttempt.current.key
     try {
       const created = await services.trips.create({
         origin_city: originCity.trim(),
         start_date: startDate,
+        idempotencyKey,
       })
       onSaved(created)
     } catch (reason) {
-      setError(message(reason))
+      // Só a falta de conexão vai para a fila; recusa do servidor (validação, permissão) aparece aqui.
+      if (services.offline && isApiUnavailableError(reason)) {
+        try {
+          await services.offline.queue.enqueueTrip(owner, { originCity: originCity.trim(), startDate, idempotencyKey })
+          onQueued()
+        } catch {
+          setError('Sem conexão e não foi possível guardar a viagem neste aparelho. Libere espaço e tente novamente.')
+        }
+      } else {
+        setError(message(reason))
+      }
     } finally {
       setBusy(false)
     }
@@ -223,16 +326,8 @@ function NewTripScreen({ services, onBack, onSaved }: {
           style={styles.input}
           editable={!busy}
         />
-        <Text style={styles.label}>Data de início (AAAA-MM-DD)</Text>
-        <TextInput
-          accessibilityLabel="Data de início"
-          placeholder="AAAA-MM-DD"
-          placeholderTextColor="#9ca3af"
-          value={startDate}
-          onChangeText={(v) => { setStartDate(v); setError('') }}
-          style={styles.input}
-          editable={!busy}
-        />
+        <Text style={styles.label}>Data de início</Text>
+        <DateField label="Data de início" value={startDate} onChange={(value) => { setStartDate(value); setError('') }} disabled={busy} />
         {error ? <Text accessibilityLiveRegion="assertive" style={styles.error}>{error}</Text> : null}
         <Button label={busy ? 'Abrindo viagem...' : 'Abrir viagem'} onPress={() => void handleSave()} disabled={busy} />
       </View>
@@ -255,12 +350,16 @@ function ExpenseReceiptStatus({ status, editable, onReview }: {
           {editable ? <Button label="Conferir dados da nota" onPress={onReview} /> : null}
         </>
       ) : null}
+      {status === 'revisao-aprovador' ? (
+        <Text style={[styles.body, { fontSize: 12 }]}>{RECEIPT_STATUS_COPY['revisao-aprovador'].description}</Text>
+      ) : null}
     </View>
   )
 }
 
-function TripDetailScreen({ trip, services, polling, onBack, onAddExpense, onEditExpense, onReview }: {
+function TripDetailScreen({ trip, owner, services, polling, onBack, onAddExpense, onEditExpense, onReview }: {
   trip: TripSummary
+  owner: QueueOwner
   services: TravelServices
   polling: OcrPolling
   onBack(): void
@@ -278,27 +377,37 @@ function TripDetailScreen({ trip, services, polling, onBack, onAddExpense, onEdi
   const [deleting, setDeleting] = useState(false)
   const [reopening, setReopening] = useState(false)
   const [reopened, setReopened] = useState(false)
+  const pending = usePendingOperations(services.offline?.queue, owner)
 
-  async function loadDetail() {
+  const tripId = trip.id
+  const tripService = services.trips
+
+  // Só a resposta da carga mais recente vale (ver `reload` da lista de viagens).
+  const detailSeq = useRef(0)
+  const fetchDetail = useCallback(() => {
+    const seq = ++detailSeq.current
+    return tripService.get(tripId)
+      .then((loaded) => { if (seq === detailSeq.current) setDetail(loaded) })
+      .catch((reason: unknown) => { if (seq === detailSeq.current) setError(message(reason)) })
+      .finally(() => { if (seq === detailSeq.current) setLoading(false) })
+  }, [tripId, tripService])
+  const loadDetail = useCallback(() => {
     setLoading(true)
     setError('')
-    try {
-      setDetail(await services.trips.get(trip.id))
-    } catch (reason) {
-      setError(message(reason))
-    } finally {
-      setLoading(false)
-    }
-  }
+    return fetchDetail()
+  }, [fetchDetail])
 
   useEffect(() => {
-    let active = true
-    services.trips.get(trip.id)
-      .then((d) => { if (active) setDetail(d) })
-      .catch((reason: unknown) => { if (active) setError(message(reason)) })
-      .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
-  }, [trip.id, services.trips])
+    void fetchDetail()
+    return () => { detailSeq.current += 1 }
+  }, [fetchDetail])
+
+  // Despesa da fila que chegou ao servidor: recarrega para ela aparecer na lista da viagem.
+  const pendingHere = useMemo(
+    () => pending.filter((item) => item.kind === 'expense' && item.tripId === tripId),
+    [pending, tripId],
+  )
+  useQueueDrained(pendingHere, loadDetail)
 
   // Enquanto alguma nota estiver em leitura, recarrega a viagem para refletir o novo status (S5-05).
   const refreshAttempts = useRef(0)
@@ -378,6 +487,8 @@ function TripDetailScreen({ trip, services, polling, onBack, onAddExpense, onEdi
           <Button label="Tentar carregar novamente" onPress={() => void loadDetail()} secondary />
         </View>
       ) : null}
+
+      {services.offline ? <PendingSyncCard items={pending} queue={services.offline.queue} owner={owner} tripId={trip.id} /> : null}
 
       {closeSuccess ? (
         <View style={styles.notice}>
@@ -517,13 +628,14 @@ function ReceiptScreen({ trip, services, onBack, onContinue }: {
   trip: TripSummary
   services: TravelServices
   onBack(): void
-  onContinue(objectKey?: string): void
+  onContinue(attachment?: { objectKey?: string; receipt?: PreparedReceipt }): void
 }) {
   const [receipt, setReceipt] = useState<PreparedReceipt | null>(null)
   const [objectKey, setObjectKey] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState(0)
   const [cameraDenied, setCameraDenied] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
   const [error, setError] = useState('')
 
   async function select(source: 'camera' | 'gallery') {
@@ -538,6 +650,7 @@ function ReceiptScreen({ trip, services, onBack, onContinue }: {
         setReceipt(result.receipt)
         setObjectKey(null)
         setCameraDenied(false)
+        setUnavailable(false)
         setProgress(0)
       }
     } catch (reason) {
@@ -551,11 +664,20 @@ function ReceiptScreen({ trip, services, onBack, onContinue }: {
     if (!receipt || busy) return
     setBusy(true)
     setError('')
+    setUnavailable(false)
     setProgress(0)
     try {
       setObjectKey(await services.receipts.upload(receipt, setProgress))
     } catch (reason) {
       setError(message(reason))
+      if (isInvalidReceiptError(reason)) {
+        // O servidor recusou o conteúdo e apagou o arquivo: reenviar a mesma foto (ou guardá-la
+        // para enviar depois) não resolve. Some a prévia e a pessoa escolhe ou tira outra.
+        setReceipt(null)
+        setUnavailable(false)
+      } else {
+        setUnavailable(isApiUnavailableError(reason))
+      }
     } finally {
       setBusy(false)
     }
@@ -581,7 +703,13 @@ function ReceiptScreen({ trip, services, onBack, onContinue }: {
         </View>
       ) : null}
       {error ? <Text accessibilityLiveRegion="assertive" style={styles.error}>{error}</Text> : null}
-      {objectKey ? <Button label="Continuar para despesa" onPress={() => onContinue(objectKey)} /> : null}
+      {objectKey ? <Button label="Continuar para despesa" onPress={() => onContinue({ objectKey })} /> : null}
+      {receipt && !objectKey && unavailable && services.offline ? (
+        <View style={styles.notice}>
+          <Text style={styles.body}>Sem conexão. A nota pode ficar guardada neste aparelho e é enviada junto com a despesa quando a conexão voltar.</Text>
+          <Button label="Guardar nota no aparelho e continuar" onPress={() => onContinue({ receipt })} disabled={busy} />
+        </View>
+      ) : null}
       {!objectKey ? (
         <View style={styles.notice}>
           <Text style={styles.body}>A política da sua empresa pode exigir nota fiscal. Sem anexo, a API poderá sinalizar alerta ou violação.</Text>
@@ -592,15 +720,20 @@ function ReceiptScreen({ trip, services, onBack, onContinue }: {
   )
 }
 
-function ExpenseScreen({ trip, objectKey, expense, services, onBack, onSaved }: {
+function ExpenseScreen({ trip, owner, objectKey, receipt, expense, services, onBack, onSaved, onQueued }: {
   trip: TripSummary
+  owner: QueueOwner
   objectKey?: string
+  /** Foto ainda só no aparelho (sem rede no envio); segue com a despesa na fila. */
+  receipt?: PreparedReceipt
   expense?: TripExpenseItem
   services: TravelServices
   onBack(): void
   onSaved(result: ExpenseResult): void
+  onQueued(): void
 }) {
   const [categories, setCategories] = useState<ExpenseCategory[]>([])
+  const [categoriesFromCache, setCategoriesFromCache] = useState(false)
   const [categoryId, setCategoryId] = useState(expense?.category_id ?? '')
   const [amountDigits, setAmountDigits] = useState(expense ? String(Math.round(Number(expense.amount) * 100)) : '')
   const [date, setDate] = useState(expense?.expense_date ?? localToday())
@@ -608,15 +741,23 @@ function ExpenseScreen({ trip, objectKey, expense, services, onBack, onSaved }: 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
-  async function loadCategories() {
+  const categoryError = (reason: unknown) => isApiError(reason) && reason.status === 403
+    ? 'A API ainda não permite que colaboradores consultem as categorias. Peça ao time do servidor para liberar GET /categories para este papel.'
+    : message(reason)
+
+  // Só o que `loadCategories` lê: o objeto `services` inteiro muda de identidade sem que isso importe.
+  const expenseService = services.expenses
+  const offline = services.offline
+
+  async function reloadCategories() {
     setLoading(true)
     setError('')
     try {
-      setCategories(await services.expenses.listCategories())
+      const result = await loadCategories({ expenses: expenseService, offline }, owner)
+      setCategories(result.categories)
+      setCategoriesFromCache(result.fromCache)
     } catch (reason) {
-      setError(reason instanceof ApiError && reason.status === 403
-        ? 'A API ainda não permite que colaboradores consultem as categorias. Peça ao time do servidor para liberar GET /categories para este papel.'
-        : message(reason))
+      setError(categoryError(reason))
     } finally {
       setLoading(false)
     }
@@ -624,16 +765,16 @@ function ExpenseScreen({ trip, objectKey, expense, services, onBack, onSaved }: 
 
   useEffect(() => {
     let active = true
-    services.expenses.listCategories()
-      .then((items) => { if (active) setCategories(items) })
-      .catch((reason: unknown) => {
-        if (active) setError(reason instanceof ApiError && reason.status === 403
-          ? 'A API ainda não permite que colaboradores consultem as categorias. Peça ao time do servidor para liberar GET /categories para este papel.'
-          : message(reason))
+    loadCategories({ expenses: expenseService, offline }, owner)
+      .then((result) => {
+        if (!active) return
+        setCategories(result.categories)
+        setCategoriesFromCache(result.fromCache)
       })
+      .catch((reason: unknown) => { if (active) setError(categoryError(reason)) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [services.expenses])
+  }, [expenseService, offline, owner])
 
   const amount = decimalFromDigits(amountDigits)
   const displayAmount = formatBrlDigits(amountDigits)
@@ -650,12 +791,35 @@ function ExpenseScreen({ trip, objectKey, expense, services, onBack, onSaved }: 
     return lastAttempt.current.key
   }
 
+  // Guarda a despesa (e a foto, se ainda não subiu) na fila do aparelho com a mesma chave de
+  // idempotência da tentativa online: se o pedido tiver chegado ao servidor, o reenvio só o repete.
+  async function enqueue(input: { categoryId: string; amount: string; expenseDate: string; objectKey?: string }, key: string) {
+    if (!offline) throw new Error('O modo offline não está disponível.')
+    try {
+      await offline.queue.enqueueExpense(owner, {
+        tripId: trip.id,
+        tripLabel: trip.origin_city,
+        categoryId: input.categoryId,
+        categoryName: categories.find((category) => category.id === input.categoryId)?.name ?? 'Categoria',
+        amount: input.amount,
+        expenseDate: input.expenseDate,
+        idempotencyKey: key,
+        objectKey: input.objectKey,
+        receipt: input.objectKey ? undefined : receipt,
+      })
+    } catch {
+      throw new Error('Sem conexão e não foi possível guardar a despesa neste aparelho. Libere espaço e tente novamente.')
+    }
+    onQueued()
+  }
+
   async function save() {
     if (saving) return
     if (!categoryId) { setError('Selecione uma categoria da sua empresa.'); return }
     if (!categories.some((category) => category.id === categoryId)) { setError('Selecione uma categoria ativa da sua empresa.'); return }
     if (amount === null) { setError('Informe um valor maior que zero.'); return }
-    if (!validIsoDate(date)) { setError('Informe uma data válida no formato AAAA-MM-DD.'); return }
+    if (!validIsoDate(date)) { setError('Selecione uma data válida.'); return }
+    if (date > localToday()) { setError('A data da despesa não pode ser futura.'); return }
     if (date < trip.start_date) { setError('A data da despesa não pode ser anterior ao início da viagem.'); return }
     setSaving(true)
     setError('')
@@ -667,12 +831,28 @@ function ExpenseScreen({ trip, objectKey, expense, services, onBack, onSaved }: 
         expenseDate: date,
         objectKey,
       }
-      const result = expense
-        ? await services.expenses.update(expense.id, input)
-        : await services.expenses.create({ ...input, idempotencyKey: idempotencyKeyFor(input) })
-      onSaved(result)
+      if (expense) {
+        onSaved(await services.expenses.update(expense.id, input))
+        return
+      }
+      const key = idempotencyKeyFor(input)
+      // A viagem criada offline ainda não existe no servidor: a despesa espera na fila por ela.
+      if (services.offline && isLocalTripId(trip.id)) {
+        await enqueue(input, key)
+        return
+      }
+      try {
+        onSaved(await services.expenses.create({ ...input, idempotencyKey: key }))
+      } catch (reason) {
+        // Só a falta de conexão vai para a fila; recusa do servidor (validação, permissão) aparece aqui.
+        if (services.offline && isApiUnavailableError(reason)) await enqueue(input, key)
+        else throw reason
+      }
     } catch (reason) {
-      setError(message(reason))
+      // A nota já está em outra despesa: dizer o que fazer, porque salvar de novo repetiria o 409.
+      setError(isDuplicateReceiptError(reason)
+        ? `${message(reason)} Volte, escolha outra foto ou continue sem nota.`
+        : message(reason))
     } finally {
       setSaving(false)
     }
@@ -685,6 +865,7 @@ function ExpenseScreen({ trip, objectKey, expense, services, onBack, onSaved }: 
           <Text style={styles.cardTitle}>Dados da despesa</Text>
           <Text style={styles.label}>Categoria</Text>
           {loading ? <ActivityIndicator accessibilityLabel="Carregando categorias" color={theme.colors.primary} /> : null}
+          {categoriesFromCache ? <Text style={styles.warning}>Sem conexão: categorias salvas neste aparelho.</Text> : null}
           {categories.map((category) => (
             <Pressable
               key={category.id}
@@ -707,15 +888,23 @@ function ExpenseScreen({ trip, objectKey, expense, services, onBack, onSaved }: 
             value={displayAmount}
             editable={!saving}
           />
-          <Text style={styles.label}>Data da despesa (AAAA-MM-DD)</Text>
-          <TextInput accessibilityLabel="Data da despesa" onChangeText={setDate} style={styles.input} value={date} editable={!saving} />
-          <Text style={styles.body}>{expense?.receipt ? 'O comprovante anexado será mantido.' : objectKey ? 'Nota fiscal enviada.' : 'Sem nota fiscal. Se a política exigir comprovante, o resultado da API indicará o motivo.'}</Text>
+          <Text style={styles.label}>Data da despesa</Text>
+          <DateField label="Data da despesa" value={date} onChange={setDate} disabled={saving} maximumDate={localToday()} />
+          <Text style={styles.body}>
+            {expense?.receipt
+              ? 'O comprovante anexado será mantido.'
+              : objectKey
+                ? 'Nota fiscal enviada.'
+                : receipt
+                  ? 'A nota está guardada neste aparelho e será enviada quando houver conexão.'
+                  : 'Sem nota fiscal. Se a política exigir comprovante, o resultado da API indicará o motivo.'}
+          </Text>
           <Button label={saving ? 'Salvando...' : expense ? 'Salvar alterações' : 'Salvar despesa'} onPress={() => void save()} disabled={saving || loading || categories.length === 0} />
         </View>
         {error ? (
           <View style={styles.notice}>
             <Text accessibilityLiveRegion="assertive" style={styles.error}>{error}</Text>
-            {!loading && categories.length === 0 ? <Button label="Tentar carregar categorias" onPress={() => void loadCategories()} secondary /> : null}
+            {!loading && categories.length === 0 ? <Button label="Tentar carregar categorias" onPress={() => void reloadCategories()} secondary /> : null}
           </View>
         ) : null}
       </Page>
@@ -801,6 +990,8 @@ export function MobileWorkspace({ user, onLogout, services = defaultServices, po
 }) {
   const [stack, setStack] = useState<Route[]>([{ name: 'trips' }])
   const route = stack[stack.length - 1] ?? { name: 'trips' }
+  const owner = useMemo<QueueOwner>(() => ({ userId: user.id, tenantId: user.tenantId ?? '' }), [user.id, user.tenantId])
+  const offline = services.offline
   const goBack = () => setStack((current) => current.length > 1 ? current.slice(0, -1) : current)
   const push = (next: Route) => setStack((current) => [...current, next])
 
@@ -812,6 +1003,15 @@ export function MobileWorkspace({ user, onLogout, services = defaultServices, po
     })
     return () => subscription.remove()
   }, [stack.length])
+
+  // A fila sincroniza quando a rede volta e a cada minuto enquanto houver pendência.
+  useEffect(() => offline?.queue.start(owner), [offline, owner])
+
+  // Guarda categorias e viagens enquanto há rede: sem elas o formulário de despesa não abre offline.
+  useEffect(() => {
+    if (!offline) return
+    void loadCategories(services, owner).catch(() => undefined)
+  }, [offline, services, owner])
 
   if (route.name === 'notifications' && services.notifications) {
     return (
@@ -827,10 +1027,16 @@ export function MobileWorkspace({ user, onLogout, services = defaultServices, po
     return (
       <NewTripScreen
         services={services}
+        owner={owner}
         onBack={goBack}
         onSaved={() => {
           setStack([{ name: 'trips' }])
         }}
+        onQueued={() => setStack([{ name: 'trips' }, {
+          name: 'queued',
+          title: 'Viagem salva no aparelho',
+          text: 'Sem conexão, a viagem ficou guardada neste aparelho e será enviada automaticamente quando a conexão voltar. Você já pode registrar despesas nela.',
+        }])}
       />
     )
   }
@@ -838,6 +1044,7 @@ export function MobileWorkspace({ user, onLogout, services = defaultServices, po
     return (
       <TripDetailScreen
         trip={route.trip}
+        owner={owner}
         services={services}
         polling={polling}
         onBack={goBack}
@@ -848,13 +1055,38 @@ export function MobileWorkspace({ user, onLogout, services = defaultServices, po
     )
   }
   if (route.name === 'receipt') {
-    return <ReceiptScreen trip={route.trip} services={services} onBack={goBack} onContinue={(objectKey) => push({ name: 'expense', trip: route.trip, objectKey })} />
+    return <ReceiptScreen trip={route.trip} services={services} onBack={goBack} onContinue={(attachment) => push({ name: 'expense', trip: route.trip, ...attachment })} />
   }
   if (route.name === 'expense') {
-    return <ExpenseScreen trip={route.trip} objectKey={route.objectKey} services={services} onBack={goBack} onSaved={(result) => setStack([{ name: 'trips' }, { name: 'result', trip: route.trip, result }])} />
+    return (
+      <ExpenseScreen
+        trip={route.trip}
+        owner={owner}
+        objectKey={route.objectKey}
+        receipt={route.receipt}
+        services={services}
+        onBack={goBack}
+        onSaved={(result) => setStack([{ name: 'trips' }, { name: 'result', trip: route.trip, result }])}
+        onQueued={() => setStack([{ name: 'trips' }, {
+          name: 'queued',
+          title: 'Despesa salva no aparelho',
+          text: 'Sem conexão, a despesa ficou guardada neste aparelho e será enviada automaticamente quando a conexão voltar. Acompanhe o envio em "Pendências de envio".',
+        }])}
+      />
+    )
   }
   if (route.name === 'edit-expense') {
-    return <ExpenseScreen trip={route.trip} expense={route.expense} services={services} onBack={goBack} onSaved={(result) => setStack([{ name: 'trips' }, { name: 'result', trip: route.trip, result, edited: true }])} />
+    return <ExpenseScreen trip={route.trip} owner={owner} expense={route.expense} services={services} onBack={goBack} onSaved={(result) => setStack([{ name: 'trips' }, { name: 'result', trip: route.trip, result, edited: true }])} onQueued={goBack} />
+  }
+  if (route.name === 'queued') {
+    return (
+      <Page title={route.title} subtitle="Registro offline">
+        <View style={styles.card}>
+          <Text accessibilityLiveRegion="polite" style={styles.body}>{route.text}</Text>
+        </View>
+        <Button label="Voltar às viagens" onPress={() => setStack([{ name: 'trips' }])} />
+      </Page>
+    )
   }
   if (route.name === 'result') {
     return (
@@ -889,6 +1121,7 @@ export function MobileWorkspace({ user, onLogout, services = defaultServices, po
   return (
     <TripsScreen
       user={user}
+      owner={owner}
       services={services}
       onSelect={(trip) => push({ name: 'receipt', trip })}
       onOpenDetail={(trip) => push({ name: 'trip-detail', trip })}

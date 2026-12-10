@@ -6,13 +6,15 @@ import type { CorrectedExpense, ExpenseOcr, OcrService } from './ocr-service'
 import { isProcessing, receiptStatus, RECEIPT_STATUS_COPY, type ReceiptStatus } from './receipt-status'
 import type { TripSummary } from './trip-service'
 import { Button, Page, message, styles } from './ui'
-import { decimalFromDigits, formatBrlDigits, validIsoDate } from './expense-validation'
+import { DateField } from './DateField'
+import { decimalFromDigits, formatBrlDigits, localToday, validIsoDate } from './expense-validation'
 
 const BADGE_STYLES: Record<ReceiptStatus, [object, object]> = {
   'sem-nota': [styles.badgeNeutral, styles.badgeNeutralText],
   processando: [styles.badgeInfo, styles.badgeInfoText],
   validado: [styles.badgeSuccess, styles.badgeSuccessText],
   revisar: [styles.badgeWarning, styles.badgeWarningText],
+  'revisao-aprovador': [styles.badgeInfo, styles.badgeInfoText],
   falhou: [styles.badgeError, styles.badgeErrorText],
   lida: [styles.badgeNeutral, styles.badgeNeutralText],
 }
@@ -184,7 +186,8 @@ export function OcrReviewScreen({ expenseId, trip, ocr, expenses, onBack, onDone
     const amount = decimalFromDigits(form.amountDigits)
     if (!form.categoryId) { setError('Selecione a categoria da despesa.'); return }
     if (amount === null) { setError('Informe um valor maior que zero.'); return }
-    if (!validIsoDate(form.expenseDate)) { setError('Informe uma data válida no formato AAAA-MM-DD.'); return }
+    if (!validIsoDate(form.expenseDate)) { setError('Selecione uma data válida.'); return }
+    if (form.expenseDate > localToday()) { setError('A data da despesa não pode ser futura.'); return }
     if (form.expenseDate < trip.start_date) {
       setError(`A data não pode ser anterior ao início da viagem (${trip.start_date}).`)
       return
@@ -205,11 +208,18 @@ export function OcrReviewScreen({ expenseId, trip, ocr, expenses, onBack, onDone
   }
 
   if (saved) {
+    // A correção do colaborador não valida a despesa: ela vai para o aprovador.
+    const savedStatus = receiptStatus({ status: saved.status, ocrStatus: 'concluido' })
+    const awaitingApprover = savedStatus === 'revisao-aprovador'
     return (
-      <Page title="Dados confirmados" subtitle={`Viagem: ${trip.origin_city}`}>
+      <Page title={awaitingApprover ? 'Correção enviada' : 'Dados confirmados'} subtitle={`Viagem: ${trip.origin_city}`}>
         <View style={styles.card}>
-          <ReceiptStatusBadge status={receiptStatus({ status: saved.status, ocrStatus: 'concluido' })} />
-          <Text accessibilityLiveRegion="polite" style={styles.success}>A despesa foi corrigida e marcada como validada.</Text>
+          <ReceiptStatusBadge status={savedStatus} />
+          <Text accessibilityLiveRegion="polite" style={styles.success}>
+            {awaitingApprover
+              ? 'A despesa foi corrigida e enviada para a conferência do aprovador. Ela só fica validada depois que ele decidir.'
+              : 'A despesa foi corrigida e marcada como validada.'}
+          </Text>
           <Text style={styles.body}>
             Valor: {formatBrl(saved.amount)} • {categoryName(saved.categoryId)} • {saved.expenseDate}
           </Text>
@@ -276,13 +286,13 @@ export function OcrReviewScreen({ expenseId, trip, ocr, expenses, onBack, onDone
               style={styles.input}
               value={formatBrlDigits(form.amountDigits)}
             />
-            <Text style={styles.label}>Data da despesa (AAAA-MM-DD)</Text>
-            <TextInput
-              accessibilityLabel="Data confirmada"
-              editable={!saving}
-              onChangeText={(value) => setForm((current) => ({ ...current, expenseDate: value }))}
-              style={styles.input}
+            <Text style={styles.label}>Data da despesa</Text>
+            <DateField
+              label="Data confirmada"
               value={form.expenseDate}
+              onChange={(value) => setForm((current) => ({ ...current, expenseDate: value }))}
+              disabled={saving}
+              maximumDate={localToday()}
             />
             <Button
               label={saving ? 'Confirmando...' : 'Confirmar dados'}

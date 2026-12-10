@@ -1,4 +1,5 @@
 import { MobileApiClient } from '../auth/api-client'
+import { ApiError, FutureExpenseDateError } from '../auth/errors'
 import { HttpOcrService, parseOcrStatus } from './ocr-service'
 import { receiptStatus } from './receipt-status'
 
@@ -78,6 +79,24 @@ describe('contrato do OCR (S5-03/S5-04) consumido pelo app', () => {
   })
 })
 
+describe('correção do colaborador (PATCH /expenses/{id}/ocr)', () => {
+  it('devolve o status revisao_aprovador sem validar a despesa', async () => {
+    const request = jest.fn().mockResolvedValue({
+      id: 'e', amount: '1500.00', category_id: 'c', expense_date: '2026-12-08', status: 'revisao_aprovador',
+      policy_status: 'conforme', policy_reasons: [],
+    })
+    const corrected = await new HttpOcrService(api(request)).correct('e', { amount: '1500.00', categoryId: 'c', expenseDate: '2026-12-08' })
+    expect(corrected.status).toBe('revisao_aprovador')
+    expect(receiptStatus({ status: corrected.status, ocrStatus: 'concluido' })).toBe('revisao-aprovador')
+  })
+
+  it('traduz o 422 de data no futuro para um erro próprio', async () => {
+    const request = jest.fn().mockRejectedValue(new ApiError('Data da despesa não pode estar no futuro', 422))
+    await expect(new HttpOcrService(api(request)).correct('e', { amount: '10.00', categoryId: 'c', expenseDate: '2027-06-01' }))
+      .rejects.toBeInstanceOf(FutureExpenseDateError)
+  })
+})
+
 describe('status da nota exibido ao colaborador (S5-05)', () => {
   it.each([
     [{ status: 'registrada', ocrStatus: null }, 'sem-nota'],
@@ -85,6 +104,7 @@ describe('status da nota exibido ao colaborador (S5-05)', () => {
     [{ status: 'registrada', ocrStatus: 'processando' }, 'processando'],
     [{ status: 'validado', ocrStatus: 'concluido' }, 'validado'],
     [{ status: 'revisar', ocrStatus: 'concluido' }, 'revisar'],
+    [{ status: 'revisao_aprovador', ocrStatus: 'concluido' }, 'revisao-aprovador'],
     [{ status: 'registrada', ocrStatus: 'falhou' }, 'falhou'],
     [{ status: 'registrada', ocrStatus: 'erro' }, 'falhou'],
     [{ status: 'registrada', ocrStatus: 'concluido' }, 'lida'],
@@ -107,6 +127,10 @@ describe('status da nota exibido ao colaborador (S5-05)', () => {
 
   it('a decisão da despesa prevalece sobre o andamento da leitura', () => {
     expect(receiptStatus({ status: 'revisar', ocrStatus: 'processando' })).toBe('revisar')
+    // Correção do colaborador aguardando o aprovador: nunca cai em "lida" nem "sem nota".
+    expect(receiptStatus({ status: 'revisao_aprovador', ocrStatus: 'concluido' })).toBe('revisao-aprovador')
+    expect(receiptStatus({ status: 'revisao_aprovador', ocrStatus: null })).toBe('revisao-aprovador')
+    expect(receiptStatus({ status: 'revisao_aprovador', ocrStatus: 'processando' })).toBe('revisao-aprovador')
     expect(receiptStatus({ status: 'validado', ocrStatus: null })).toBe('validado')
   })
 })

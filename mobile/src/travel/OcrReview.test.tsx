@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native'
+import { pickDate } from '../test/date'
 import type { AuthUser } from '../auth/types'
-import { ApiError } from '../auth/errors'
+import { ApiError, FutureExpenseDateError } from '../auth/errors'
 import { MobileWorkspace, type TravelServices } from './MobileWorkspace'
 import type { ExpenseOcr } from './ocr-service'
 import type { TripDetail, TripExpenseItem, TripSummary } from './trip-service'
@@ -144,7 +145,7 @@ describe('S5-05 · status da nota e confirmação/edição no app', () => {
     expect(services.ocr.get).toHaveBeenCalledWith('exp-rev')
     expect(screen.getByText('Confiança da leitura: 45%')).toBeTruthy()
     expect(screen.getByText(/Nota: Alimentação • Digitado: Hospedagem/)).toBeTruthy()
-    expect(screen.getByLabelText('Data confirmada').props.value).toBe('2026-10-22')
+    expect(within(screen.getByLabelText('Data confirmada')).getByText('22/10/2026')).toBeTruthy()
     expect(screen.getByRole('radio', { name: 'Alimentação' }).props.accessibilityState.checked).toBe(true)
 
     fireEvent.press(screen.getByRole('button', { name: 'Confirmar dados' }))
@@ -169,7 +170,7 @@ describe('S5-05 · status da nota e confirmação/edição no app', () => {
     await screen.findByText('O que lemos na nota')
 
     fireEvent.press(screen.getByRole('button', { name: 'Usar o que eu digitei' }))
-    expect(screen.getByLabelText('Data confirmada').props.value).toBe('2026-10-21')
+    expect(within(screen.getByLabelText('Data confirmada')).getByText('21/10/2026')).toBeTruthy()
     fireEvent.changeText(screen.getByLabelText('Valor confirmado'), 'R$ 80,00')
     fireEvent.press(screen.getByRole('button', { name: 'Confirmar dados' }))
 
@@ -184,7 +185,7 @@ describe('S5-05 · status da nota e confirmação/edição no app', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Conferir dados da nota' }))
     await screen.findByText('O que lemos na nota')
 
-    fireEvent.changeText(screen.getByLabelText('Data confirmada'), '2026-10-19')
+    pickDate('Data confirmada', '2026-10-19')
     fireEvent.press(screen.getByRole('button', { name: 'Confirmar dados' }))
 
     expect(await screen.findByText(/anterior ao início da viagem \(2026-10-20\)/)).toBeTruthy()
@@ -264,5 +265,64 @@ describe('S5-05 · status da nota e confirmação/edição no app', () => {
     expect(await screen.findByText(/demorando mais que o normal/)).toBeTruthy()
     expect(services.ocr.get).toHaveBeenCalledTimes(2)
     expect(screen.getByRole('button', { name: 'Atualizar status' })).toBeTruthy()
+  })
+})
+
+describe('revisao_aprovador · correção do colaborador aguardando o aprovador', () => {
+  it('mostra rótulo e orientação próprios no detalhe, sem oferecer nova correção nem cair em "Nota lida"', async () => {
+    const services = makeServices()
+    ;(services.trips.get as jest.Mock).mockResolvedValue(detail([
+      expense('exp-ap', { status: 'revisao_aprovador', ocr_status: 'concluido' }),
+    ]))
+    await openDetail(services)
+
+    expect(screen.getByLabelText('Status da nota: Em análise do aprovador')).toBeTruthy()
+    expect(screen.getByText(/Ela fica aguardando a conferência do aprovador/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Conferir dados da nota' })).toBeNull()
+    expect(screen.queryByLabelText('Status da nota: Nota lida')).toBeNull()
+  })
+
+  it('depois de corrigir diz que a correção foi para o aprovador, e não que a despesa foi validada', async () => {
+    const services = makeServices()
+    ;(services.ocr.correct as jest.Mock).mockResolvedValue({
+      id: 'exp-rev', amount: '120.00', categoryId: 'cat-1', expenseDate: '2026-10-22',
+      status: 'revisao_aprovador', policyStatus: 'conforme', policyReasons: [],
+    })
+    await openDetail(services)
+    fireEvent.press(screen.getByRole('button', { name: 'Conferir dados da nota' }))
+    await screen.findByText('O que lemos na nota')
+
+    fireEvent.press(screen.getByRole('button', { name: 'Confirmar dados' }))
+
+    expect(await screen.findByText('Correção enviada')).toBeTruthy()
+    expect(screen.getByLabelText('Status da nota: Em análise do aprovador')).toBeTruthy()
+    expect(screen.getByText(/enviada para a conferência do aprovador/)).toBeTruthy()
+    expect(screen.queryByText(/marcada como validada/)).toBeNull()
+    expect(screen.queryByText('Dados confirmados')).toBeNull()
+  })
+
+  it('a conferência reaberta numa despesa em análise do aprovador mostra o estado e não permite editar', async () => {
+    const services = makeServices()
+    ;(services.ocr.get as jest.Mock).mockResolvedValue({ ...reviewOcr, status: 'revisao_aprovador' })
+    await openDetail(services)
+    fireEvent.press(screen.getByRole('button', { name: 'Conferir dados da nota' }))
+
+    expect(await screen.findByText('O que lemos na nota')).toBeTruthy()
+    expect(screen.getByLabelText('Status da nota: Em análise do aprovador')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Confirmar dados' })).toBeNull()
+  })
+})
+
+describe('422 de data no futuro na correção', () => {
+  it('mostra a mensagem própria e não vira "erro genérico"', async () => {
+    const services = makeServices()
+    ;(services.ocr.correct as jest.Mock).mockRejectedValue(new FutureExpenseDateError())
+    await openDetail(services)
+    fireEvent.press(screen.getByRole('button', { name: 'Conferir dados da nota' }))
+    await screen.findByText('O que lemos na nota')
+
+    fireEvent.press(screen.getByRole('button', { name: 'Confirmar dados' }))
+
+    expect(await screen.findByText(/não pode estar no futuro \(o servidor usa o dia de Brasília\)/)).toBeTruthy()
   })
 })

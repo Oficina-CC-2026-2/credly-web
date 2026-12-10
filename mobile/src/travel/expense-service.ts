@@ -1,5 +1,7 @@
+import { randomUUID } from 'expo-crypto'
 import { enumValues, type ApiCategory, type ApiExpense, type ApiExpenseCreate, type ApiExpenseUpdate } from '../api/contract'
 import { MobileApiClient, mobileApiClient } from '../auth/api-client'
+import { classifyExpenseError } from '../auth/errors'
 
 export type ExpenseCategory = ApiCategory
 export type PolicyStatus = NonNullable<ApiExpense['policy_status']>
@@ -15,7 +17,7 @@ export type ExpenseResult = {
   policyStatus: PolicyStatus
   policyReasons: string[]
   ocrStatus: NonNullable<ApiExpense['ocr_status']> | null
-  /** Decisão da despesa no servidor: `registrada`, `validado` ou `revisar`. */
+  /** Decisão da despesa no servidor: `registrada`, `validado`, `revisar` ou `revisao_aprovador` (correção do colaborador aguardando o aprovador). */
   status: string
 }
 export type ExpenseInput = {
@@ -28,10 +30,22 @@ export type ExpenseInput = {
   idempotencyKey?: string
 }
 
-/** UUID v4 para `idempotency_key` (o Hermes pode não ter `crypto.randomUUID`). */
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+/**
+ * UUID v4 para `idempotency_key`. A chave decide se o servidor repete uma despesa já gravada,
+ * então prefere uma fonte criptográfica: `crypto.randomUUID` (web), depois o módulo nativo do
+ * Expo; `Math.random` só entra se nenhuma das duas existir (o Hermes pode não ter a primeira).
+ */
 export function newIdempotencyKey(): string {
   const webCrypto = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto
   if (typeof webCrypto?.randomUUID === 'function') return webCrypto.randomUUID()
+  try {
+    const native = randomUUID()
+    if (typeof native === 'string' && UUID_V4.test(native)) return native
+  } catch {
+    // Módulo nativo indisponível (testes, ambiente sem o Expo Crypto): cai no fallback.
+  }
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
     const random = Math.floor(Math.random() * 16)
     return (char === 'x' ? random : (random & 0x3) | 0x8).toString(16)
@@ -63,19 +77,27 @@ export class HttpExpenseService implements ExpenseService {
       ...(input.idempotencyKey ? { idempotency_key: input.idempotencyKey } : {}),
       ...(input.objectKey ? { object_key: input.objectKey, has_receipt: true } : { has_receipt: false }),
     }
-    const response = await this.api.request<ApiExpense>(
-      `/trips/${encodeURIComponent(input.tripId)}/expenses`,
-      { method: 'POST', authenticated: true, body: JSON.stringify(body) },
-    )
-    return this.result(response)
+    try {
+      const response = await this.api.request<ApiExpense>(
+        `/trips/${encodeURIComponent(input.tripId)}/expenses`,
+        { method: 'POST', authenticated: true, body: JSON.stringify(body) },
+      )
+      return this.result(response)
+    } catch (error) {
+      throw classifyExpenseError(error)
+    }
   }
 
   async update(expenseId: string, input: Pick<ExpenseInput, 'categoryId' | 'amount' | 'expenseDate'>) {
     const body: ApiExpenseUpdate = { category_id: input.categoryId, amount: input.amount, expense_date: input.expenseDate }
-    const response = await this.api.request<ApiExpense>(`/expenses/${encodeURIComponent(expenseId)}`, {
-      method: 'PATCH', authenticated: true, body: JSON.stringify(body),
-    })
-    return this.result(response)
+    try {
+      const response = await this.api.request<ApiExpense>(`/expenses/${encodeURIComponent(expenseId)}`, {
+        method: 'PATCH', authenticated: true, body: JSON.stringify(body),
+      })
+      return this.result(response)
+    } catch (error) {
+      throw classifyExpenseError(error)
+    }
   }
 
   async remove(expenseId: string) {

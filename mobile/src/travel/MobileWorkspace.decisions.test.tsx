@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
+import { pickDate } from '../test/date'
 import type { AuthUser } from '../auth/types'
 import { MobileWorkspace, type TravelServices } from './MobileWorkspace'
 import type { AppNotification, NotificationService } from './notification-service'
@@ -297,7 +298,7 @@ describe('MobileWorkspace: status, decisão e avisos', () => {
       save()
       expect(await screen.findByText('Não foi possível conectar ao Credly.')).toBeTruthy()
       await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar despesa' }).props.accessibilityState.disabled).toBe(false))
-      fireEvent.changeText(screen.getByLabelText('Data da despesa'), '2026-10-21')
+      pickDate('Data da despesa', '2026-10-21')
       save()
 
       await waitFor(() => expect(services.expenses.create).toHaveBeenCalledTimes(2))

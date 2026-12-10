@@ -5,12 +5,18 @@ import { parseOcrStatus } from './ocr-service'
  *
  * O servidor publica dois campos independentes: `ocr_status` (andamento da
  * leitura da nota) e `status` (decisão sobre a despesa: `registrada`,
- * `validado` ou `revisar`). A decisão da despesa tem prioridade porque é ela
- * que libera ou bloqueia a correção manual (`PATCH /expenses/{id}/ocr`).
+ * `validado`, `revisar` ou `revisao_aprovador`). A decisão da despesa tem
+ * prioridade porque é ela que libera ou bloqueia a correção manual
+ * (`PATCH /expenses/{id}/ocr`).
+ *
+ * `revisao_aprovador` é a correção feita pelo colaborador (ou a edição de uma despesa já lida
+ * pela nota): ela nunca vira `validado` sozinha e fica com o aprovador.
  */
-export type ReceiptStatus = 'sem-nota' | 'processando' | 'validado' | 'revisar' | 'falhou' | 'lida'
+export type ReceiptStatus =
+  | 'sem-nota' | 'processando' | 'validado' | 'revisar' | 'revisao-aprovador' | 'falhou' | 'lida'
 
 export function receiptStatus(expense: { status: string; ocrStatus: string | null }): ReceiptStatus {
+  if (expense.status === 'revisao_aprovador') return 'revisao-aprovador'
   if (expense.status === 'revisar') return 'revisar'
   if (expense.status === 'validado') return 'validado'
   const ocr = parseOcrStatus(expense.ocrStatus)
@@ -42,6 +48,10 @@ export const RECEIPT_STATUS_COPY: Record<ReceiptStatus, { label: string; descrip
   revisar: {
     label: 'Revisar',
     description: 'Não conseguimos confirmar todos os dados da nota. Confira e corrija antes de enviar a viagem.',
+  },
+  'revisao-aprovador': {
+    label: 'Em análise do aprovador',
+    description: 'Você corrigiu os dados desta despesa. Ela fica aguardando a conferência do aprovador e só vale depois que ele decidir.',
   },
   falhou: {
     label: 'Leitura falhou',

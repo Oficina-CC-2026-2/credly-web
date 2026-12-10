@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native'
 import type { LoginCredentials } from '../auth/types'
-import { ApiError, ApiUnavailableError, InvalidCredentialsError } from '../auth/errors'
+import { isApiError, isApiUnavailableError, isInvalidCredentialsError } from '../auth/errors'
 import { theme } from '../theme'
 import credlyWordmark from '../../assets/credly-wordmark.png'
 
@@ -59,9 +59,9 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
       await onLogin({ email, password, tenantCnpj: tenantCnpj || undefined, rememberMe })
     } catch (error) {
       if (
-        error instanceof InvalidCredentialsError ||
-        error instanceof ApiUnavailableError ||
-        error instanceof ApiError
+        isInvalidCredentialsError(error) ||
+        isApiUnavailableError(error) ||
+        isApiError(error)
       ) {
         setFeedback(error.message)
       } else {

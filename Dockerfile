@@ -29,5 +29,8 @@ ENV CSP_EXTRA_ORIGINS="http://localhost:9000 http://127.0.0.1:9000"
 # nativas do nginx chegam intactas ao arquivo gerado.
 ENV NGINX_ENVSUBST_FILTER="API_UPSTREAM|CSP_EXTRA_ORIGINS"
 COPY deploy/nginx.conf /etc/nginx/templates/default.conf.template
+# Cabeçalhos de segurança (CSP com frame-ancestors, X-Frame-Options, HSTS...): o nginx.conf os
+# inclui no server e em todo location; o entrypoint gera conf.d/security-headers.inc daqui.
+COPY deploy/security-headers.conf /etc/nginx/templates/security-headers.inc.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80

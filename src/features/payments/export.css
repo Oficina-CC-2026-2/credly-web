@@ -1,0 +1,120 @@
+/* Exportação contábil. Reaproveita settings-card, field-group, field-error e form-actions de sprint3.css. */
+
+.export-help {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 22px;
+  padding-left: 20px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.export-form .export-fields {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.export-period {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.export-group {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.export-group legend {
+  padding: 0;
+  margin-bottom: 8px;
+  color: var(--brand-ink);
+  font-weight: 750;
+}
+
+.export-csv {
+  padding: 16px;
+  border: 1px solid #e4e7ec;
+  border-radius: 14px;
+  background: #fafbff;
+}
+
+.export-csv legend {
+  padding: 0 6px;
+  margin-bottom: 0;
+}
+
+.export-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.export-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.export-choice input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand-primary);
+}
+
+.export-hint {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.export-hint code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #eef0ff;
+  font-size: 0.86em;
+}
+
+.export-status {
+  max-width: 320px;
+}
+
+.export-form .button {
+  width: auto;
+  margin-top: 0;
+}
+
+/* As regiões de aviso ficam no DOM (leitores de tela só anunciam o que muda em uma região que já
+   existia), mas vazias não ocupam espaço. */
+.export-form .feedback:not(.feedback--visible) {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.export-form > .feedback,
+.export-form > .form-actions {
+  margin-top: var(--space-5);
+}
+
+.export-form > .feedback:not(.feedback--visible) {
+  margin-top: 0;
+}
+
+@media (max-width: 800px) {
+  .export-period {
+    grid-template-columns: 1fr;
+  }
+}

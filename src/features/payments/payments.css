@@ -1,0 +1,159 @@
+/* Telas de pagamento (fila e lotes). Reaproveita settings-card, rule-table, status-badge,
+   panel-state, empty-state, confirm-dialog e notification-pager de sprint3.css. */
+
+.payments-filter {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.payments-filter .field-group {
+  width: min(320px, 100%);
+}
+
+.payments-note {
+  margin: 0 0 var(--space-5);
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #f1f3f8;
+  color: #536079;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.payments-table input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand-primary);
+}
+
+.payments-table td small,
+.payments-meta {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.payments-table td small.payments-own-note {
+  display: block;
+  width: fit-content;
+  max-width: 260px;
+  margin-top: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #fff4de;
+  color: #825000;
+  font-weight: 700;
+}
+
+.payments-table .payments-amount,
+.payments-amount {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.payments-row--selected {
+  background: #f3f4ff;
+}
+
+.payments-table .payments-open,
+.payments-bar .button {
+  width: auto;
+  margin-top: 0;
+}
+
+.payments-bar {
+  position: sticky;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: 14px 18px;
+  border: 1px solid #c9cffb;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgb(16 29 110 / 12%);
+}
+
+.payments-bar p {
+  margin: 0;
+  font-weight: 700;
+}
+
+.payments-notice a {
+  color: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+/* Diálogos de lote */
+.confirm-dialog.payments-dialog {
+  width: min(720px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+
+.confirm-dialog.payments-dialog--form {
+  width: min(520px, 100%);
+}
+
+.payments-dialog .form-actions {
+  flex-wrap: wrap;
+  margin-top: var(--space-5);
+}
+
+.payments-dialog .form-actions .button {
+  width: auto;
+  margin-top: 0;
+}
+
+.confirm-dialog .payments-dialog__hint {
+  margin: var(--space-4) 0 0;
+  font-weight: 700;
+}
+
+.payments-detail__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.payments-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin: 0 0 var(--space-5);
+}
+
+.payments-facts dt {
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.payments-facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .payments-filter .field-group {
+    width: 100%;
+  }
+
+  .payments-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

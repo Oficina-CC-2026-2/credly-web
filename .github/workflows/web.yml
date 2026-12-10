@@ -5,9 +5,13 @@ permissions:
 
 on:
   pull_request:
-    paths: ['src/**', 'package*.json', '*config*', 'index.html', '.github/workflows/web.yml']
+    paths: ['src/**', 'package*.json', '*config*', 'index.html', 'Dockerfile', 'deploy/**', '.github/workflows/web.yml']
+  # Todo push para a main roda a verificação completa, sem filtro de caminho: o que chega na main
+  # (e o que o deploy de homologação publica) sempre passou por lint, typecheck e testes.
   push:
-    paths: ['src/**', 'package*.json', '*config*', 'index.html', '.github/workflows/web.yml']
+    branches: [main]
+  # Reaproveitado pelo homolog.yml como portão antes de publicar a imagem do painel.
+  workflow_call:
 
 jobs:
   verify:
@@ -20,5 +24,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm run build
       - run: npm run test:run

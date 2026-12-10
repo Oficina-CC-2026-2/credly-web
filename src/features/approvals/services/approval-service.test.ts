@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../auth/services/auth-errors'
-import { HttpApprovalService } from './approval-service'
+import { tokenStore } from '../../auth/services/token-store'
+import { HttpApprovalService, RISK_SUMMARY_MAX_PAGES, RISK_SUMMARY_PAGE_SIZE } from './approval-service'
 import type { TripDetailDto, TripDto } from '../types'
 
 const tripDto: TripDto = {
@@ -106,11 +107,11 @@ describe('S5-09 · contrato HTTP do painel de aprovação', () => {
     expect(result.expenses).toEqual([
       {
         id: 'exp-1', date: '2026-10-20', categoryName: 'Hospedagem', amount: '1250.00', policyStatus: 'conforme', policyReasons: [],
-        ocrStatus: null, hasReceipt: false, objectKey: null,
+        ocrStatus: null, hasReceipt: false, objectKey: null, risk: null,
       },
       {
         id: 'exp-2', date: '2026-10-21', categoryName: 'Sem categoria', amount: '85.40', policyStatus: 'alerta', policyReasons: ['Acima do limite'],
-        ocrStatus: null, hasReceipt: false, objectKey: null,
+        ocrStatus: null, hasReceipt: false, objectKey: null, risk: null,
       },
     ])
   })
@@ -260,5 +261,127 @@ describe('tela de revisão da viagem (mesmo serviço do quadro)', () => {
   it('expõe indisponibilidade da decisão por despesa sem simular sucesso', async () => {
     const request = vi.fn().mockRejectedValue(new ApiError('Not Found', 404))
     await expect(new HttpApprovalService({ request }).decideExpense('1', 'approve')).rejects.toThrow('decisão não foi salva')
+  })
+})
+
+describe('sinais de risco no detalhe e no resumo do quadro', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    tokenStore.clear()
+  })
+
+  const antifraud = { requires_approver_review: true, expenses_to_review: 1, corrected_expenses: 1, risk_alert_count: 2 }
+  const pending = (id: string, summary?: typeof antifraud | null) => ({ ...tripDto, id, ...(summary === undefined ? {} : { antifraud: summary }) })
+  const page = (items: unknown[], pageNumber: number, total: number) => ({ items, page: pageNumber, page_size: RISK_SUMMARY_PAGE_SIZE, total })
+
+  it('o detalhe da viagem leva o resumo e os sinais de cada despesa', async () => {
+    const detail: TripDetailDto = {
+      ...tripDto,
+      total: '1500.00',
+      totals_by_category: [{ category_id: 'cat-1', category_name: 'Alimentação', total: '1500.00' }],
+      antifraud,
+      expenses: [{
+        id: 'exp-1', category_id: 'cat-1', amount: '1500.00', expense_date: '2026-10-20', status: 'revisao_aprovador',
+        policy_status: 'conforme', policy_reasons: [],
+        antifraud: {
+          requires_approver_review: true,
+          risk_alerts: [{ code: 'divergencia_valor', message: 'Valor difere', details: { declared: '1500.00', read: '139.75' } }],
+          ocr: { source: 'ocr', amount: '139.75', issuer_cnpj: '12345678000190', confidence: '0.6100' },
+          corrections: [{
+            corrected_by: { id: 'u1', name: 'Carlos Souza' },
+            corrected_at: '2026-10-21T12:00:00Z',
+            before: { amount: '139.75', category_id: 'cat-1', category_name: 'Alimentação', expense_date: '2026-10-20' },
+            after: { amount: '1500.00', category_id: 'cat-1', category_name: 'Alimentação', expense_date: '2026-10-20' },
+          }],
+        },
+      }],
+    }
+    const result = await new HttpApprovalService({ request: vi.fn().mockResolvedValue(detail) }).getTripDetail('trip-1')
+
+    expect(result.risk).toEqual({ requiresReview: true, expensesToReview: 1, correctedExpenses: 1, alertCount: 2 })
+    expect(result.expenses[0].status).toBe('revisao_aprovador')
+    expect(result.expenses[0].risk).toMatchObject({
+      requiresReview: true,
+      alerts: [{ code: 'divergencia_valor' }],
+      ocr: { issuerCnpj: '12345678000190', confidence: 0.61 },
+      corrections: [{ correctedBy: { name: 'Carlos Souza' }, before: { amount: '139.75' }, after: { amount: '1500.00' } }],
+    })
+  })
+
+  it('pede o resumo de risco em GET /approvals/trips com o maior page_size e indexa por viagem', async () => {
+    const request = vi.fn().mockResolvedValue(page([pending('t-1', antifraud), pending('t-2', { ...antifraud, requires_approver_review: false, expenses_to_review: 0, corrected_expenses: 0, risk_alert_count: 0 })], 1, 2))
+    const summaries = await new HttpApprovalService({ request }).listRiskSummaries()
+
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith('/approvals/trips?page=1&page_size=100', { authenticated: true })
+    expect([...summaries.keys()]).toEqual(['t-1', 't-2'])
+    expect(summaries.get('t-1')).toEqual({ requiresReview: true, expensesToReview: 1, correctedExpenses: 1, alertCount: 2 })
+    expect(summaries.get('t-2')).toEqual({ requiresReview: false, expensesToReview: 0, correctedExpenses: 0, alertCount: 0 })
+  })
+
+  it('ignora viagem sem bloco antifraud (servidor antigo)', async () => {
+    const request = vi.fn().mockResolvedValue(page([pending('t-1'), pending('t-2', null), pending('t-3', antifraud)], 1, 3))
+    const summaries = await new HttpApprovalService({ request }).listRiskSummaries()
+
+    expect([...summaries.keys()]).toEqual(['t-3'])
+  })
+
+  it('percorre as páginas até o total', async () => {
+    const request = vi.fn().mockImplementation(async (path: string) => {
+      const pageNumber = Number(new URL(path, 'http://x').searchParams.get('page'))
+      return page([pending(`t-${pageNumber}`, antifraud)], pageNumber, 250)
+    })
+    const summaries = await new HttpApprovalService({ request }).listRiskSummaries()
+
+    expect(request).toHaveBeenCalledTimes(3)
+    expect([...summaries.keys()]).toEqual(['t-1', 't-2', 't-3'])
+  })
+
+  it('para na primeira página quando o total cabe nela', async () => {
+    const request = vi.fn().mockResolvedValue(page([pending('t-1', antifraud)], 1, 100))
+    await new HttpApprovalService({ request }).listRiskSummaries()
+
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('não passa de três páginas mesmo com fila maior', async () => {
+    const request = vi.fn().mockImplementation(async (path: string) => {
+      const pageNumber = Number(new URL(path, 'http://x').searchParams.get('page'))
+      return page([pending(`t-${pageNumber}`, antifraud)], pageNumber, 5000)
+    })
+    const summaries = await new HttpApprovalService({ request }).listRiskSummaries()
+
+    expect(RISK_SUMMARY_MAX_PAGES).toBe(3)
+    expect(request).toHaveBeenCalledTimes(3)
+    expect(summaries.size).toBe(3)
+  })
+
+  it('fila vazia não pede outra página', async () => {
+    const request = vi.fn().mockResolvedValue(page([], 1, 9999))
+    expect((await new HttpApprovalService({ request }).listRiskSummaries()).size).toBe(0)
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('falha da API chega a quem chamou, sem resumo inventado', async () => {
+    const request = vi.fn().mockRejectedValue(new ApiError('Você não tem permissão para realizar esta ação.', 403))
+
+    await expect(new HttpApprovalService({ request }).listRiskSummaries()).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('em sessão de demonstração devolve um mapa vazio sem chamar a API', async () => {
+    vi.stubEnv('VITE_DEMO_MODE', 'true')
+    tokenStore.set({ accessToken: 'demo-access-token', demoUser: '{}' })
+    const request = vi.fn()
+    const summaries = await new HttpApprovalService({ request }).listRiskSummaries()
+
+    expect(summaries.size).toBe(0)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('com o modo de demonstração ligado e a API fora do ar, devolve um mapa vazio', async () => {
+    vi.stubEnv('VITE_DEMO_MODE', 'true')
+    const summaries = await new HttpApprovalService({ request: vi.fn().mockRejectedValue(new ApiError('fora', 502)) }).listRiskSummaries()
+
+    expect(summaries.size).toBe(0)
   })
 })

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
   BOARD_STATUS_LIMIT,
+  PENDING_EXPENSES_ANCHOR,
   REJECTION_REASON_MAX,
+  approveBlockFor,
   boardColumns,
   boardStatuses,
   buildBoard,
   decisionAvailability,
   hasTruncatedColumns,
+  tripReviewPath,
   validateRejectionReason,
 } from './approval-board'
 import type { Trip, TripStatus } from './types'
@@ -172,5 +175,35 @@ describe('S5-09 · regras do quadro de aprovação', () => {
       ok: false,
       message: 'O motivo pode ter no máximo 500 caracteres.',
     })
+  })
+})
+
+describe('despesas pendentes de decisão', () => {
+  it('leva à revisão da viagem, com a âncora das pendentes quando pedida', () => {
+    expect(PENDING_EXPENSES_ANCHOR).toBe('despesas-pendentes')
+    expect(tripReviewPath('t1')).toBe('/app/admin/aprovacoes/t1')
+    expect(tripReviewPath('t1', { pending: true })).toBe('/app/admin/aprovacoes/t1#despesas-pendentes')
+    expect(tripReviewPath('a/b', { pending: true })).toBe('/app/admin/aprovacoes/a%2Fb#despesas-pendentes')
+  })
+
+  it('só bloqueia "Aprovar viagem" quando há despesa com correção ou alerta sem decisão', () => {
+    expect(approveBlockFor('t1', null)).toBeNull()
+    expect(approveBlockFor('t1', undefined)).toBeNull()
+    expect(approveBlockFor('t1', { requiresReview: false, expensesToReview: 0, correctedExpenses: 1, alertCount: 2 })).toBeNull()
+  })
+
+  it('explica o bloqueio com a contagem e leva às pendentes', () => {
+    const one = approveBlockFor('t1', { requiresReview: true, expensesToReview: 1, correctedExpenses: 1, alertCount: 0 })
+    expect(one).toEqual({
+      message: 'Falta decidir 1 despesa com correção do colaborador ou alerta de risco. Aprove ou rejeite cada uma na revisão completa antes de aprovar a viagem.',
+      reviewPath: '/app/admin/aprovacoes/t1#despesas-pendentes',
+    })
+    const many = approveBlockFor('t1', { requiresReview: true, expensesToReview: 3, correctedExpenses: 0, alertCount: 3 })
+    expect(many?.message).toMatch(/^Falta decidir 3 despesas /)
+  })
+
+  it('sem contagem da API o texto continua claro', () => {
+    const block = approveBlockFor('t1', { requiresReview: true, expensesToReview: 0, correctedExpenses: 0, alertCount: 0 })
+    expect(block?.message).toMatch(/^Há despesas com correção do colaborador ou alerta de risco sem decisão\./)
   })
 })

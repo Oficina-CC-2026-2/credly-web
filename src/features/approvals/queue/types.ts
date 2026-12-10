@@ -1,6 +1,8 @@
-import { tripFromDto, type Trip, type TripDto } from '../types'
+import { tripFromDto, tripRiskFromDto, type Trip, type TripAntifraudSummaryDto, type TripDto, type TripRisk } from '../types'
 
 // GET /approvals/trips (fila de aprovação) e POST /approvals/trips/approve (lote), S5-14.
+// `compliant` quer dizer "apta ao lote": além da política, a API deixa de fora a viagem com despesa
+// corrigida pelo colaborador, com alerta antifraude ou aguardando decisão explícita do gestor.
 export const BATCH_APPROVAL_LIMIT = 50
 
 export type PendingTripDto = TripDto & {
@@ -9,6 +11,8 @@ export type PendingTripDto = TripDto & {
   compliant: boolean
   noncompliance_reason: string | null
   submitted_at?: string | null
+  // Resumo antifraude da viagem; ausente em servidor antigo.
+  antifraud?: TripAntifraudSummaryDto | null
 }
 
 export type PendingTripListDto = { items: PendingTripDto[]; page: number; page_size: number; total: number }
@@ -32,6 +36,8 @@ export type QueueTrip = {
   compliant: boolean
   noncomplianceReason: string | null
   submittedAt: string | null
+  // Sinais de risco da viagem; null quando a API não os envia.
+  risk: TripRisk | null
 }
 
 export type QueuePage = { items: QueueTrip[]; page: number; pageSize: number; total: number }
@@ -53,6 +59,7 @@ export function queueTripFromDto(dto: PendingTripDto): QueueTrip {
     compliant: dto.compliant,
     noncomplianceReason: dto.noncompliance_reason ?? null,
     submittedAt: dto.submitted_at ?? null,
+    risk: tripRiskFromDto(dto.antifraud),
   }
 }
 
@@ -72,5 +79,5 @@ export const skipCodeLabels: Record<BatchSkipCode, string> = {
   nao_encontrada: 'Viagem não encontrada',
   propria_viagem: 'Você não pode aprovar a própria viagem',
   fora_da_fila: 'A viagem já foi decidida ou saiu da fila',
-  nao_conforme: 'Há despesa fora da política',
+  nao_conforme: 'Não apta à aprovação em lote',
 }

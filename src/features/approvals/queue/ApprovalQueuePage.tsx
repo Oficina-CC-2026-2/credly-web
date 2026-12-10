@@ -5,6 +5,7 @@ import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
 import { AppPageLayout } from '../../sprint3/components/AppPageLayout'
 import { userFacingError } from '../../sprint3/error-message'
 import { formatCurrency, formatInstant, formatPeriod } from '../format'
+import { tripHasRisk, tripRiskSummary } from '../risk'
 import { approvalService } from '../services/approval-service'
 import type { TeamMember } from '../types'
 import { approvalQueueService, type ApprovalQueueService } from './approval-queue-service'
@@ -18,6 +19,13 @@ import {
 import './approval-queue.css'
 
 const PAGE_SIZE = 20
+
+// Só entra no lote a viagem que a API marcou como apta e que não traz sinal de risco.
+const isBatchEligible = (trip: QueueTrip) => trip.compliant && !tripHasRisk(trip.risk)
+
+// Viagem com correção do colaborador ou alerta de risco abre direto nas despesas a decidir.
+const reviewPath = (trip: Pick<QueueTrip, 'id' | 'risk'> | undefined, id: string) =>
+  `/app/admin/aprovacoes/${encodeURIComponent(id)}${trip && tripHasRisk(trip.risk) ? '#despesas-pendentes' : ''}`
 
 // Padrão no escopo do módulo: um default inline seria uma função nova a cada render e,
 // como `loadMembers` é dependência do efeito, refaria GET /users sem parar.
@@ -84,7 +92,7 @@ export function ApprovalQueuePage({
 
   const nameOf = (id: string) => names.get(id) ?? 'Colaborador'
   const items = useMemo(() => data?.items ?? [], [data])
-  const selectableOnPage = items.filter((trip) => trip.compliant)
+  const selectableOnPage = items.filter(isBatchEligible)
   const allSelectableSelected = selectableOnPage.length > 0 && selectableOnPage.every((trip) => selected.has(trip.id))
   const limitReached = selected.size >= BATCH_APPROVAL_LIMIT
   const selectedTotal = [...selected].reduce((sum, id) => sum + Number(knownTrips.get(id)?.total ?? 0), 0)
@@ -142,14 +150,14 @@ export function ApprovalQueuePage({
 
   const tripLabel = (id: string) => {
     const trip = knownTrips.get(id)
-    return trip ? `${nameOf(trip.userId)} · Saída de ${trip.originCity}` : id
+    return trip ? `${nameOf(trip.userId)} · Saída de ${trip.originCity} · ${formatPeriod(trip.startDate, trip.endDate)}` : id
   }
 
   return (
     <AppPageLayout
       eyebrow="Gestão"
       title="Fila de aprovação"
-      description="Viagens enviadas pela equipe, das mais antigas para as mais novas. Selecione as conformes para aprovar em lote."
+      description="Viagens enviadas pela equipe, das mais antigas para as mais novas. Selecione as aptas ao lote para aprovar de uma vez."
       actions={(
         <>
           <Link className="text-link" to="/app/admin/aprovacoes">Ver quadro Kanban</Link>
@@ -167,15 +175,18 @@ export function ApprovalQueuePage({
           </div>
           <label className="approval-queue__filter">
             <input type="checkbox" checked={compliantOnly} onChange={(event) => changeFilter(event.target.checked)} />
-            Somente conformes
+            Somente aptas ao lote
           </label>
         </div>
+        <p className="approval-queue__note">
+          Viagens com correção do colaborador ou alerta de risco não entram no lote: revise as despesas e aprove a viagem individualmente.
+        </p>
 
         {loading && !data ? (
           <div className="panel-state" aria-busy="true"><p role="status">Carregando a fila…</p></div>
         ) : data && items.length === 0 ? (
           <div className="empty-state" role="status">
-            <strong>{compliantOnly ? 'Nenhuma viagem conforme na fila' : 'Nenhuma viagem esperando decisão'}</strong>
+            <strong>{compliantOnly ? 'Nenhuma viagem apta ao lote na fila' : 'Nenhuma viagem esperando decisão'}</strong>
             <p>Quando a equipe enviar viagens para aprovação, elas aparecem aqui.</p>
           </div>
         ) : data ? (
@@ -187,7 +198,7 @@ export function ApprovalQueuePage({
                   <th scope="col">
                     <input
                       type="checkbox"
-                      aria-label="Selecionar as viagens conformes desta página"
+                      aria-label="Selecionar as viagens aptas ao lote desta página"
                       checked={allSelectableSelected}
                       disabled={selectableOnPage.length === 0}
                       onChange={togglePage}
@@ -197,7 +208,7 @@ export function ApprovalQueuePage({
                   <th scope="col">Viagem</th>
                   <th scope="col">Despesas</th>
                   <th scope="col">Total</th>
-                  <th scope="col">Política</th>
+                  <th scope="col">Aptidão</th>
                   <th scope="col"><span className="sr-only">Ações</span></th>
                 </tr>
               </thead>
@@ -211,7 +222,7 @@ export function ApprovalQueuePage({
                           type="checkbox"
                           aria-label={`Selecionar a viagem de ${nameOf(trip.userId)} saindo de ${trip.originCity}`}
                           checked={checked}
-                          disabled={!trip.compliant || (!checked && limitReached)}
+                          disabled={!isBatchEligible(trip) || (!checked && limitReached)}
                           onChange={() => toggle(trip)}
                         />
                       </td>
@@ -224,16 +235,27 @@ export function ApprovalQueuePage({
                       <td>{trip.expenseCount}</td>
                       <td>{formatCurrency(trip.total)}</td>
                       <td>
-                        {trip.compliant
-                          ? <span className="status-badge">Conforme</span>
+                        {isBatchEligible(trip)
+                          ? <span className="status-badge">Apta ao lote</span>
                           : (
                             <>
-                              <span className="status-badge status-badge--violacao">Fora da política</span>
-                              {trip.noncomplianceReason ? <small className="approval-queue__meta">{trip.noncomplianceReason}</small> : null}
+                              <span className="status-badge status-badge--pending">Não apta ao lote</span>
+                              <small className="approval-queue__meta">{trip.noncomplianceReason?.trim() || 'Motivo não informado'}</small>
                             </>
                           )}
+                        {tripHasRisk(trip.risk) ? (
+                          <div className="approval-queue__risk">
+                            <span className="status-badge status-badge--violacao">Alerta de risco</span>
+                            {tripRiskSummary(trip.risk) ? <small className="approval-queue__meta">{tripRiskSummary(trip.risk)}</small> : null}
+                          </div>
+                        ) : null}
                       </td>
-                      <td><Link className="text-link" to={`/app/admin/aprovacoes/${encodeURIComponent(trip.id)}`}>Revisar</Link></td>
+                      <td>
+                        <Link className="text-link" to={reviewPath(trip, trip.id)}>
+                          {tripHasRisk(trip.risk) ? 'Revisar despesas' : 'Revisar'}{' '}
+                          <span className="sr-only">{tripHasRisk(trip.risk) ? 'da' : 'a'} viagem de {nameOf(trip.userId)} saindo de {trip.originCity}</span>
+                        </Link>
+                      </td>
                     </tr>
                   )
                 })}
@@ -254,7 +276,7 @@ export function ApprovalQueuePage({
       <div className="approval-queue__bar" role="region" aria-label="Aprovação em lote">
         <p aria-live="polite">
           {selected.size === 0
-            ? `Selecione até ${BATCH_APPROVAL_LIMIT} viagens conformes.`
+            ? `Selecione até ${BATCH_APPROVAL_LIMIT} viagens aptas ao lote.`
             : `${selected.size} ${selected.size === 1 ? 'viagem selecionada' : 'viagens selecionadas'} · ${formatCurrency(selectedTotal)}${limitReached ? ` · limite de ${BATCH_APPROVAL_LIMIT} atingido` : ''}`}
         </p>
         <div className="form-actions">
@@ -279,7 +301,7 @@ export function ApprovalQueuePage({
             <h2 id="batch-confirm-title">Aprovar {selected.size} {selected.size === 1 ? 'viagem' : 'viagens'}?</h2>
             <p>
               O total aprovado é de {formatCurrency(selectedTotal)}. A decisão é registrada no histórico
-              e as viagens que a política não permitir serão ignoradas e listadas no resultado.
+              e as viagens que não estiverem aptas serão ignoradas e listadas no resultado.
             </p>
             {dialogError ? <FeedbackMessage tone="error">{dialogError}</FeedbackMessage> : null}
             <div className="form-actions">
@@ -318,8 +340,11 @@ export function ApprovalQueuePage({
                   {result.skipped.map((item) => (
                     <li key={item.tripId}>
                       <strong>{tripLabel(item.tripId)}</strong>
-                      <span>{skipCodeLabels[item.code] ?? item.reason}</span>
-                      {item.reason && skipCodeLabels[item.code] !== item.reason ? <small>{item.reason}</small> : null}
+                      <span>{skipCodeLabels[item.code] ?? 'Viagem ignorada'}</span>
+                      <small>{item.reason?.trim() || 'Motivo não informado'}</small>
+                      <Link className="text-link" to={reviewPath(knownTrips.get(item.tripId), item.tripId)}>
+                        Revisar{' '}<span className="sr-only">{tripLabel(item.tripId)}</span>
+                      </Link>
                     </li>
                   ))}
                 </ul>

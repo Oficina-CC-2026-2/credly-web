@@ -1,5 +1,5 @@
 import type { BackendRole } from '../auth/types/auth'
-import type { Trip, TripStatus } from './types'
+import type { Trip, TripRisk, TripStatus } from './types'
 
 export type BoardColumnId = 'aguardando' | 'em_analise' | 'aprovado' | 'rejeitado'
 export type ApprovalBoard = Record<BoardColumnId, Trip[]>
@@ -88,4 +88,32 @@ export function validateRejectionReason(text: string): RejectionReasonResult {
     return { ok: false, message: `O motivo pode ter no máximo ${REJECTION_REASON_MAX} caracteres.` }
   }
   return { ok: true, reason }
+}
+
+// Tela de revisão da viagem (ApprovalDetail). Com `pending`, leva à primeira despesa que ainda
+// espera decisão (âncora tratada pela própria tela de revisão).
+export const PENDING_EXPENSES_ANCHOR = 'despesas-pendentes'
+
+export function tripReviewPath(tripId: string, { pending = false }: { pending?: boolean } = {}): string {
+  const path = `/app/admin/aprovacoes/${encodeURIComponent(tripId)}`
+  return pending ? `${path}#${PENDING_EXPENSES_ANCHOR}` : path
+}
+
+// Mostrado quando POST /trips/{id}/approve responde 409 por despesa com correção ou alerta sem decisão.
+export const PENDING_EXPENSES_MESSAGE = 'Esta viagem tem despesas com correção do colaborador ou alerta de risco sem decisão.'
+
+// Por que "Aprovar viagem" está indisponível: a API recusa a aprovação enquanto houver despesa com
+// correção do colaborador ou alerta de risco sem decisão do gestor. Rejeitar continua livre.
+export type ApproveBlock = { message: string; reviewPath: string }
+
+export function approveBlockFor(tripId: string, risk: TripRisk | null | undefined): ApproveBlock | null {
+  if (!risk?.requiresReview) return null
+  const count = risk.expensesToReview
+  const pending = count > 0
+    ? `Falta decidir ${count} ${count === 1 ? 'despesa' : 'despesas'} com correção do colaborador ou alerta de risco.`
+    : 'Há despesas com correção do colaborador ou alerta de risco sem decisão.'
+  return {
+    message: `${pending} Aprove ou rejeite cada uma na revisão completa antes de aprovar a viagem.`,
+    reviewPath: tripReviewPath(tripId, { pending: true }),
+  }
 }

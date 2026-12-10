@@ -36,12 +36,14 @@ describe('S5-09 · formatação', () => {
     expect(formatInstant('2026-11-30T23:30:00Z')).toMatch(/^30\/11\/2026,? 20:30$/)
   })
 
-  // Regressão (revisão M4): formatDate corta o texto e, aplicada a um instante, mostrava o
-  // dia UTC, que à noite em Brasília é o dia seguinte. Instantes usam formatInstant.
+  // Regressão (revisão M4 e avaliação técnica, "fuso horário inconsistente"): formatDate cortava o
+  // texto e, aplicada a um instante, mostrava o dia UTC, que à noite em Brasília é o dia seguinte.
+  // Agora um instante vira o dia de Brasília nas duas funções (o conjunto das datas e horas está
+  // em src/lib/datetime.test.ts, que roda também em outros fusos).
   it('um instante de 22:30 em Brasília mostra o dia de Brasília, não o dia UTC', () => {
     const instant = '2026-11-20T01:30:00Z'
 
-    expect(formatDate(instant)).toBe('20/11/2026')
+    expect(formatDate(instant)).toBe('19/11/2026')
     expect(formatInstant(instant)).toMatch(/^19\/11\/2026,? 22:30$/)
   })
 

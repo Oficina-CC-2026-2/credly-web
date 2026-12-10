@@ -2,25 +2,9 @@ import type { TripStatus } from './types'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
-// Só para campos de data ("AAAA-MM-DD"): lê o texto, porque new Date() trataria como UTC e
-// mostraria o dia anterior no fuso de Brasília. Para instantes (decided_at, created_at,
-// expires_at...) use formatInstant: cortar o texto de um instante mostra o dia em UTC, que
-// à noite em Brasília já é o dia seguinte.
-export function formatDate(isoDate: string) {
-  const [year, month, day] = isoDate.slice(0, 10).split('-')
-  return `${day}/${month}/${year}`
-}
-
-// Instante ISO (UTC) no fuso de Brasília, o mesmo em que o servidor fecha dias e meses.
-export function formatInstant(isoInstant: string) {
-  return new Date(isoInstant).toLocaleString('pt-BR', {
-    dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
-  })
-}
-
-export function formatPeriod(start: string, end: string | null) {
-  return end ? `${formatDate(start)} a ${formatDate(end)}` : `desde ${formatDate(start)}`
-}
+// Datas e horas ficam em src/lib/datetime.ts (fuso America/Sao_Paulo); reexportadas aqui para
+// quem já importa daqui.
+export { formatDate, formatInstant, formatMonth, formatPeriod } from '../../lib/datetime'
 
 // A API devolve Decimal como texto ("120.00").
 export function formatCurrency(value: string | number | null | undefined) {
@@ -29,11 +13,6 @@ export function formatCurrency(value: string | number | null | undefined) {
   if (!/^-?\d+(?:\.\d+)?$/.test(text)) return '—'
   const amount = Number(text)
   return Number.isFinite(amount) ? currency.format(amount) : '—'
-}
-
-// "AAAA-MM" vira "MM/AAAA".
-export function formatMonth(value: string) {
-  return value.split('-').reverse().join('/')
 }
 
 export function formatDuration(seconds: number) {
@@ -53,3 +32,24 @@ export const tripStatusLabels: Record<TripStatus, string> = {
 
 export const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : 'Não foi possível concluir. Tente novamente.'
+
+// Status da despesa (expense.status). `revisao_aprovador`: o colaborador corrigiu a despesa e o
+// gestor precisa decidir por ela; `revisar`: leitura da nota com baixa confiança, à espera da
+// conferência do colaborador. Qualquer outro valor cai em "registrada", nunca em "desconhecido".
+export type ExpenseStatusInfo = { label: string; text: string; className: string }
+
+const expenseStatusInfo: Record<string, ExpenseStatusInfo> = {
+  registrada: { label: 'Registrada', text: 'Despesa registrada', className: 'status-badge status-badge--pending' },
+  validado: { label: 'Leitura validada', text: 'Despesa registrada', className: 'status-badge' },
+  revisar: { label: 'Conferência do colaborador', text: 'Revisão necessária', className: 'status-badge status-badge--pending' },
+  revisao_aprovador: { label: 'Correção para decidir', text: 'Correção do colaborador aguardando sua decisão', className: 'status-badge status-badge--alerta' },
+  aprovada: { label: 'Aprovada', text: 'Despesa aprovada', className: 'status-badge' },
+  rejeitada: { label: 'Rejeitada', text: 'Despesa rejeitada', className: 'status-badge status-badge--error' },
+}
+
+export function expenseStatus(status: string | null | undefined): ExpenseStatusInfo {
+  return expenseStatusInfo[status ?? ''] ?? expenseStatusInfo.registrada
+}
+
+// A despesa ainda não foi decidida pelo gestor: pode ser aprovada ou rejeitada.
+export const isExpenseDecided = (status: string | null | undefined) => status === 'aprovada' || status === 'rejeitada'

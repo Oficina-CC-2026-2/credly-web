@@ -311,3 +311,56 @@
   .approval-receipt img { height: 200px; }
   .approval-actions .button { flex: 1; }
 }
+
+/* Antifraude e pagamento no detalhe da viagem do aprovador. Prefixos approval-pending- e
+   approval-risk- (o Kanban não usa). Pares de cor com contraste verificado: 825000 sobre fff4de,
+   a92a20 sobre fff0ee, 15653f sobre edf8f1, 536079 sobre f1f3f8. */
+
+.approval-pending-block {
+  display: grid;
+  gap: 10px;
+  margin: 24px 0;
+  padding: 20px 24px;
+  border: 1px solid #e6c98d;
+  border-left: 6px solid #825000;
+  border-radius: 14px;
+  background: #fff4de;
+  color: #825000;
+}
+
+.approval-pending-block:focus { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.approval-pending-block h2 { margin: 0; color: #825000; font-size: 18px; line-height: 1.4; }
+.approval-pending-block p { margin: 0; color: #825000; font-size: 14px; line-height: 1.6; }
+.approval-pending-block a { color: #825000; font-weight: 700; text-underline-offset: 3px; }
+.approval-pending-summary { font-weight: 700; }
+.approval-pending-conflict { padding: 10px 12px; border-radius: 8px; background: #fff0ee; color: #a92a20 !important; font-weight: 700; }
+
+.approval-pending-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.approval-pending-list li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding: 10px 12px; border-radius: 8px; background: #fff; color: #825000; font-size: 14px; }
+
+.approval-pending-help { flex: 1 1 100%; gap: 6px; }
+.approval-summary .approval-pending-help p { color: #825000; font-size: 13px; line-height: 1.6; }
+.approval-pending-help a { color: #825000; font-weight: 700; text-underline-offset: 3px; }
+
+.approval-pending-target:focus { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.approval-pending-expense { border-left: 6px solid #825000; }
+
+.approval-risk-confirm { margin: 0 0 16px; }
+.approval-risk-diff { display: grid; gap: 6px; margin: 8px 0 0; padding: 12px 14px; border-radius: 10px; background: #f1f3f8; }
+.approval-risk-diff div { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.approval-risk-diff dt { min-width: 80px; color: #536079; font-size: 13px; font-weight: 700; }
+.approval-risk-diff dd { margin: 0; color: #14213d; font-size: 14px; }
+.approval-risk-diff__same { color: #536079; font-size: 12px; }
+
+.approval-risk-payment { margin: 24px 0; padding: 20px 24px; border: 1px solid #e3e6f0; border-radius: 14px; background: #fff; }
+.approval-risk-payment h2 { margin: 0 0 12px; color: var(--brand-ink); font-size: 18px; }
+.approval-risk-payment p { margin: 0 0 12px; }
+.approval-risk-payment__note { color: #536079; font-size: 13px; }
+.approval-risk-payment__id { overflow-wrap: anywhere; }
+
+@media (max-width: 700px) {
+  .approval-pending-block { padding: 16px; }
+}
+
+/* Selo de risco antifraude ao lado da política: despesa "conforme" com alerta não parece limpa. */
+.approval-risk-flag { display: inline-block; margin: 0 8px 8px 0; font-weight: 700; }

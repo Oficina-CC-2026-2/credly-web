@@ -38,6 +38,9 @@ describe('revisão da viagem pelo gestor', () => {
 
   it('rejeita uma despesa pelo serviço de despesas', async () => {
     const decideExpense = vi.spyOn(approvalService, 'decideExpense').mockResolvedValue({ status: 'rejeitada' })
+    // Depois da decisão a tela recarrega a viagem (resumo de risco e liberação da aprovação).
+    vi.mocked(approvalService.getTripReview).mockResolvedValueOnce(trip)
+      .mockResolvedValue({ ...trip, expenses: [{ ...trip.expenses[0], status: 'rejeitada' }] })
     render(<MemoryRouter initialEntries={['/trip-1']}><Routes><Route path="/:tripId" element={<ApprovalDetail />} /></Routes></MemoryRouter>)
     await screen.findByRole('heading', { name: 'Brasília' })
     await userEvent.click(screen.getByRole('button', { name: 'Rejeitar despesa' }))
@@ -45,7 +48,8 @@ describe('revisão da viagem pelo gestor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar rejeição' }))
     expect(await screen.findByText('Decisão registrada com sucesso.')).toBeInTheDocument()
     expect(decideExpense).toHaveBeenCalledWith('expense-1', 'reject', 'Fora da política')
-    expect(screen.getByText(/Despesa rejeitada/)).toBeInTheDocument()
+    expect(await screen.findByText(/Despesa rejeitada/)).toBeInTheDocument()
+    expect(approvalService.getTripReview).toHaveBeenCalledTimes(2)
   })
 
   it('mantém o estado quando a decisão falha e permite tentar novamente', async () => {

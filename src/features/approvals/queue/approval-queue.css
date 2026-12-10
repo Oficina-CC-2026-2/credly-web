@@ -21,6 +21,17 @@
   line-height: 1.4;
 }
 
+.approval-queue__note {
+  margin: 0 0 var(--space-4);
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.approval-queue__risk {
+  margin-top: 8px;
+}
+
 .approval-queue__row--selected {
   background: #f3f4ff;
 }
@@ -91,6 +102,11 @@
 
 .approval-queue__result-list small {
   color: var(--text-secondary);
+}
+
+.approval-queue__result-list .text-link {
+  justify-self: start;
+  margin-top: 4px;
 }
 
 @media (max-width: 640px) {

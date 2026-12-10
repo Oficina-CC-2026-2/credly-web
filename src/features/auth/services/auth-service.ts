@@ -1,13 +1,13 @@
 import type { AuthService, AuthUser, BackendRole, LoginCredentials } from '../types/auth'
 import { isBackendRole } from '../access-control'
 import { ApiError, ApiUnavailableError } from './auth-errors'
-import { ApiClient } from './api-client'
-import { DEMO_ACCESS_TOKEN, DEMO_REFRESH_TOKEN, isDemoMode, isDemoSession } from './demo-mode'
+import { ApiClient, BROWSER_REFRESH_PATH } from './api-client'
+import { DEMO_ACCESS_TOKEN, isDemoMode, isDemoSession } from './demo-mode'
 import { tokenStore } from './token-store'
 
+// O refresh token não vem no corpo: o servidor o grava num cookie httpOnly (`/auth/browser/login`).
 type LoginResponse = {
   access_token: string
-  refresh_token: string
   token_type: string
   expires_in: number
 }
@@ -51,7 +51,6 @@ function currentDemoUser(): AuthUser {
   }
   tokenStore.set({
     accessToken: DEMO_ACCESS_TOKEN,
-    refreshToken: DEMO_REFRESH_TOKEN,
     demoUser: JSON.stringify(defaultDemoUser),
   })
   return defaultDemoUser
@@ -63,20 +62,18 @@ export class HttpAuthService implements AuthService {
   async login(_profile: Parameters<AuthService['login']>[0], credentials: LoginCredentials) {
     tokenStore.clear()
     try {
-      const tokens = await this.api.request<LoginResponse>('/auth/login', {
+      const tokens = await this.api.request<LoginResponse>('/auth/browser/login', {
         method: 'POST',
         body: JSON.stringify({
           email: credentials.email.trim().toLowerCase(),
           password: credentials.password,
           ...(credentials.tenantCnpj ? { tenant_cnpj: credentials.tenantCnpj } : {}),
+          // Cookie persistente (validade do refresh token) só com "Manter-me conectado".
+          remember_me: Boolean(credentials.rememberMe),
         }),
         retryAfterRefresh: false,
       })
-      tokenStore.set({
-        accessToken: tokens.access_token,
-        refreshToken: tokens.refresh_token,
-        rememberMe: credentials.rememberMe,
-      })
+      tokenStore.set({ accessToken: tokens.access_token })
       try {
         return { user: await this.getCurrentUser() }
       } catch (error) {
@@ -135,7 +132,6 @@ export class HttpAuthService implements AuthService {
       }
       tokenStore.set({
         accessToken: DEMO_ACCESS_TOKEN,
-        refreshToken: DEMO_REFRESH_TOKEN,
         demoUser: JSON.stringify(fallbackUser),
       })
       return { user: fallbackUser }
@@ -161,12 +157,15 @@ export class HttpAuthService implements AuthService {
   }
 
   async logout(): Promise<void> {
-    const refreshToken = tokenStore.getRefreshToken()
+    // O servidor revoga a sessão pelo cookie de refresh, que só o navegador envia; o token CSRF
+    // é lido antes de encerrar a sessão local.
+    const hadServerSession = tokenStore.hasSession() && tokenStore.getDemoUser() === null
+    const csrfToken = tokenStore.getCsrfToken()
     tokenStore.clear()
-    if (!refreshToken || refreshToken === DEMO_REFRESH_TOKEN) return
-    await this.api.request<void>('/auth/logout', {
-      method: 'POST',
-      body: JSON.stringify({ refresh_token: refreshToken }),
+    if (!hadServerSession) return
+    await this.api.request<void>(BROWSER_REFRESH_PATH, {
+      method: 'DELETE',
+      headers: csrfToken ? { 'X-CSRF-Token': csrfToken } : undefined,
       retryAfterRefresh: false,
     })
   }

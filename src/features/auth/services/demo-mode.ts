@@ -1,7 +1,6 @@
 import { tokenStore } from './token-store'
 
 export const DEMO_ACCESS_TOKEN = 'demo-access-token'
-export const DEMO_REFRESH_TOKEN = 'demo-refresh-token'
 
 // Modo demonstração: dados fictícios no lugar da API. Desligado por padrão;
 // só VITE_DEMO_MODE=true liga. Com ele desligado, nenhum serviço devolve dado

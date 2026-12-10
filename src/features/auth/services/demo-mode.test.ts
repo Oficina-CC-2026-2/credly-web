@@ -68,7 +68,7 @@ describe('VITE_DEMO_MODE desligado (padrão)', () => {
   })
 
   it('token de demonstração residual não vira sessão de demonstração', () => {
-    tokenStore.set({ accessToken: 'demo-access-token', refreshToken: 'demo-refresh-token', demoUser: '{}' })
+    tokenStore.set({ accessToken: 'demo-access-token', demoUser: '{}' })
     expect(isDemoSession()).toBe(false)
   })
 
@@ -144,6 +144,6 @@ describe('VITE_DEMO_MODE=true', () => {
     const service = new HttpAuthService(new ApiClient('/api', vi.fn().mockRejectedValue(new TypeError('offline')) as typeof fetch))
     await service.login('adminFinance', { email: 'admin@empresaa.com', password: '123456' })
 
-    expect(localStorage.getItem('credly:auth:refresh:v1')).toBeNull()
+    expect(localStorage.length + sessionStorage.length).toBe(0)
   })
 })

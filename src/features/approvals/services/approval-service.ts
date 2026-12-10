@@ -6,6 +6,7 @@ import {
   teamMemberFromDto,
   tripDetailFromDto,
   tripFromDto,
+  tripRiskFromDto,
   type ExpenseDecisionResultDto,
   type OcrResultDto,
   type TeamMember,
@@ -15,7 +16,9 @@ import {
   type TripDetailDto,
   type TripDto,
   type TripListDto,
+  type TripAntifraudSummaryDto,
   type TripReviewDto,
+  type TripRisk,
 } from '../types'
 import { demoExpenseOcr, demoReceiptUrl, demoTripDetail, demoTripReview } from './approval-demo-data'
 
@@ -27,6 +30,9 @@ export interface ApprovalService {
   // limitada às mais recentes, com o período opcional aplicado às datas de início.
   listTrips(period?: BoardPeriod): Promise<Trip[]>
   getTripDetail(tripId: string): Promise<TripDetail>
+  // Resumo de risco (antifraude) por viagem aguardando aprovação, de GET /approvals/trips: o
+  // quadro (GET /trips) não o traz. Só admin; viagens sem sinais não precisam constar.
+  listRiskSummaries(): Promise<ReadonlyMap<string, TripRisk>>
   listTeamMembers(): Promise<TeamMember[]>
   approveTrip(tripId: string): Promise<Trip>
   rejectTrip(tripId: string, reason: string): Promise<Trip>
@@ -37,12 +43,25 @@ export interface ApprovalService {
 }
 
 // O que o quadro Kanban consome; as telas recebem só a parte de que precisam.
+// Os indicadores de risco são opcionais: o quadro funciona sem eles.
 export type ApprovalBoardService = Pick<
   ApprovalService,
   'listTrips' | 'getTripDetail' | 'listTeamMembers' | 'approveTrip' | 'rejectTrip' | 'readReceiptUrl'
->
+> & Partial<Pick<ApprovalService, 'listRiskSummaries'>>
 
 type ApprovalApi = Pick<ApiClient, 'request'>
+
+// GET /approvals/trips: o máximo de page_size da API, até RISK_SUMMARY_MAX_PAGES páginas (as 300 viagens
+// mais antigas da fila, que é a ordem em que o gestor as decide).
+export const RISK_SUMMARY_PAGE_SIZE = 100
+export const RISK_SUMMARY_MAX_PAGES = 3
+
+type PendingRiskListDto = {
+  items: { id: string; antifraud?: TripAntifraudSummaryDto | null }[]
+  page: number
+  page_size: number
+  total: number
+}
 
 const tripPath = (tripId: string) => `/trips/${encodeURIComponent(tripId)}`
 
@@ -115,6 +134,25 @@ export class HttpApprovalService implements ApprovalService {
       return tripDetailFromDto(await this.api.request<TripDetailDto>(tripPath(tripId), { authenticated: true }))
     } catch (error) {
       return demoFallback(error, demo)
+    }
+  }
+
+  async listRiskSummaries(): Promise<ReadonlyMap<string, TripRisk>> {
+    const summaries = new Map<string, TripRisk>()
+    if (isDemoSession()) return summaries
+    try {
+      for (let page = 1; page <= RISK_SUMMARY_MAX_PAGES; page += 1) {
+        const params = new URLSearchParams({ page: String(page), page_size: String(RISK_SUMMARY_PAGE_SIZE) })
+        const response = await this.api.request<PendingRiskListDto>(`/approvals/trips?${params}`, { authenticated: true })
+        for (const item of response.items) {
+          const risk = tripRiskFromDto(item.antifraud)
+          if (risk) summaries.set(item.id, risk)
+        }
+        if (response.items.length === 0 || page * response.page_size >= response.total) break
+      }
+      return summaries
+    } catch (error) {
+      return demoFallback(error, () => new Map<string, TripRisk>())
     }
   }
 

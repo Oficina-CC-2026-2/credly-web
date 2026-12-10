@@ -114,12 +114,41 @@ describe('fluxo de autenticação', () => {
     expect(screen.getByLabelText('E-mail corporativo')).toHaveFocus()
   })
 
+  it('avisa o tempo de espera quando o login é bloqueado por excesso de tentativas (429)', async () => {
+    vi.spyOn(authService, 'login').mockRejectedValueOnce(
+      new ApiError('Muitas tentativas. Aguarde 2 minutos e tente novamente.', 429, 90),
+    )
+    const user = userEvent.setup()
+    renderAt()
+
+    await user.type(screen.getByLabelText('E-mail corporativo'), 'pessoa@empresa.com.br')
+    await user.type(screen.getByLabelText('Senha'), 'senha-incorreta')
+    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Acesso bloqueado temporariamente por excesso de tentativas')
+    expect(alert).toHaveTextContent('Aguarde 2 minutos')
+    expect(alert).toHaveTextContent('Esqueci minha senha')
+  })
+
+  it('no bloqueio sem Retry-After pede alguns minutos, sem inventar um número', async () => {
+    vi.spyOn(authService, 'login').mockRejectedValueOnce(new ApiError('Muitas tentativas.', 429))
+    const user = userEvent.setup()
+    renderAt()
+
+    await user.type(screen.getByLabelText('E-mail corporativo'), 'pessoa@empresa.com.br')
+    await user.type(screen.getByLabelText('Senha'), 'senha-incorreta')
+    await user.click(screen.getByRole('button', { name: 'Entrar' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Aguarde alguns minutos')
+  })
+
   it.each([false, true])('envia rememberMe=%s ao entrar e explica quanto tempo a sessão dura', async (rememberMe) => {
     const login = vi.spyOn(authService, 'login').mockRejectedValueOnce(new InvalidCredentialsError())
     const user = userEvent.setup()
     renderAt()
 
-    expect(screen.getByRole('status')).toHaveTextContent('somente enquanto esta aba estiver aberta')
+    expect(screen.getByRole('status')).toHaveTextContent('somente até você fechar o navegador')
     if (rememberMe) {
       await user.click(screen.getByRole('checkbox', { name: 'Manter-me conectado' }))
       expect(screen.getByRole('status')).toHaveTextContent('mantida neste navegador')
@@ -369,7 +398,7 @@ describe('fluxo de autenticação', () => {
 
   it('retorna ao login quando a sessão é invalidada durante o uso', async () => {
     vi.spyOn(authService, 'login').mockImplementationOnce(async () => {
-      tokenStore.set({ accessToken: 'access', refreshToken: 'refresh' })
+      tokenStore.set({ accessToken: 'access' })
       return {
         user: {
           id: 'user-1',
@@ -406,7 +435,7 @@ describe('fluxo de autenticação', () => {
     }
 
     async function openProtectedPage() {
-      tokenStore.set({ accessToken: 'access', refreshToken: 'refresh' })
+      tokenStore.set({ accessToken: 'access' })
       vi.spyOn(authService, 'getCurrentUser').mockResolvedValue(collaborator)
       renderAt('/app/colaborador')
       expect(await screen.findByRole('heading', { name: 'Olá, Pessoa Colaboradora' })).toBeInTheDocument()
@@ -432,8 +461,8 @@ describe('fluxo de autenticação', () => {
     })
   })
 
-  it('mantém a sessão salva e oferece nova tentativa quando a restauração falha por rede', async () => {
-    tokenStore.set({ accessToken: 'access', refreshToken: 'persistido', rememberMe: true })
+  it('mantém a sessão e oferece nova tentativa quando a restauração falha por rede', async () => {
+    tokenStore.set({ accessToken: 'access' })
     const getCurrentUser = vi.spyOn(authService, 'getCurrentUser')
       .mockRejectedValueOnce(new ApiUnavailableError())
       .mockResolvedValueOnce({
@@ -449,7 +478,7 @@ describe('fluxo de autenticação', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sem conexão' })).toBeInTheDocument()
     expect(tokenStore.hasSession()).toBe(true)
-    expect(localStorage.getItem('credly:auth:refresh:v1')).toBe('persistido')
+    expect(localStorage.length + sessionStorage.length).toBe(0)
 
     await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
 
@@ -457,8 +486,8 @@ describe('fluxo de autenticação', () => {
     expect(getCurrentUser).toHaveBeenCalledTimes(2)
   })
 
-  it('apaga a sessão salva quando o servidor recusa a restauração de forma definitiva', async () => {
-    tokenStore.set({ accessToken: 'access', refreshToken: 'vencido' })
+  it('encerra a sessão quando o servidor recusa a restauração de forma definitiva', async () => {
+    tokenStore.set({ accessToken: 'access' })
     vi.spyOn(authService, 'getCurrentUser').mockRejectedValueOnce(new InvalidCredentialsError())
     renderAt('/app/colaborador')
 

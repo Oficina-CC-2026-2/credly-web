@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
+import { todayIsoDate } from '../../../lib/datetime'
 import { categoryService as defaultCategoryService, type CategoryService } from '../../onboarding/categories/category-service'
 import type { ExpenseCategory } from '../../onboarding/categories/types'
 import { AppPageLayout } from '../../sprint3/components/AppPageLayout'
@@ -30,7 +31,7 @@ function SimulationDetails({ result }: { result: PolicySimulationResult }) {
     </>
   )
 }
-const initial = (): PolicySimulationInput => ({ policyId: '', categoryId: '', amount: '', expenseDate: new Date().toISOString().slice(0, 10), hasReceipt: false, description: '' })
+const initial = (): PolicySimulationInput => ({ policyId: '', categoryId: '', amount: '', expenseDate: todayIsoDate(), hasReceipt: false, description: '' })
 
 export function PolicySimulatorPage({ service = policyService, categories: categoryAdapter = defaultCategoryService, simulator = policySimulationService }: Props) {
   const [policies, setPolicies] = useState<ReimbursementPolicy[]>([])

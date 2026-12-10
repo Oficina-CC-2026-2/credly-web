@@ -11,6 +11,7 @@ import {
   ApiError,
   ApiUnavailableError,
   InvalidCredentialsError,
+  loginBlockedMessage,
   SESSION_EXPIRED_MESSAGE,
 } from '../services/auth-errors'
 import { roleHomePath, SESSION_EXPIRED_REASON } from '../role-routing'
@@ -74,6 +75,7 @@ export function LoginForm({ profile }: LoginFormProps) {
       navigate(roleHomePath(user.role), { replace: true })
     } catch (error) {
       if (error instanceof InvalidCredentialsError) setFeedback(error.message)
+      else if (error instanceof ApiError && error.status === 429) setFeedback(loginBlockedMessage(error.retryAfter))
       else if (error instanceof ApiError || error instanceof ApiUnavailableError) setFeedback(error.message)
       else setFeedback('Não foi possível entrar agora. Tente novamente.')
       emailRef.current?.focus()
@@ -168,7 +170,7 @@ export function LoginForm({ profile }: LoginFormProps) {
       <p className="session-note" role="status">
         {rememberMe
           ? 'A sessão será mantida neste navegador por até 7 dias. Marque só em um computador seu.'
-          : 'A sessão será mantida somente enquanto esta aba estiver aberta.'}
+          : 'A sessão será mantida somente até você fechar o navegador.'}
       </p>
 
       <FeedbackMessage tone="error">{feedback}</FeedbackMessage>

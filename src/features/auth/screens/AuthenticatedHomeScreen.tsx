@@ -11,17 +11,25 @@ const moduleLinks = {
   admin: [
     { to: '/app/admin/dashboard', label: 'Dashboard do Gestor', description: 'Gastos por categoria, evolução mensal e previsão dos próximos meses.' },
     { to: '/app/admin/aprovacoes', label: 'Aprovação de viagens', description: 'Revise despesas, comprovantes e alertas antes de decidir.' },
-    { to: '/app/admin/aprovacoes/fila', label: 'Fila de aprovação', description: 'Aprove várias viagens conformes de uma vez e veja as ignoradas.' },
+    { to: '/app/admin/aprovacoes/fila', label: 'Fila de aprovação', description: 'Aprove de uma vez as viagens aptas ao lote e veja as ignoradas, com o motivo.' },
+    { to: '/app/admin/pagamentos', label: 'Pagamentos', description: 'Veja a situação de pagamento das viagens aprovadas (somente leitura).' },
+    { to: '/app/admin/lotes', label: 'Lotes de pagamento', description: 'Consulte os lotes e o histórico de pagamentos.' },
+    { to: '/app/admin/exportacao', label: 'Exportação contábil', description: 'Baixe as despesas aprovadas por período em CSV ou JSON.' },
     { to: '/app/admin/usuarios', label: 'Usuários', description: 'Convide, edite, desative e anonimize usuários; importe por CSV.' },
     { to: '/app/admin/empresa', label: 'Configurações da empresa', description: 'Consulte os dados da empresa e atualize o nome.' },
     { to: '/app/admin/policies', label: 'Regras por categoria', description: 'Defina limites e comprovante obrigatório para cada categoria.' },
     { to: '/app/admin/policies/gestao', label: 'Gestão de políticas', description: 'Crie versões, consulte a vigente e acompanhe a auditoria.' },
     { to: '/app/admin/onboarding', label: 'Assistente de onboarding', description: 'Prepare a empresa em quatro etapas, com o progresso salvo.' },
     { to: '/app/admin/policies/simulador', label: 'Simulador de política', description: 'Teste uma despesa hipotética contra a política, sem registrar nada.' },
+    { to: '/app/privacidade', label: 'Meus dados (LGPD)', description: 'Baixe uma cópia dos seus dados pessoais.' },
   ],
   financeiro: [
     { to: '/app/financeiro/dashboard', label: 'Dashboard do Gestor', description: 'Gastos por categoria, evolução mensal e previsão dos próximos meses.' },
     { to: '/app/financeiro/viagens', label: 'Viagens da empresa', description: 'Consulte as viagens do tenant e a decisão de cada uma.' },
+    { to: '/app/financeiro/pagamentos', label: 'Pagamentos', description: 'Monte um lote com as viagens aprovadas e acompanhe a situação de cada uma.' },
+    { to: '/app/financeiro/lotes', label: 'Lotes de pagamento', description: 'Marque o lote como pago ou falho e consulte o histórico.' },
+    { to: '/app/financeiro/exportacao', label: 'Exportação contábil', description: 'Baixe as despesas aprovadas por período em CSV ou JSON.' },
+    { to: '/app/privacidade', label: 'Meus dados (LGPD)', description: 'Baixe uma cópia dos seus dados pessoais.' },
   ],
   super_admin: [
     { to: '/app/super-admin/dashboard', label: 'Dashboard da plataforma', description: 'Empresas ativas, viagens por mês e falhas de OCR' },
@@ -85,7 +93,7 @@ export function AuthenticatedHomeScreen() {
             </div>
           </div>
 
-          {authenticatedRole === 'admin' ? <nav className="session-primary-actions" aria-label="Ações principais do gestor"><Link to="/app/admin/aprovacoes">Revisar aprovações →</Link><Link to="/app/admin/aprovacoes/fila">Aprovar em lote →</Link><Link to="/app/admin/dashboard">Consultar gastos do time →</Link></nav> : authenticatedRole === 'financeiro' ? <nav className="session-primary-actions" aria-label="Ações principais do financeiro"><Link to="/app/financeiro/dashboard">Consultar gastos do time →</Link><Link to="/app/financeiro/viagens">Ver viagens da empresa →</Link></nav> : authenticatedRole === 'colaborador' ? <nav className="session-primary-actions" aria-label="Ações principais do colaborador"><Link to="/app/notificacoes">Ver notificações →</Link></nav> : null}
+          {authenticatedRole === 'admin' ? <nav className="session-primary-actions" aria-label="Ações principais do gestor"><Link to="/app/admin/aprovacoes">Revisar aprovações →</Link><Link to="/app/admin/aprovacoes/fila">Aprovar em lote →</Link><Link to="/app/admin/dashboard">Consultar gastos do time →</Link><Link to="/app/admin/pagamentos">Ver pagamentos →</Link></nav> : authenticatedRole === 'financeiro' ? <nav className="session-primary-actions" aria-label="Ações principais do financeiro"><Link to="/app/financeiro/dashboard">Consultar gastos do time →</Link><Link to="/app/financeiro/viagens">Ver viagens da empresa →</Link><Link to="/app/financeiro/pagamentos">Pagar viagens aprovadas →</Link></nav> : authenticatedRole === 'colaborador' ? <nav className="session-primary-actions" aria-label="Ações principais do colaborador"><Link to="/app/notificacoes">Ver notificações →</Link><Link to="/app/privacidade">Baixar meus dados →</Link></nav> : null}
 
           <dl className="session-identity">
             <div>

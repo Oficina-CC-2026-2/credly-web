@@ -26,6 +26,10 @@ import { TenantAdminPage } from './features/tenants/admin/TenantAdminPage'
 import { PolicyAdminPage } from './features/policies/admin/PolicyAdminPage'
 import { TripsOverviewPage } from './features/trips/screens/TripsOverviewPage'
 import { ManagerDashboardPage } from './features/analytics/screens/ManagerDashboardPage'
+import { AccountingExportPage } from './features/payments/screens/AccountingExportPage'
+import { PaymentBatchesPage } from './features/payments/screens/PaymentBatchesPage'
+import { PaymentsQueuePage } from './features/payments/screens/PaymentsQueuePage'
+import { PrivacyPage } from './features/privacy/screens/PrivacyPage'
 
 import { SuperAdminDashboardPage } from './features/super-admin/SuperAdminDashboardPage'
 
@@ -75,6 +79,15 @@ export function App() {
       <Route path="/app/financeiro" element={<ProtectedRoute roles={['financeiro']}><AuthenticatedHomeScreen /></ProtectedRoute>} />
       <Route path="/app/financeiro/dashboard" element={<ProtectedRoute roles={['admin', 'financeiro']}><ManagerDashboardPage /></ProtectedRoute>} />
       <Route path="/app/financeiro/viagens" element={<ProtectedRoute roles={['admin', 'financeiro']}><TripsOverviewPage /></ProtectedRoute>} />
+      {/* Pagamento e exportação contábil: o financeiro opera, o admin só acompanha (a tela se adapta). */}
+      <Route path="/app/financeiro/pagamentos" element={<ProtectedRoute roles={['admin', 'financeiro']}><PaymentsQueuePage /></ProtectedRoute>} />
+      <Route path="/app/financeiro/lotes" element={<ProtectedRoute roles={['admin', 'financeiro']}><PaymentBatchesPage /></ProtectedRoute>} />
+      <Route path="/app/financeiro/exportacao" element={<ProtectedRoute roles={['admin', 'financeiro']}><AccountingExportPage /></ProtectedRoute>} />
+      <Route path="/app/admin/pagamentos" element={<ProtectedRoute roles={['admin', 'financeiro']}><PaymentsQueuePage /></ProtectedRoute>} />
+      <Route path="/app/admin/lotes" element={<ProtectedRoute roles={['admin', 'financeiro']}><PaymentBatchesPage /></ProtectedRoute>} />
+      <Route path="/app/admin/exportacao" element={<ProtectedRoute roles={['admin', 'financeiro']}><AccountingExportPage /></ProtectedRoute>} />
+      {/* Dados pessoais do próprio usuário (LGPD). O super admin não tem empresa, então a API recusa. */}
+      <Route path="/app/privacidade" element={<ProtectedRoute roles={['admin', 'financeiro', 'colaborador']}><PrivacyPage /></ProtectedRoute>} />
       <Route path="/app/super-admin" element={<ProtectedRoute roles={['super_admin']}><AuthenticatedHomeScreen /></ProtectedRoute>} />
       <Route path="/app/super-admin/dashboard" element={<ProtectedRoute roles={['super_admin']}><SuperAdminDashboardPage /></ProtectedRoute>} />
       <Route path="/app/super-admin/tenants" element={<ProtectedRoute roles={['super_admin']}><TenantStatusPage /></ProtectedRoute>} />

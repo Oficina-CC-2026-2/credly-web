@@ -37,9 +37,31 @@ export type TripCloseSummary = ApiTripClosed['summary']
 
 export type TripCloseResult = Pick<ApiTripClosed, 'id' | 'origin_city' | 'start_date' | 'end_date' | 'status' | 'summary'>
 
+export type TripCreateInput = {
+  origin_city: string
+  start_date: string
+  /** UUID estável da tentativa de abrir esta viagem (a fila offline o mantém entre reenvios). */
+  idempotencyKey?: string
+}
+
+/**
+ * `POST /trips` aceita `idempotency_key` (UUID): a repetição com a mesma chave e os mesmos dados
+ * responde 200 com a mesma viagem, então o reenvio da fila offline não duplica a viagem quando a
+ * resposta da primeira tentativa se perdeu. A constante e o tipo abaixo quebram o typecheck se o
+ * campo sair do contrato gerado.
+ */
+const TRIP_IDEMPOTENCY_KEY_IN_CONTRACT = true as const
+type TripCreateAcceptsKey = 'idempotency_key' extends keyof ApiTripCreate ? true : false
+export const tripIdempotencyWired: TripCreateAcceptsKey = TRIP_IDEMPOTENCY_KEY_IN_CONTRACT
+
+function withTripIdempotencyKey(body: ApiTripCreate, key: string | undefined): ApiTripCreate {
+  if (!TRIP_IDEMPOTENCY_KEY_IN_CONTRACT || !key) return body
+  return { ...body, idempotency_key: key }
+}
+
 export interface TripService {
   list(): Promise<TripSummary[]>
-  create(input: { origin_city: string; start_date: string }): Promise<TripSummary>
+  create(input: TripCreateInput): Promise<TripSummary>
   get(tripId: string): Promise<TripDetail>
   close(tripId: string, endDate?: string): Promise<TripCloseResult>
   /** POST /trips/{id}/reopen: só o dono reabre uma viagem rejeitada (409 nos demais status). */
@@ -70,12 +92,12 @@ export class HttpTripService implements TripService {
     return trips.sort((a, b) => Number(b.status === 'aberta') - Number(a.status === 'aberta') || b.start_date.localeCompare(a.start_date))
   }
 
-  async create(input: { origin_city: string; start_date: string }): Promise<TripSummary> {
+  async create(input: TripCreateInput): Promise<TripSummary> {
     const trimmedCity = input.origin_city.trim()
     if (!trimmedCity) throw new Error('Informe a cidade de origem da viagem.')
     if (!input.start_date) throw new Error('Informe a data de início da viagem.')
 
-    const body: ApiTripCreate = { origin_city: trimmedCity, start_date: input.start_date }
+    const body = withTripIdempotencyKey({ origin_city: trimmedCity, start_date: input.start_date }, input.idempotencyKey)
     const trip = await this.api.request<ApiTrip>('/trips', {
       method: 'POST',
       authenticated: true,

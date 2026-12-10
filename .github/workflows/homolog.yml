@@ -2,6 +2,10 @@ name: Homologação (S6-07)
 
 # Manual: Actions > "Homologação (S6-07)" > Run workflow.
 # Guia: docs/homologacao-web.md (e docs/homologacao.md no credly-server).
+#
+# Portão: nada é publicado nem implantado antes de lint, typecheck, build e testes passarem
+# (web.yml para o painel, mobile.yml para o APK). A imagem do painel só tem tag imutável
+# (sha-<commit>) e o deploy usa o digest dela, não uma tag que se move.
 on:
   workflow_dispatch:
     inputs:
@@ -26,9 +30,17 @@ env:
   IMAGE: ghcr.io/oficina-cc-2026-2/credly-web
 
 jobs:
+  verificar-web:
+    if: ${{ inputs.painel }}
+    uses: ./.github/workflows/web.yml
+
   painel:
+    needs: verificar-web
     if: ${{ inputs.painel }}
     runs-on: ubuntu-latest
+    outputs:
+      # Referência por digest: aponta sempre para esta build, mesmo que alguém reaproveite a tag.
+      image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -38,12 +50,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v6
+        id: build
         with:
           context: .
           push: true
-          tags: |
-            ${{ env.IMAGE }}:homolog
-            ${{ env.IMAGE }}:sha-${{ github.sha }}
+          # Só tag imutável (uma por commit). Sem :homolog, que se move a cada execução e
+          # não diz o que está no ar nem permite voltar a uma versão anterior.
+          tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
           cache-from: type=gha,scope=painel
           cache-to: type=gha,mode=max,scope=painel
 
@@ -63,32 +76,75 @@ jobs:
           printf '%s\n' "${{ secrets.HOMOLOG_SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_deploy ~/.ssh/known_hosts
       - name: Atualizar o painel
+        env:
+          PAINEL_IMAGE: ${{ needs.painel.outputs.image }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # O Compose e o .env.homolog já estão no servidor (deploy do credly-server).
-          echo "${{ secrets.GITHUB_TOKEN }}" | ssh -i ~/.ssh/id_deploy "$SSH_TARGET" \
-            "docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
-          ssh -i ~/.ssh/id_deploy "$SSH_TARGET" "cd '$DEPLOY_PATH' && \
-            docker compose -f docker-compose.homolog.yml --env-file .env.homolog pull painel && \
-            docker compose -f docker-compose.homolog.yml --env-file .env.homolog up -d --no-build --no-deps painel; \
-            status=\$?; docker logout ghcr.io; exit \$status"
+          printf '%s\n' "$GHCR_TOKEN" | ssh -i ~/.ssh/id_deploy "$SSH_TARGET" \
+            "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+          ssh -i ~/.ssh/id_deploy "$SSH_TARGET" bash -s -- "'$DEPLOY_PATH'" "'$PAINEL_IMAGE'" <<'REMOTO'
+          set -u
+          cd "$1"
+          # O Compose lê CREDLY_WEB_IMAGE do ambiente antes do .env.homolog: sobe o digest recebido.
+          export CREDLY_WEB_IMAGE="$2"
+          compose() { docker compose -f docker-compose.homolog.yml --env-file .env.homolog "$@"; }
+          status=0
+          compose pull painel && compose up -d --no-build --no-deps painel || status=$?
+          if [ "$status" -eq 0 ]; then
+            # Grava o digest no .env.homolog para que um "compose up" do stack inteiro não volte o
+            # painel a uma imagem antiga. Falhar em gravar não desfaz o deploy; só avisa.
+            if grep -q '^CREDLY_WEB_IMAGE=' .env.homolog; then
+              sed -i "s|^CREDLY_WEB_IMAGE=.*|CREDLY_WEB_IMAGE=$2|" .env.homolog
+            else
+              printf 'CREDLY_WEB_IMAGE=%s\n' "$2" >> .env.homolog
+            fi || echo "aviso: não consegui gravar CREDLY_WEB_IMAGE em .env.homolog" >&2
+          fi
+          docker logout ghcr.io
+          exit "$status"
+          REMOTO
+
+  verificar-mobile:
+    if: ${{ inputs.apk }}
+    uses: ./.github/workflows/mobile.yml
 
   apk:
+    needs: verificar-mobile
     if: ${{ inputs.apk }}
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: mobile
+    # Os secrets de assinatura NÃO ficam aqui: no `env` do job eles chegariam também ao
+    # `npm ci`, e scripts de instalação de dependências leriam a keystore. Cada secret entra
+    # só no passo que o usa.
     env:
       APP_VARIANT: homolog
       EXPO_PUBLIC_API_BASE_URL: https://${{ vars.HOMOLOG_DOMAIN }}/api
       NODE_ENV: production
     steps:
+      - uses: actions/checkout@v4
       - name: Exigir HOMOLOG_DOMAIN
         if: ${{ vars.HOMOLOG_DOMAIN == '' }}
         run: |
           echo "::error::Defina a variável de repositório HOMOLOG_DOMAIN (ex.: homolog.<dominio>)."
           exit 1
-      - uses: actions/checkout@v4
+      - name: Exigir secrets da assinatura Android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Cadastre o secret $name para assinar o APK de homologação."
+              missing=1
+            fi
+          done
+          exit "$missing"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -100,10 +156,24 @@ jobs:
           java-version: '17'
       - run: npm ci
       - run: npx expo prebuild --platform android --no-install --clean
-      # Release assinado com a chave de debug do template Expo: instalável por
-      # APK, não serve para a Play Store.
+      - name: Preparar keystore de release
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/credly-release.jks"; then
+            echo "::error::O secret ANDROID_KEYSTORE_BASE64 não é um base64 válido (gere com: base64 -w0 credly-release.jks)."
+            exit 1
+          fi
+          chmod 600 "$RUNNER_TEMP/credly-release.jks"
+          node scripts/configure-android-signing.mjs
+      # Release assinado com a keystore dos secrets: instalável por APK e atualizável.
       - run: ./gradlew assembleRelease --no-daemon
         working-directory: mobile/android
+        env:
+          ORG_GRADLE_PROJECT_CREDLY_UPLOAD_STORE_FILE: ${{ runner.temp }}/credly-release.jks
+          ORG_GRADLE_PROJECT_CREDLY_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_CREDLY_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_CREDLY_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: credly-homolog-${{ github.sha }}

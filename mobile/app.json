@@ -18,6 +18,7 @@
     "plugins": [
       "expo-secure-store",
       "expo-status-bar",
+      "@react-native-community/datetimepicker",
       [
         "expo-image-picker",
         {

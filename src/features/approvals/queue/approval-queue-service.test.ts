@@ -19,8 +19,13 @@ const queueBody = {
   items: [
     { ...tripDto('trip-1', 'aguardando_aprovacao'), expense_count: 3, total: '320.50', compliant: true, noncompliance_reason: null },
     { ...tripDto('trip-2', 'aguardando_aprovacao'), expense_count: 1, total: '900.00', compliant: false, noncompliance_reason: 'Hospedagem acima do limite' },
+    {
+      ...tripDto('trip-3', 'aguardando_aprovacao'), expense_count: 1, total: '1500.00', compliant: false,
+      noncompliance_reason: 'Há despesa com correção manual do colaborador',
+      antifraud: { requires_approver_review: true, expenses_to_review: 1, corrected_expenses: 1, risk_alert_count: 2 },
+    },
   ],
-  page: 1, page_size: 20, total: 2,
+  page: 1, page_size: 20, total: 3,
 }
 
 describe('HttpApprovalQueueService', () => {
@@ -30,9 +35,22 @@ describe('HttpApprovalQueueService', () => {
     const page = await service.listQueue()
 
     expect(String(fetcher.mock.calls[0]?.[0])).toBe('/api/approvals/trips?page=1&page_size=20')
-    expect(page.total).toBe(2)
+    expect(page.total).toBe(3)
     expect(page.items[0]).toMatchObject({ id: 'trip-1', expenseCount: 3, total: '320.50', compliant: true, noncomplianceReason: null })
     expect(page.items[1]).toMatchObject({ compliant: false, noncomplianceReason: 'Hospedagem acima do limite' })
+  })
+
+  it('mapeia o resumo antifraude de cada viagem; sem o campo (servidor antigo) o risco é nulo', async () => {
+    const { service } = serviceWith(() => jsonResponse(queueBody))
+
+    const page = await service.listQueue()
+
+    expect(page.items[0]?.risk).toBeNull()
+    expect(page.items[2]).toMatchObject({
+      compliant: false,
+      noncomplianceReason: 'Há despesa com correção manual do colaborador',
+      risk: { requiresReview: true, expensesToReview: 1, correctedExpenses: 1, alertCount: 2 },
+    })
   })
 
   it('envia compliant_only e a paginação pedida', async () => {

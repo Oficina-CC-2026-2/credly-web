@@ -34,7 +34,7 @@ Fora da pasta da feature, só três registros, como nas telas da Sprint 3: a rot
 | `POST /trips/{trip_id}/approve` | — | `TripResponse` | Aprovar |
 | `POST /trips/{trip_id}/reject` | `{ reason }` (1 a 500 caracteres) | `TripResponse` | Rejeitar |
 
-As chamadas usam o `ApiClient` com `authenticated: true`, que já renova o access token em `POST /auth/refresh` quando recebe 401.
+As chamadas usam o `ApiClient` com `authenticated: true`, que já renova o access token em `POST /auth/browser/refresh` (refresh por cookie `httpOnly`) quando recebe 401.
 
 ## Colunas
 

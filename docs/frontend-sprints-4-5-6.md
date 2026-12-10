@@ -104,10 +104,12 @@ A auditoria WCAG 2.1 AA dessas três telas no Chrome (axe-core em 1280, 640 e
 - "Atualizar" no Kanban e "Atualizar dados" no dashboard usam `aria-disabled`
   durante a recarga, então o foco não se perde.
 
-O Web mantém access/refresh tokens em memória, conforme a correção já disponível
-no PR Web #6. Tokens persistidos por versões antigas são removidos. Recarregar
-a página exige novo login; persistência segura por cookie depende do backend.
-O app mantém o armazenamento seguro já existente.
+O Web mantém o access token em memória e o refresh token num cookie `httpOnly`
+gravado pelo servidor (`/auth/browser/*`), fora do alcance do JavaScript. Tokens
+persistidos por versões antigas em `localStorage` e `sessionStorage` são removidos.
+Recarregar a página renova a sessão pelo cookie. O app mantém o armazenamento
+seguro já existente e, desde a rotação do refresh token, grava o par novo a cada
+renovação.
 
 Financeiro, PIX, integrações bancárias e folha continuam na fase 2. Notificações
 in-app, previsão, anonimização e dashboard global não foram declarados entregues

@@ -96,6 +96,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/browser/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["browser_login_auth_browser_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/browser/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["browser_refresh_auth_browser_refresh_post"];
+        delete: operations["browser_logout_auth_browser_refresh_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/me": {
         parameters: {
             query?: never;
@@ -416,6 +448,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/privacy/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export_my_data_privacy_me_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/privacy/users/{user_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export_user_data_privacy_users__user_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tenants/me": {
         parameters: {
             query?: never;
@@ -570,6 +634,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["create_receipt_read_url_uploads_receipts_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/uploads/receipts/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirm_receipt_upload_uploads_receipts_confirm_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -832,6 +912,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payments/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_batches_payments_batches_get"];
+        put?: never;
+        post: operations["create_batch_payments_batches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_batch_payments_batches__batch_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/batches/{batch_id}/paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mark_batch_paid_payments_batches__batch_id__paid_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/batches/{batch_id}/failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mark_batch_failed_payments_batches__batch_id__failed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/trips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_trip_payments_payments_trips_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/trips/{trip_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_trip_payment_payments_trips__trip_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/accounting-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["accounting_export_payments_accounting_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/dashboard": {
         parameters: {
             query?: never;
@@ -921,6 +1113,7 @@ export interface components {
         };
         AccessTokenResponse: {
             access_token: string;
+            refresh_token: string;
             token_type: string;
             expires_in: number;
         };
@@ -937,13 +1130,65 @@ export interface components {
             approved: components["schemas"]["TripResponse"][];
             skipped: components["schemas"]["BatchSkippedTrip"][];
         };
+        BatchCreate: {
+            trip_ids: string[];
+        };
+        BatchFailure: {
+            reason: string;
+        };
+        BatchListResponse: {
+            items: components["schemas"]["BatchResponse"][];
+            page: number;
+            page_size: number;
+            total: number;
+        };
+        BatchResponse: {
+            id: string;
+            status: components["schemas"]["PaymentStatus"];
+            created_by_user_id: string;
+            created_by_name: string | null;
+            created_at: string;
+            total: string;
+            paid_at: string | null;
+            payment_reference: string | null;
+            paid_by_user_id: string | null;
+            paid_by_name: string | null;
+            failed_at: string | null;
+            failure_reason: string | null;
+            trips: components["schemas"]["BatchTripResponse"][];
+        };
+        BatchSettlement: {
+            paid_at?: string;
+            reference: string;
+        };
         BatchSkippedTrip: {
             trip_id: string;
             code: "nao_encontrada" | "propria_viagem" | "fora_da_fila" | "nao_conforme";
             reason: string;
         };
+        BatchTripResponse: {
+            trip_id: string;
+            owner_id: string;
+            owner_name: string;
+            origin_city: string;
+            amount: string;
+            approved_at: string | null;
+            approved_by_user_id: string | null;
+            payment_status: components["schemas"]["PaymentStatus"];
+        };
         Body_import_users_users_import_post: {
             file: string;
+        };
+        BrowserLoginRequest: {
+            email: string;
+            password: string;
+            tenant_cnpj?: string | null;
+            remember_me: boolean;
+        };
+        BrowserSessionResponse: {
+            access_token: string;
+            token_type: string;
+            expires_in: number;
         };
         CategoryForecastSummaryResponse: {
             category_id: string;
@@ -1033,6 +1278,18 @@ export interface components {
         ErrorResponse: {
             detail: string;
         };
+        ExpenseAntifraudResponse: {
+            requires_approver_review: boolean;
+            risk_alerts: components["schemas"]["RiskAlert"][];
+            ocr: components["schemas"]["ExpenseOcrEvidence"] | null;
+            corrections: components["schemas"]["ExpenseCorrectionResponse"][];
+        };
+        ExpenseCorrectionResponse: {
+            corrected_by: components["schemas"]["DecidedBy"];
+            corrected_at: string;
+            before: components["schemas"]["ExpenseValues"];
+            after: components["schemas"]["ExpenseValues"];
+        };
         ExpenseCreate: {
             category_id: string;
             amount: number | string;
@@ -1040,18 +1297,30 @@ export interface components {
             idempotency_key?: string | null;
             object_key?: string | null;
             has_receipt?: boolean | null;
+            issuer_cnpj?: string | null;
         };
         ExpenseOcrCorrectionInput: {
             amount: number | string;
             category_id: string;
             expense_date: string;
+            issuer_cnpj?: string | null;
+        };
+        ExpenseOcrEvidence: {
+            source?: ("ocr" | "sefaz") | null;
+            amount?: string | null;
+            category_id?: string | null;
+            category_name?: string | null;
+            expense_date?: string | null;
+            issuer_cnpj?: string | null;
+            confidence?: string | null;
+            nfce_access_key?: string | null;
         };
         ExpenseOcrResponse: {
             expense_id: string;
             amount: string;
             category_id: string;
             expense_date: string;
-            status: string;
+            status: components["schemas"]["ExpenseStatus"];
             ocr_status: components["schemas"]["ReceiptOcrStatus"] | null;
             extraction: components["schemas"]["OcrExtraction"] | null;
         };
@@ -1061,18 +1330,28 @@ export interface components {
             category_id: string;
             amount: string;
             expense_date: string;
-            status: string;
+            status: components["schemas"]["ExpenseStatus"];
             policy_status: ("conforme" | "alerta" | "violacao") | null;
             policy_reasons: string[];
+            issuer_cnpj?: string | null;
             ocr_status?: components["schemas"]["ReceiptOcrStatus"] | null;
             receipt: components["schemas"]["ReceiptResponse"] | null;
             idempotency_key?: string | null;
+            antifraud?: components["schemas"]["ExpenseAntifraudResponse"] | null;
         };
+        ExpenseStatus: "registrada" | "processando" | "validado" | "revisar" | "revisao_aprovador" | "aprovada" | "rejeitada";
         ExpenseUpdate: {
             category_id?: string | null;
-            amount?: number | string | null;
+            amount?: (number | string) | null;
             expense_date?: string | null;
             object_key?: string | null;
+            issuer_cnpj?: string | null;
+        };
+        ExpenseValues: {
+            amount: string;
+            category_id: string;
+            category_name?: string | null;
+            expense_date: string;
         };
         ForecastRecordResponse: {
             id: string;
@@ -1188,6 +1467,7 @@ export interface components {
             expense_date?: string | null;
             confidence?: string | null;
         };
+        PaymentStatus: "pendente" | "em_lote" | "paga" | "falhou";
         PendingApprovalTripItem: {
             trip_id: string;
             user_id: string;
@@ -1222,6 +1502,7 @@ export interface components {
             total: string;
             compliant: boolean;
             noncompliance_reason?: string | null;
+            antifraud: components["schemas"]["TripAntifraudSummary"];
         };
         PolicyCreate: {
             nome: string;
@@ -1261,6 +1542,14 @@ export interface components {
             window_months: number;
             horizon_months: number;
             reference_month?: string | null;
+        };
+        ReceiptConfirmRequest: {
+            object_key: string;
+        };
+        ReceiptConfirmResponse: {
+            object_key: string;
+            content_type: string;
+            size_bytes: number;
         };
         ReceiptOcrStatus: "pendente" | "processando" | "concluido" | "falhou" | "erro";
         ReceiptReadRequest: {
@@ -1306,10 +1595,18 @@ export interface components {
             token: string;
             new_password: string;
         };
+        RiskAlert: {
+            code: string;
+            severity: "bloqueante" | "informativo";
+            message: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
         RuleCreate: {
             category_id: string;
             tipo: components["schemas"]["PolicyRuleType"];
-            valor?: number | string | null;
+            valor?: (number | string) | null;
             unidade: "BRL";
         };
         RuleResponse: {
@@ -1323,7 +1620,7 @@ export interface components {
         RuleUpdate: {
             category_id?: string | null;
             tipo?: components["schemas"]["PolicyRuleType"] | null;
-            valor?: number | string | null;
+            valor?: (number | string) | null;
             unidade?: "BRL" | null;
         };
         SimulationRequest: {
@@ -1379,6 +1676,13 @@ export interface components {
             token_type: string;
             expires_in: number;
         };
+        TripAntifraudSummary: {
+            requires_approver_review: boolean;
+            expenses_to_review: number;
+            corrected_expenses: number;
+            risk_alert_count: number;
+            informational_alert_count: number;
+        };
         TripClose: {
             end_date?: string | null;
         };
@@ -1400,6 +1704,7 @@ export interface components {
         TripCreate: {
             origin_city: string;
             start_date: string;
+            idempotency_key?: string | null;
         };
         TripDetailResponse: {
             id: string;
@@ -1417,12 +1722,37 @@ export interface components {
             expenses: components["schemas"]["ExpenseResponse"][];
             totals_by_category: components["schemas"]["CategoryTotal"][];
             total: string;
+            antifraud?: components["schemas"]["TripAntifraudSummary"] | null;
         };
         TripListResponse: {
             items: components["schemas"]["TripResponse"][];
             page: number;
             page_size: number;
             total: number;
+        };
+        TripPaymentListResponse: {
+            items: components["schemas"]["TripPaymentResponse"][];
+            page: number;
+            page_size: number;
+            total: number;
+        };
+        TripPaymentResponse: {
+            trip_id: string;
+            owner_id: string;
+            owner_name: string;
+            origin_city: string;
+            total: string;
+            approved_at: string | null;
+            approved_by_user_id: string | null;
+            approved_by_name: string | null;
+            payment_status: components["schemas"]["PaymentStatus"];
+            batch_id: string | null;
+            batch_status: components["schemas"]["PaymentStatus"] | null;
+            paid_at: string | null;
+            payment_reference: string | null;
+            paid_by_user_id: string | null;
+            paid_by_name: string | null;
+            failure_reason: string | null;
         };
         TripResponse: {
             id: string;
@@ -1482,6 +1812,8 @@ export interface components {
             loc: (string | number)[];
             msg: string;
             type: string;
+            input?: unknown;
+            ctx?: Record<string, never>;
         };
     };
     responses: never;
@@ -1696,6 +2028,161 @@ export interface operations {
             };
         };
     };
+    browser_login_auth_browser_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserLoginRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserSessionResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    browser_refresh_auth_browser_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                credly_refresh?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserSessionResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    browser_logout_auth_browser_refresh_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                credly_refresh?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     me_auth_me_get: {
         parameters: {
             query?: never;
@@ -1768,6 +2255,14 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -1810,6 +2305,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
             };
             503: {
                 headers: {
@@ -2496,6 +2999,18 @@ export interface operations {
                     "application/json": components["schemas"]["UserResponse"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2518,6 +3033,18 @@ export interface operations {
         requestBody?: never;
         responses: {
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2604,6 +3131,86 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UserImportResponse"];
                 };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_my_data_privacy_me_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    export_user_data_privacy_users__user_id__export_get: {
+        parameters: {
+            query?: {
+                motivo?: string | null;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             422: {
                 headers: {
@@ -3087,6 +3694,77 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_receipt_upload_uploads_receipts_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptConfirmRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptConfirmResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     list_trips_trips_get: {
@@ -3152,6 +3830,15 @@ export interface operations {
             };
         };
         responses: {
+            200: {
+                headers: {
+                    "Idempotency-Replayed"?: "true";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripResponse"];
+                };
+            };
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -3169,6 +3856,14 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3742,6 +4437,14 @@ export interface operations {
                 };
                 content?: never;
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     delete_expense_expenses__expense_id__delete: {
@@ -3864,6 +4567,14 @@ export interface operations {
                 };
                 content?: never;
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     list_notifications_notifications_get: {
@@ -3967,6 +4678,341 @@ export interface operations {
             };
         };
     };
+    list_batches_payments_batches_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                status?: ("em_lote" | "paga" | "falhou") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchListResponse"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_batch_payments_batches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_batch_payments_batches__batch_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_batch_paid_payments_batches__batch_id__paid_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchSettlement"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mark_batch_failed_payments_batches__batch_id__failed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchFailure"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_trip_payments_payments_trips_get: {
+        parameters: {
+            query?: {
+                payment_status?: components["schemas"]["PaymentStatus"] | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripPaymentListResponse"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_trip_payment_payments_trips__trip_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trip_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripPaymentResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accounting_export_payments_accounting_export_get: {
+        parameters: {
+            query: {
+                start_date: string;
+                end_date: string;
+                format?: "json" | "csv";
+                separator?: string;
+                decimal_separator?: "," | ".";
+                bom?: boolean;
+                payment_status?: components["schemas"]["PaymentStatus"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": unknown;
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     read_manager_dashboard_analytics_dashboard_get: {
         parameters: {
             query?: {
@@ -4064,6 +5110,22 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManagerDashboardResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             422: {

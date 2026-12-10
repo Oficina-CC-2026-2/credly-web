@@ -58,12 +58,23 @@ export class SecureTokenStore implements TokenStorage {
     }
   }
 
-  async setAccessToken(accessToken: string) {
+  async rotate(tokens: SessionTokens) {
     if (!this.tokens) return
-    if (this.persisted) {
-      await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken, secureOptions)
-    }
-    this.tokens = { ...this.tokens, accessToken }
+    // O refresh antigo já morreu no servidor: o par novo vale na memória mesmo que a
+    // persistência falhe. Dois SecureStore.setItemAsync não são uma transação, então o refresh
+    // (única peça insubstituível) é gravado primeiro; se o access falhar, o que ficou no
+    // aparelho ainda é um par utilizável (refresh novo + access antigo, que só vai expirar).
+    const next = { ...tokens }
+    this.tokens = next
+    if (!this.persisted) return
+    await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, next.refreshToken, secureOptions)
+    await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, next.accessToken, secureOptions)
+    // Logout no meio da gravação: o clear() já apagou as chaves e esta gravação as recriou.
+    if (this.isEmpty()) await this.deletePersistedTokens()
+  }
+
+  private isEmpty() {
+    return this.tokens === null
   }
 
   private async deletePersistedTokens() {

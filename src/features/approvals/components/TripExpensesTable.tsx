@@ -1,7 +1,13 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { formatCurrency, formatDate } from '../format'
+import { expenseRiskBadge, hasRiskSignals, policyConformeLabel } from '../risk'
 import type { PolicyStatus, TripDetail, TripExpense } from '../types'
+import { ExpenseStatusBadge, RiskSignals } from './RiskSignals'
+import '../board-risk.css'
+
+// Colunas da tabela: o total e a linha dos sinais de risco ocupam todas.
+const COLUMN_COUNT = 6
 
 const policyBadge: Record<PolicyStatus, { label: string; className: string }> = {
   conforme: { label: 'Conforme', className: 'status-badge' },
@@ -131,6 +137,7 @@ export function TripExpensesTable({ detail, readReceiptUrl }: TripExpensesTableP
             <th scope="col">Data</th>
             <th scope="col">Categoria</th>
             <th scope="col">Política</th>
+            <th scope="col">Situação</th>
             <th scope="col">Comprovante / OCR</th>
             <th scope="col" className="approval-expenses__amount">Valor</th>
           </tr>
@@ -141,54 +148,73 @@ export function TripExpensesTable({ detail, readReceiptUrl }: TripExpensesTableP
             const showReasons = expense.policyStatus !== null && expense.policyStatus !== 'conforme' && expense.policyReasons.length > 0
             const hasReceipt = expense.hasReceipt || Boolean(expense.objectKey)
             const ocrInfo = ocrBadge[expense.ocrStatus ?? ''] ?? { label: 'Comprovante anexado', className: 'status-badge' }
+            const flagged = hasRiskSignals(expense.risk)
+            const riskBadge = expenseRiskBadge(expense.risk)
+            // "Conforme" só vale para as regras de política; com risco, não aparece sozinho nem em verde.
+            const policyShown = badge && expense.policyStatus === 'conforme' && riskBadge
+              ? { label: policyConformeLabel(expense.risk, badge.label), className: 'status-badge status-badge--alerta' }
+              : badge
             return (
-              <tr key={expense.id}>
-                <td>{formatDate(expense.date)}</td>
-                <td>{expense.categoryName}</td>
-                <td>
-                  {badge ? <span className={badge.className}>{badge.label}</span> : 'Sem avaliação'}
-                  {showReasons ? (
-                    <ul className="approval-expenses__reasons">
-                      {expense.policyReasons.map((reason) => <li key={reason}>{reason}</li>)}
-                    </ul>
-                  ) : null}
-                </td>
-                <td>
-                  {hasReceipt ? (
-                    <div className="approval-expenses__receipt">
-                      <span className={ocrInfo.className}>{ocrInfo.label}</span>
-                      <div className="approval-expenses__links">
-                        <button
-                          type="button"
-                          className="approval-expenses__link"
-                          aria-label={`Ver nota de ${expense.categoryName} em ${formatDate(expense.date)}`}
-                          onClick={(event) => { triggerRef.current = event.currentTarget; setPreviewExpense(expense) }}
-                        >
-                          Ver nota
-                        </button>
-                        <span aria-hidden="true">•</span>
-                        <Link
-                          className="approval-expenses__link"
-                          to={auditPath}
-                          aria-label={`Auditoria da nota de ${expense.categoryName} em ${formatDate(expense.date)}`}
-                          title="Abrir página completa com detalhes do OCR"
-                        >
-                          Auditoria <span aria-hidden="true">↗</span>
-                        </Link>
+              <Fragment key={expense.id}>
+                <tr className={flagged ? 'approval-expenses__row--flagged' : undefined}>
+                  <td>{formatDate(expense.date)}</td>
+                  <td>{expense.categoryName}</td>
+                  <td>
+                    {policyShown ? <span className={policyShown.className}>{policyShown.label}</span> : 'Sem avaliação'}
+                    {showReasons ? (
+                      <ul className="approval-expenses__reasons">
+                        {expense.policyReasons.map((reason) => <li key={reason}>{reason}</li>)}
+                      </ul>
+                    ) : null}
+                  </td>
+                  <td>
+                    {expense.status ? <ExpenseStatusBadge status={expense.status} /> : <span className="approval-expenses__none">Não informada</span>}
+                    {riskBadge ? <span className="status-badge status-badge--violacao approval-expenses__risk-flag">{riskBadge}</span> : null}
+                  </td>
+                  <td>
+                    {hasReceipt ? (
+                      <div className="approval-expenses__receipt">
+                        <span className={ocrInfo.className}>{ocrInfo.label}</span>
+                        <div className="approval-expenses__links">
+                          <button
+                            type="button"
+                            className="approval-expenses__link"
+                            aria-label={`Ver nota de ${expense.categoryName} em ${formatDate(expense.date)}`}
+                            onClick={(event) => { triggerRef.current = event.currentTarget; setPreviewExpense(expense) }}
+                          >
+                            Ver nota
+                          </button>
+                          <span aria-hidden="true">•</span>
+                          <Link
+                            className="approval-expenses__link"
+                            to={auditPath}
+                            aria-label={`Auditoria da nota de ${expense.categoryName} em ${formatDate(expense.date)}`}
+                            title="Abrir página completa com detalhes do OCR"
+                          >
+                            Auditoria <span aria-hidden="true">↗</span>
+                          </Link>
+                        </div>
                       </div>
-                    </div>
-                  ) : (
-                    <span className="approval-expenses__none">Sem nota</span>
-                  )}
-                </td>
-                <td className="approval-expenses__amount">{formatCurrency(expense.amount)}</td>
-              </tr>
+                    ) : (
+                      <span className="approval-expenses__none">Sem nota</span>
+                    )}
+                  </td>
+                  <td className="approval-expenses__amount">{formatCurrency(expense.amount)}</td>
+                </tr>
+                {flagged ? (
+                  <tr className="approval-expenses__risk-row">
+                    <td colSpan={COLUMN_COUNT}>
+                      <RiskSignals risk={expense.risk} label={`${expense.categoryName} em ${formatDate(expense.date)}`} />
+                    </td>
+                  </tr>
+                ) : null}
+              </Fragment>
             )
           })}
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={4}>Total</td>
+            <td colSpan={COLUMN_COUNT - 1}>Total</td>
             <td className="approval-expenses__amount">{formatCurrency(detail.total)}</td>
           </tr>
         </tfoot>

@@ -10,6 +10,12 @@ export type AuthUser = {
   permissions?: string[]
 }
 
+export interface UserProfileCache {
+  load(): Promise<AuthUser | null>
+  save(user: AuthUser): Promise<void>
+  clear(): Promise<void>
+}
+
 export type LoginCredentials = {
   email: string
   password: string
@@ -27,7 +33,13 @@ export interface TokenStorage {
   getAccessToken(): Promise<string | null>
   getRefreshToken(): Promise<string | null>
   set(tokens: SessionTokens, persist: boolean): Promise<void>
-  setAccessToken(token: string): Promise<void>
+  /**
+   * Troca o par de tokens da sessão ativa depois de um refresh. O servidor invalida o refresh
+   * anterior na hora, então o par novo entra na memória por inteiro e de uma vez; já a
+   * persistência grava o refresh antes do access. Sem sessão ativa (logout durante a
+   * renovação) não faz nada, para não ressuscitar uma sessão encerrada.
+   */
+  rotate(tokens: SessionTokens): Promise<void>
   clear(): Promise<void>
   hasSession(): Promise<boolean>
   subscribeToClear(listener: () => void): () => void

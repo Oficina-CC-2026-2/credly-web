@@ -45,10 +45,12 @@ export class SecureTokenStore implements TokenStorage {
     this.persisted = true
   }
 
-  async setAccessToken(accessToken: string) {
+  async rotate(tokens: SessionTokens) {
     if (!this.tokens) return
-    if (this.persisted) storage()?.setItem(ACCESS_TOKEN_KEY, accessToken)
-    this.tokens = { ...this.tokens, accessToken }
+    this.tokens = { ...tokens }
+    if (!this.persisted) return
+    storage()?.setItem(REFRESH_TOKEN_KEY, tokens.refreshToken)
+    storage()?.setItem(ACCESS_TOKEN_KEY, tokens.accessToken)
   }
 
   private deletePersistedTokens() {

@@ -1,11 +1,21 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import axe from 'axe-core'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { saveFile, type DownloadedFile } from '../../../lib/download-file'
 import { ApiError } from '../../auth/services/auth-errors'
 import { renderWithAuth } from '../../../test-support/render-with-auth'
+import type { PrivacyService } from '../../privacy/privacy-service'
 import type { UserAdminService } from '../services/user-admin-service'
 import type { InviteEntry, ManagedUser } from '../types'
 import { UsersPage } from './UsersPage'
+
+vi.mock('../../../lib/download-file', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/download-file')>()),
+  saveFile: vi.fn(),
+}))
+
+const exportedFile: DownloadedFile = { blob: new Blob(['{}']), filename: 'credly-dados-u-ana.json', contentType: 'application/json' }
 
 const self: ManagedUser = { id: 'user-1', name: 'Pessoa Teste', email: 'pessoa@credly.test', role: 'admin', active: true }
 const ana: ManagedUser = { id: 'u-ana', name: 'Ana Souza', email: 'ana@empresa.com', role: 'colaborador', active: true }
@@ -31,8 +41,23 @@ function makeService(overrides: Partial<UserAdminService> = {}): UserAdminServic
   }
 }
 
-function renderUsers(service: UserAdminService) {
-  return renderWithAuth(<UsersPage service={service} />, 'admin', { user: { id: 'user-1' } })
+type PrivacyFake = Pick<PrivacyService, 'exportUserData'>
+
+function makePrivacy(overrides: Partial<PrivacyFake> = {}) {
+  return { exportUserData: vi.fn().mockResolvedValue(exportedFile), ...overrides } satisfies PrivacyFake
+}
+
+function renderUsers(service: UserAdminService, privacy: PrivacyFake = makePrivacy()) {
+  return renderWithAuth(<UsersPage service={service} privacy={privacy} />, 'admin', { user: { id: 'user-1' } })
+}
+
+async function audit() {
+  // jsdom não calcula layout/contraste: as cores são conferidas à parte (pares já usados no painel).
+  const result = await axe.run(document.body, {
+    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+    rules: { 'color-contrast': { enabled: false } },
+  })
+  expect(result.violations.map((violation) => ({ id: violation.id, elements: violation.nodes.map((node) => node.html) }))).toEqual([])
 }
 
 const row = (name: string) => screen.getByRole('row', { name: new RegExp(name) })
@@ -228,5 +253,197 @@ describe('/app/admin/usuarios', () => {
     expect(await screen.findByText('Serviço indisponível')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
     expect(await screen.findByText('novo@empresa.com')).toBeInTheDocument()
+  })
+
+  describe('exportação dos dados do titular (LGPD)', () => {
+    beforeEach(() => { vi.mocked(saveFile).mockReset().mockReturnValue('credly-dados-u-ana.json') })
+
+    it('oferece "Exportar dados" em todas as linhas: o próprio admin, ativos, desativados e anonimizados', async () => {
+      const anonimizada: ManagedUser = { ...bia, id: 'u-anon', name: 'Usuário anonimizado', email: 'anon@x', active: false }
+      renderUsers(makeService({ listUsers: vi.fn().mockResolvedValue([self, ana, bia, anonimizada]) }))
+
+      await screen.findByText('Ana Souza')
+
+      for (const name of ['Pessoa Teste', 'Ana Souza', 'Bia Lima', 'Usuário anonimizado']) {
+        expect(within(row(name)).getByRole('button', { name: `Exportar dados de ${name}` })).toHaveTextContent('Exportar dados')
+      }
+      expect(screen.getAllByRole('button', { name: /^Exportar dados de / })).toHaveLength(4)
+    })
+
+    it('abre o diálogo explicando o pedido do titular, com o foco nele, e o foco volta ao botão ao cancelar', async () => {
+      const privacy = makePrivacy()
+      const user = userEvent.setup()
+      renderUsers(makeService(), privacy)
+
+      const trigger = await screen.findByRole('button', { name: 'Exportar dados de Ana Souza' })
+      await user.click(trigger)
+
+      const dialog = screen.getByRole('dialog', { name: 'Exportar dados de Ana Souza' })
+      expect(dialog).toHaveFocus()
+      expect(within(dialog).getByText(/Exportação a pedido do titular \(LGPD\)/)).toBeInTheDocument()
+      expect(within(dialog).getByText(/CPF,\s+telefone e chave PIX/)).toBeInTheDocument()
+      expect(within(dialog).getByText(/auditoria de\s+privacidade/)).toBeInTheDocument()
+      expect(within(dialog).getByLabelText('Motivo ou protocolo do pedido (opcional)')).toHaveAttribute('maxlength', '500')
+
+      await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(trigger).toHaveFocus()
+      expect(privacy.exportUserData).not.toHaveBeenCalled()
+    })
+
+    it('Esc fecha o diálogo e devolve o foco ao botão', async () => {
+      const user = userEvent.setup()
+      renderUsers(makeService())
+
+      const trigger = await screen.findByRole('button', { name: 'Exportar dados de Bia Lima' })
+      await user.click(trigger)
+      await user.keyboard('{Escape}')
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(trigger).toHaveFocus()
+    })
+
+    it('conta os caracteres do motivo', async () => {
+      const user = userEvent.setup()
+      renderUsers(makeService())
+
+      await user.click(await screen.findByRole('button', { name: 'Exportar dados de Ana Souza' }))
+      const dialog = screen.getByRole('dialog')
+      expect(within(dialog).getByText('0/500 caracteres')).toBeInTheDocument()
+
+      await user.type(within(dialog).getByLabelText(/Motivo ou protocolo/), 'protocolo 123')
+
+      expect(within(dialog).getByText('13/500 caracteres')).toBeInTheDocument()
+      expect(within(dialog).getByLabelText(/Motivo ou protocolo/)).toHaveAccessibleDescription('13/500 caracteres')
+    })
+
+    it('baixa com o id e o motivo, fecha o diálogo e mostra o nome do arquivo', async () => {
+      const privacy = makePrivacy()
+      const user = userEvent.setup()
+      renderUsers(makeService(), privacy)
+
+      const trigger = await screen.findByRole('button', { name: 'Exportar dados de Ana Souza' })
+      await user.click(trigger)
+      const dialog = screen.getByRole('dialog')
+      await user.type(within(dialog).getByLabelText(/Motivo ou protocolo/), '  protocolo 2026-0412  ')
+      await user.click(within(dialog).getByRole('button', { name: 'Baixar dados' }))
+
+      await waitFor(() => expect(privacy.exportUserData).toHaveBeenCalledWith('u-ana', 'protocolo 2026-0412'))
+      expect(saveFile).toHaveBeenCalledWith(exportedFile, 'credly-dados-u-ana.json')
+      expect(await screen.findByText(/Dados de Ana Souza exportados no arquivo credly-dados-u-ana\.json/)).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(trigger).toHaveFocus()
+    })
+
+    it('sem motivo, chama o serviço sem motivo; e o próprio admin pode exportar os seus dados', async () => {
+      const privacy = makePrivacy()
+      const user = userEvent.setup()
+      renderUsers(makeService(), privacy)
+
+      await user.click(await screen.findByRole('button', { name: 'Exportar dados de Pessoa Teste' }))
+      await user.type(screen.getByLabelText(/Motivo ou protocolo/), '   ')
+      await user.click(screen.getByRole('button', { name: 'Baixar dados' }))
+
+      await waitFor(() => expect(privacy.exportUserData).toHaveBeenCalledWith('user-1', undefined))
+      expect(await screen.findByText(/Dados de Pessoa Teste exportados/)).toBeInTheDocument()
+    })
+
+    it('exporta também os dados de quem está desativado', async () => {
+      const privacy = makePrivacy()
+      const user = userEvent.setup()
+      renderUsers(makeService(), privacy)
+
+      await user.click(await screen.findByRole('button', { name: 'Exportar dados de Bia Lima' }))
+      await user.click(screen.getByRole('button', { name: 'Baixar dados' }))
+
+      await waitFor(() => expect(privacy.exportUserData).toHaveBeenCalledWith('u-bia', undefined))
+    })
+
+    it('mostra o 404 (pessoa fora da empresa) dentro do diálogo e o mantém aberto, sem mensagem de sucesso', async () => {
+      const privacy = makePrivacy({ exportUserData: vi.fn().mockRejectedValue(new ApiError('Usuário não encontrado', 404)) })
+      const user = userEvent.setup()
+      renderUsers(makeService(), privacy)
+
+      await user.click(await screen.findByRole('button', { name: 'Exportar dados de Ana Souza' }))
+      const dialog = screen.getByRole('dialog')
+      await user.click(within(dialog).getByRole('button', { name: 'Baixar dados' }))
+
+      expect(await within(dialog).findByText('Usuário não encontrado')).toBeInTheDocument()
+      expect(within(dialog).getByText('Usuário não encontrado').closest('[role="alert"]')).not.toBeNull()
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(saveFile).not.toHaveBeenCalled()
+      expect(screen.queryByText(/exportados no arquivo/)).not.toBeInTheDocument()
+      expect(within(dialog).getByRole('button', { name: 'Baixar dados' })).toBeEnabled()
+    })
+
+    it.each([
+      [403, 'Apenas admin do tenant pode exportar dados de outro usuário', /Apenas admin do tenant/, false],
+      [500, 'Erro interno do servidor', /Erro interno do servidor\. Nada foi baixado\./, true],
+    ])('mostra o %i dentro do diálogo e deixa tentar de novo', async (status, detail, expected) => {
+      const exportUserData = vi.fn().mockRejectedValueOnce(new ApiError(detail, status)).mockResolvedValue(exportedFile)
+      const user = userEvent.setup()
+      renderUsers(makeService(), makePrivacy({ exportUserData }))
+
+      await user.click(await screen.findByRole('button', { name: 'Exportar dados de Ana Souza' }))
+      const dialog = screen.getByRole('dialog')
+      await user.click(within(dialog).getByRole('button', { name: 'Baixar dados' }))
+      expect(await within(dialog).findByText(expected)).toBeInTheDocument()
+
+      await user.click(within(dialog).getByRole('button', { name: 'Baixar dados' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(exportUserData).toHaveBeenCalledTimes(2)
+    })
+
+    it('enquanto baixa, trava o diálogo: Esc não fecha, os botões ficam desativados', async () => {
+      let finish!: (value: DownloadedFile) => void
+      const exportUserData = vi.fn(() => new Promise<DownloadedFile>((resolve) => { finish = resolve }))
+      const user = userEvent.setup()
+      renderUsers(makeService(), makePrivacy({ exportUserData }))
+
+      await user.click(await screen.findByRole('button', { name: 'Exportar dados de Ana Souza' }))
+      const dialog = screen.getByRole('dialog')
+      await user.click(within(dialog).getByRole('button', { name: 'Baixar dados' }))
+
+      expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toBeDisabled()
+      expect(within(dialog).getByLabelText(/Motivo ou protocolo/)).toBeDisabled()
+      fireEvent.keyDown(dialog, { key: 'Escape' })
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(exportUserData).toHaveBeenCalledTimes(1)
+
+      finish(exportedFile)
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(await screen.findByText(/exportados no arquivo/)).toBeInTheDocument()
+    })
+
+    it('limita o motivo a 500 caracteres no próprio campo', async () => {
+      const user = userEvent.setup()
+      renderUsers(makeService())
+
+      await user.click(await screen.findByRole('button', { name: 'Exportar dados de Ana Souza' }))
+      const reason = screen.getByLabelText(/Motivo ou protocolo/) as HTMLTextAreaElement
+
+      expect(reason.maxLength).toBe(500)
+    })
+
+    it('passa na auditoria de acessibilidade com o diálogo aberto, com erro e com a lista após o sucesso', async () => {
+      const exportUserData = vi.fn().mockRejectedValueOnce(new ApiError('Usuário não encontrado', 404)).mockResolvedValue(exportedFile)
+      const user = userEvent.setup()
+      renderUsers(makeService(), makePrivacy({ exportUserData }))
+
+      await screen.findByText('Ana Souza')
+      await audit()
+
+      await user.click(screen.getByRole('button', { name: 'Exportar dados de Ana Souza' }))
+      await audit()
+
+      await user.click(screen.getByRole('button', { name: 'Baixar dados' }))
+      await screen.findByText('Usuário não encontrado')
+      await audit()
+
+      await user.click(screen.getByRole('button', { name: 'Baixar dados' }))
+      await screen.findByText(/exportados no arquivo/)
+      await audit()
+    })
   })
 })

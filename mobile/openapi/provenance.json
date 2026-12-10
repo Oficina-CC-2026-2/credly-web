@@ -1,8 +1,8 @@
 {
   "repository": "https://github.com/Oficina-CC-2026-2/credly-server",
-  "ref": "integracao/produto-final",
-  "commit": "b78da057b0b8239235bd55e47f7046b3d360a468",
-  "export": "GET /openapi.json do backend em execução (uvicorn, branch integracao/produto-final)",
-  "source": "http://127.0.0.1:8000/openapi.json",
-  "sha256": "04c6c60c2889475b05a460f806ada62835e2d774c0ee5bcf0a9f42cbb5f33f3b"
+  "ref": "fix/avaliacao-tecnica",
+  "commit": "8954341f86f48899b1c5f2431c34afb5d6b05f6b (base da branch; o OpenAPI foi exportado do servidor integrado com as correções da avaliação técnica por cima)",
+  "export": "OpenAPI exportado do app FastAPI da branch fix/avaliacao-tecnica e servido por HTTP local para o script de geração",
+  "source": "http://127.0.0.1:19941/openapi-integrado.json",
+  "sha256": "71a1891f1b4058ca8ca0230118041d54434e430bd06aa21c8c3756b64a856bc5"
 }

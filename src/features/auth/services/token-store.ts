@@ -1,8 +1,7 @@
 type SessionTokens = {
   accessToken: string
-  refreshToken: string
+  // JSON do usuário da sessão de demonstração (só existe com VITE_DEMO_MODE=true).
   demoUser?: string
-  rememberMe?: boolean
 }
 
 // Por que a sessão foi limpa: 'expired' quando o servidor deixou de aceitá-la (a tela de login
@@ -10,91 +9,74 @@ type SessionTokens = {
 type ClearReason = 'expired'
 type ClearListener = (reason?: ClearReason) => void
 
-// Só o refresh token é persistido; o access token vive apenas em memória. Com "Manter-me
-// conectado" marcado ele vai para o localStorage (sobrevive ao fechar o navegador); sem
-// marcar, para o sessionStorage (vale só enquanto a aba estiver aberta). A leitura procura
-// nos dois e a limpeza apaga dos dois. Depois de recarregar a página, o ApiClient renova o
-// access token com o refresh token antes da primeira chamada autenticada.
-const REFRESH_TOKEN_KEY = 'credly:auth:refresh:v1'
-// Versões anteriores guardavam access e refresh tokens juntos neste item.
-const LEGACY_TOKENS_KEY = 'credly:auth:tokens:v1'
+// O painel não guarda refresh token em lugar nenhum que o JavaScript alcance. O servidor o
+// entrega num cookie httpOnly (path restrito à rota de refresh), que só o navegador envia, e o
+// JavaScript guarda apenas o access token, em memória. Nada vai para localStorage nem sessionStorage.
+//
+// Depois de recarregar a página não há access token; o indício de que ainda existe sessão é o
+// cookie legível `credly_csrf`, que o servidor grava e apaga junto com o refresh token (mesma
+// duração: persistente com "Manter-me conectado", de sessão sem ele). O ApiClient então renova o
+// access token pelo cookie antes da primeira chamada autenticada e devolve esse mesmo valor no
+// cabeçalho X-CSRF-Token.
+const CSRF_COOKIE = 'credly_csrf'
+// Versões anteriores guardavam o refresh token no Web Storage (e, antes, access + refresh juntos).
+// O item é apagado ao carregar; a sessão antiga não é migrada (a pessoa entra de novo).
+const LEGACY_STORAGE_KEYS = ['credly:auth:refresh:v1', 'credly:auth:tokens:v1']
 
-function storage(kind: 'local' | 'session'): Storage | null {
+for (const kind of ['localStorage', 'sessionStorage'] as const) {
   try {
-    return (kind === 'local' ? globalThis.localStorage : globalThis.sessionStorage) ?? null
+    for (const key of LEGACY_STORAGE_KEYS) globalThis[kind]?.removeItem(key)
   } catch {
-    return null // acesso ao armazenamento bloqueado pelo navegador
+    // Armazenamento bloqueado pelo navegador: não há nada que o painel tenha gravado.
   }
 }
 
-function readRefreshToken(): string | null {
+function readCookie(name: string): string | null {
   try {
-    return storage('local')?.getItem(REFRESH_TOKEN_KEY)
-      || storage('session')?.getItem(REFRESH_TOKEN_KEY)
-      || null
+    for (const part of globalThis.document?.cookie.split(';') ?? []) {
+      const separator = part.indexOf('=')
+      if (separator > 0 && part.slice(0, separator).trim() === name) {
+        return decodeURIComponent(part.slice(separator + 1).trim()) || null
+      }
+    }
   } catch {
-    return null
+    // Cookies bloqueados ou valor malformado: sem indício de sessão.
   }
-}
-
-function removeRefreshToken(kind: 'local' | 'session') {
-  try {
-    storage(kind)?.removeItem(REFRESH_TOKEN_KEY)
-  } catch {
-    // Armazenamento indisponível: não há nada persistido para apagar.
-  }
-}
-
-// `token` nulo apaga das duas áreas (logout, sessão de demonstração). Com token, grava só
-// na área escolhida e apaga a cópia da outra, para que trocar a preferência no próximo
-// login nunca deixe um refresh token esquecido no localStorage.
-function writeRefreshToken(token: string | null, rememberMe: boolean) {
-  const target = rememberMe ? 'local' : 'session'
-  removeRefreshToken(rememberMe ? 'session' : 'local')
-  if (!token) {
-    removeRefreshToken(target)
-    return
-  }
-  try {
-    storage(target)?.setItem(REFRESH_TOKEN_KEY, token)
-  } catch {
-    // Armazenamento indisponível: a sessão vale só até recarregar a página.
-  }
-}
-
-for (const kind of ['local', 'session'] as const) {
-  try { storage(kind)?.removeItem(LEGACY_TOKENS_KEY) } catch { /* armazenamento indisponível */ }
+  return null
 }
 
 let accessToken: string | null = null
-let refreshToken: string | null = readRefreshToken()
 let demoUser: string | null = null
+// Depois de clear() o cookie legível pode durar até a resposta do logout chegar; enquanto não
+// houver novo login, ele não conta como sessão (evita ressuscitar a sessão numa renovação em voo).
+let ended = false
 const clearListeners = new Set<ClearListener>()
 
 export const tokenStore = {
   getAccessToken: () => accessToken,
-  getRefreshToken: () => refreshToken,
   getDemoUser: () => demoUser,
+  // Token CSRF da sessão do navegador, a devolver em X-CSRF-Token no refresh e no logout.
+  getCsrfToken: () => readCookie(CSRF_COOKIE),
   set(sessionTokens: SessionTokens) {
     accessToken = sessionTokens.accessToken
-    refreshToken = sessionTokens.refreshToken
     demoUser = sessionTokens.demoUser ?? null
-    // A sessão de demonstração nunca é persistida.
-    writeRefreshToken(demoUser ? null : refreshToken, Boolean(sessionTokens.rememberMe))
+    ended = false
   },
   setAccessToken(nextAccessToken: string) {
-    if (refreshToken) accessToken = nextAccessToken
+    if (!ended) accessToken = nextAccessToken
   },
   clear(reason?: ClearReason) {
-    const hadSession = refreshToken !== null || accessToken !== null
+    const hadSession = tokenStore.hasSession()
     accessToken = null
-    refreshToken = null
     demoUser = null
-    writeRefreshToken(null, false)
+    ended = true
     if (hadSession) clearListeners.forEach((listener) => listener(reason))
   },
-  // Basta o refresh token: após recarregar, o access token ainda será renovado.
-  hasSession: () => Boolean(refreshToken),
+  // Com o access token em memória ou, após recarregar, com o cookie de sessão do servidor.
+  // A sessão de demonstração nunca depende do cookie.
+  hasSession: () => !ended && (
+    accessToken !== null || (demoUser === null && readCookie(CSRF_COOKIE) !== null)
+  ),
   subscribeToClear(listener: ClearListener) {
     clearListeners.add(listener)
     return () => {

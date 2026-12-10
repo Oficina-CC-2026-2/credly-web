@@ -89,6 +89,26 @@ const areas = {
     label: 'Viagens do tenant (leitura)',
     description: 'Consultar as viagens da empresa atual e a decisão do gestor, sem aprovar.',
   },
+  payments: {
+    id: 'payments',
+    label: 'Pagamentos',
+    description: 'Montar lotes de viagens aprovadas, marcar como pago ou falho e acompanhar o histórico.',
+  },
+  accountingExport: {
+    id: 'accounting-export',
+    label: 'Exportação contábil',
+    description: 'Baixar as despesas aprovadas por período, em CSV ou JSON, para o ERP.',
+  },
+  paymentsView: {
+    id: 'payments-view',
+    label: 'Pagamentos (leitura)',
+    description: 'Ver a situação de pagamento das viagens aprovadas, os lotes e a exportação contábil.',
+  },
+  ownPrivacy: {
+    id: 'own-privacy',
+    label: 'Meus dados (LGPD)',
+    description: 'Baixar uma cópia dos próprios dados pessoais guardados pelo Credly.',
+  },
   financialReports: {
     id: 'financial-reports',
     label: 'Relatórios financeiros',
@@ -138,6 +158,7 @@ export const roleAccess: Record<BackendRole, RoleAccessDefinition> = {
       areas.ownReceipts,
       areas.ownReimbursements,
       areas.ownProfile,
+      areas.ownPrivacy,
     ],
     fallbackPermissions: [
       'demo:expenses:create-own',
@@ -162,6 +183,8 @@ export const roleAccess: Record<BackendRole, RoleAccessDefinition> = {
       areas.tenantApprovals,
       areas.tenantReports,
       areas.tenantSettings,
+      areas.paymentsView,
+      areas.ownPrivacy,
     ],
     fallbackPermissions: [
       'demo:expenses:approve-tenant',
@@ -175,15 +198,20 @@ export const roleAccess: Record<BackendRole, RoleAccessDefinition> = {
   },
   financeiro: {
     label: 'Financeiro',
-    scope: 'Empresa atual · consulta e relatórios',
-    summary: 'Consulta as viagens e os relatórios financeiros do próprio tenant.',
+    scope: 'Empresa atual · pagamentos e relatórios',
+    summary: 'Paga as viagens aprovadas em lote, exporta para a contabilidade e consulta os relatórios financeiros do próprio tenant.',
     tenantRequirement: 'required',
     allowedAreas: [
       areas.tenantTrips,
+      areas.payments,
+      areas.accountingExport,
       areas.financialReports,
+      areas.ownPrivacy,
     ],
     fallbackPermissions: [
       'demo:trips:view-tenant',
+      'demo:payments:manage-tenant',
+      'demo:accounting:export-tenant',
       'demo:reports:view-financial-tenant',
     ],
   },

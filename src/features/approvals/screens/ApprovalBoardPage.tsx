@@ -7,17 +7,35 @@ import { useAuth } from '../../auth/use-auth'
 import { AppPageLayout } from '../../sprint3/components/AppPageLayout'
 import { TripDecisionInfo } from '../../trips/components/TripDecisionInfo'
 import { userFacingError } from '../../sprint3/error-message'
+import { PaymentStatusBadge } from '../../payments/components/PaymentStatusBadge'
+import { paymentService, type PaymentService } from '../../payments/payment-service'
+import type { TripPayment } from '../../payments/types'
 import { browserAnalysisStorage, createAnalysisStore, type AnalysisStorage } from '../analysis-store'
-import { BOARD_STATUS_LIMIT, boardColumns, buildBoard, decisionAvailability, hasTruncatedColumns, type BoardColumnId, type BoardPeriod } from '../approval-board'
+import {
+  BOARD_STATUS_LIMIT,
+  PENDING_EXPENSES_MESSAGE,
+  approveBlockFor,
+  boardColumns,
+  buildBoard,
+  decisionAvailability,
+  hasTruncatedColumns,
+  tripReviewPath,
+  type BoardColumnId,
+  type BoardPeriod,
+} from '../approval-board'
 import { TripDecisionActions } from '../components/TripDecisionActions'
 import { TripExpensesTable } from '../components/TripExpensesTable'
 import { formatPeriod } from '../format'
+import { isPendingExpensesConflict, isRejectedExpenseConflict, tripHasRisk, tripRiskSummary } from '../risk'
 import { approvalService, type ApprovalBoardService } from '../services/approval-service'
-import type { Trip, TripDetail } from '../types'
+import type { Trip, TripDetail, TripRisk } from '../types'
 import '../approvals.css'
+import '../board-risk.css'
 
 type ApprovalBoardPageProps = {
   service?: ApprovalBoardService
+  // Situação de pagamento das viagens aprovadas (só leitura; o quadro funciona sem ela).
+  payments?: Pick<PaymentService, 'loadPaymentIndex'>
   storage?: AnalysisStorage | null
 }
 
@@ -55,7 +73,7 @@ function approvalErrorMessage(error: unknown) {
   return userFacingError(error)
 }
 
-export function ApprovalBoardPage({ service = approvalService, storage = browserAnalysisStorage() }: ApprovalBoardPageProps) {
+export function ApprovalBoardPage({ service = approvalService, payments = paymentService, storage = browserAnalysisStorage() }: ApprovalBoardPageProps) {
   const { user } = useAuth()
   const tenantId = user?.tenantId ?? null
   const userId = user?.id ?? null
@@ -79,6 +97,12 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
   const [dialogError, setDialogError] = useState('')
   const [deciding, setDeciding] = useState<ReadonlySet<string>>(new Set())
   const [focusTripId, setFocusTripId] = useState<string | null>(null)
+  // Sinais de risco por viagem (GET /approvals/trips e detalhe), situação de pagamento por viagem
+  // aprovada (GET /payments/trips) e a viagem cuja aprovação a API recusou por despesa pendente.
+  const [risks, setRisks] = useState<ReadonlyMap<string, TripRisk>>(new Map())
+  const [risksFailed, setRisksFailed] = useState(false)
+  const [paymentIndex, setPaymentIndex] = useState<ReadonlyMap<string, TripPayment>>(new Map())
+  const [pendingConflictId, setPendingConflictId] = useState<string | null>(null)
 
   // Id da viagem mostrada no detalhe: respostas de outra viagem são descartadas.
   const openTripIdRef = useRef<string | null>(null)
@@ -86,6 +110,9 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
   // Só a lista pedida por último é aplicada (Atualizar e a recarga pós-decisão podem se cruzar).
   const listRequestRef = useRef(0)
   const tripsRef = useRef<Trip[]>([])
+  const riskRequestRef = useRef(0)
+  const paymentRequestRef = useRef(0)
+  const paymentsRef = useRef(payments)
   const dialogRef = useRef<HTMLElement>(null)
   const boardRef = useRef<HTMLDivElement>(null)
 
@@ -102,6 +129,42 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
     applyTrips(tripsRef.current.map((trip) => (trip.id === updated.id ? updated : trip)))
   }, [applyTrips])
 
+  // Indicadores em segundo plano: o quadro já está na tela, e falha aqui não o derruba.
+  const loadRisks = useCallback(async () => {
+    if (!service.listRiskSummaries) return
+    const requestId = ++riskRequestRef.current
+    try {
+      const summaries = await service.listRiskSummaries()
+      if (requestId !== riskRequestRef.current) return
+      setRisks(summaries)
+      setRisksFailed(false)
+    } catch {
+      if (requestId !== riskRequestRef.current) return
+      setRisks(new Map())
+      setRisksFailed(true)
+    }
+  }, [service])
+
+  // O serviço de pagamentos fica numa ref: um objeto novo a cada render não pode recarregar o quadro.
+  const loadPayments = useCallback(async () => {
+    const requestId = ++paymentRequestRef.current
+    try {
+      const index = await paymentsRef.current.loadPaymentIndex()
+      if (requestId === paymentRequestRef.current) setPaymentIndex(index)
+    } catch {
+      // sem a situação de pagamento os cartões aprovados só ficam sem o selo
+    }
+  }, [])
+
+  const refreshIndicators = useCallback((list: readonly Trip[]) => {
+    void loadRisks()
+    if (list.some((trip) => trip.status === 'aprovada')) void loadPayments()
+  }, [loadPayments, loadRisks])
+
+  const rememberRisk = useCallback((tripId: string, risk: TripRisk) => {
+    setRisks((current) => new Map(current).set(tripId, risk))
+  }, [])
+
   const load = useCallback(async () => {
     const requestId = ++listRequestRef.current
     setLoading(true); setError('')
@@ -113,27 +176,34 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
       if (requestId !== listRequestRef.current) return
       setNames(new Map(members.map((member) => [member.id, member.name])))
       applyTrips(list)
+      refreshIndicators(list)
     } catch (reason) {
       if (requestId === listRequestRef.current) setError(approvalErrorMessage(reason))
     } finally {
       setLoading(false)
     }
-  }, [applyTrips, period, service])
+  }, [applyTrips, period, refreshIndicators, service])
 
   const reloadTrips = useCallback(async () => {
     const requestId = ++listRequestRef.current
     try {
       const list = await service.listTrips(periodFilters(period))
-      if (requestId === listRequestRef.current) applyTrips(list)
+      if (requestId === listRequestRef.current) {
+        applyTrips(list)
+        refreshIndicators(list)
+      }
     } catch (reason) {
       if (requestId === listRequestRef.current) setError(approvalErrorMessage(reason))
     }
-  }, [applyTrips, period, service])
+  }, [applyTrips, period, refreshIndicators, service])
 
   // Estável entre renderizações: a tabela busca a foto da nota de novo quando ela muda.
   const readReceiptUrl = useCallback((objectKey: string) => service.readReceiptUrl(objectKey), [service])
 
   useEffect(() => { const timer = globalThis.setTimeout(() => { void load() }, 0); return () => globalThis.clearTimeout(timer) }, [load])
+  useEffect(() => { paymentsRef.current = payments }, [payments])
+  // Respostas que chegam depois de sair da tela são descartadas.
+  useEffect(() => () => { riskRequestRef.current += 1; paymentRequestRef.current += 1 }, [])
   useEffect(() => { if (openTrip) dialogRef.current?.focus() }, [openTrip])
   useEffect(() => {
     if (!focusTripId || openTrip) return
@@ -150,6 +220,15 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
   const currentUser = user
   const nameOf = (id: string) => names.get(id) ?? 'Colaborador'
   const filtered = Boolean(period.from || period.to)
+
+  // Sinais de risco do detalhe aberto e o que eles mudam na decisão (só quem pode decidir os vê bloqueados).
+  const detailRisk = detail.status === 'ready' ? detail.detail.risk ?? null : null
+  const canDecide = openTrip ? decisionAvailability(openTrip, currentUser).allowed : false
+  const approveBlock = openTrip && canDecide
+    ? (pendingConflictId === openTrip.id
+        ? { message: PENDING_EXPENSES_MESSAGE, reviewPath: tripReviewPath(openTrip.id, { pending: true }), announce: true }
+        : approveBlockFor(openTrip.id, detailRisk))
+    : null
 
   function applyPeriod(event: FormEvent) {
     event.preventDefault()
@@ -172,10 +251,11 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
     openTripIdRef.current = null
     setOpenTrip(null)
     setDialogError('')
+    setPendingConflictId(null)
   }
 
   async function openDetail(trip: Trip) {
-    setSuccess(''); setDialogError(''); setFocusTripId(null)
+    setSuccess(''); setDialogError(''); setFocusTripId(null); setPendingConflictId(null)
     openTripIdRef.current = trip.id
     setOpenTrip(trip)
     setDetail({ status: 'loading' })
@@ -187,12 +267,30 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
       if (latest.status !== trip.status) replaceTrip(latest)
       setOpenTrip(latest)
       setDetail({ status: 'ready', detail: loaded })
+      if (loaded.risk) rememberRisk(latest.id, loaded.risk) // o detalhe é mais recente que o resumo do quadro
       if (decisionAvailability(latest, currentUser).allowed && store && !store.ids().has(latest.id)) {
         store.mark(latest.id)
         setInAnalysis(store.ids())
       }
     } catch (reason) {
       if (openTripIdRef.current === trip.id) setDetail({ status: 'error', message: approvalErrorMessage(reason) })
+    }
+  }
+
+  // Recarrega o detalhe aberto sem passar por "Carregando": usado quando a API recusa a aprovação
+  // por despesa pendente, para a tela mostrar o que mudou desde que o detalhe foi aberto.
+  async function refreshOpenDetail(trip: Trip) {
+    try {
+      const loaded = await service.getTripDetail(trip.id)
+      if (openTripIdRef.current !== trip.id) return
+      if (loaded.trip.status !== trip.status) {
+        replaceTrip(loaded.trip)
+        setOpenTrip(loaded.trip)
+      }
+      setDetail({ status: 'ready', detail: loaded })
+      if (loaded.risk) rememberRisk(trip.id, loaded.risk)
+    } catch {
+      // o aviso de despesa pendente já está na tela; o detalhe anterior continua valendo
     }
   }
 
@@ -218,7 +316,16 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
       setSuccess(decision === 'approve' ? 'Viagem aprovada.' : 'Viagem rejeitada.')
       await reloadTrips()
     } catch (reason) {
-      if (reason instanceof ApiError && (reason.status === 404 || reason.status === 409)) {
+      if (decision === 'approve' && reason instanceof ApiError && isPendingExpensesConflict(reason) && openTripIdRef.current === trip.id) {
+        // 409 `decisao_despesa_pendente` (despesa com correção ou alerta sem decisão): não é "outro
+        // gestor decidiu". O diálogo continua aberto e leva às despesas pendentes.
+        setPendingConflictId(trip.id)
+        await refreshOpenDetail(trip)
+      } else if (decision === 'approve' && reason instanceof ApiError && isRejectedExpenseConflict(reason) && openTripIdRef.current === trip.id) {
+        // 409 `decisao_despesa_rejeitada`: a viagem continua aguardando, só não pode ser aprovada.
+        setDialogError(reason.message)
+        await refreshOpenDetail(trip)
+      } else if (reason instanceof ApiError && (reason.status === 404 || reason.status === 409)) {
         // outro gestor decidiu antes, ou a viagem não está mais disponível: atualiza o quadro
         if (openTripIdRef.current === trip.id) closeDetail()
         setError(reason.message)
@@ -259,6 +366,9 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
         </div>
       </form>
       {periodError ? <p id="approval-period-error" className="field-error" role="alert">{periodError}</p> : null}
+      {risksFailed && !loading ? (
+        <p className="board-risk-note" role="status">Não foi possível carregar os indicadores de risco. O quadro segue sem eles.</p>
+      ) : null}
       {truncated && !loading ? (
         <p className="approval-board__notice" role="status">
           Cada coluna mostra as {BOARD_STATUS_LIMIT} viagens mais recentes. Use o período para ver as demais.
@@ -282,16 +392,29 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
                 </div>
                 {items.length === 0 ? <p className="approval-column__empty">{emptyColumnText[column.id]}</p> : (
                   <ul className="approval-column__list">
-                    {items.map((trip) => (
-                      <li key={trip.id}>
-                        <button type="button" className="approval-card" data-trip-id={trip.id} onClick={() => void openDetail(trip)}>
-                          <strong>{nameOf(trip.userId)}</strong>
-                          <span className="approval-card__meta">Saída de {trip.originCity}</span>
-                          <span className="approval-card__meta">{formatPeriod(trip.startDate, trip.endDate)}</span>
-                          <span className={columnBadge[column.id].className}>{columnBadge[column.id].label}</span>
-                        </button>
-                      </li>
-                    ))}
+                    {items.map((trip) => {
+                      const waiting = column.id === 'aguardando' || column.id === 'em_analise'
+                      const risk = waiting ? risks.get(trip.id) : undefined
+                      const flagged = tripHasRisk(risk)
+                      const payment = column.id === 'aprovado' ? paymentIndex.get(trip.id) : undefined
+                      return (
+                        <li key={trip.id}>
+                          <button type="button" className={flagged ? 'approval-card approval-card--risk' : 'approval-card'} data-trip-id={trip.id} onClick={() => void openDetail(trip)}>
+                            <strong>{nameOf(trip.userId)}</strong>
+                            <span className="approval-card__meta">Saída de {trip.originCity}</span>
+                            <span className="approval-card__meta">{formatPeriod(trip.startDate, trip.endDate)}</span>
+                            <span className={columnBadge[column.id].className}>{columnBadge[column.id].label}</span>
+                            {flagged ? (
+                              <span className="board-risk">
+                                <span className="board-risk__badge">Alerta de risco</span>
+                                {tripRiskSummary(risk) ? <span className="board-risk__summary">{tripRiskSummary(risk)}</span> : null}
+                              </span>
+                            ) : null}
+                            {payment ? <PaymentStatusBadge status={payment.paymentStatus} /> : null}
+                          </button>
+                        </li>
+                      )
+                    })}
                   </ul>
                 )}
               </section>
@@ -318,6 +441,18 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
             <p className="approval-dialog__subtitle">Saída de {openTrip.originCity}, {formatPeriod(openTrip.startDate, openTrip.endDate)}</p>
             {detail.status === 'loading' ? <div className="panel-state" aria-busy="true"><p role="status">Carregando despesas…</p></div> : null}
             {detail.status === 'error' ? <FeedbackMessage tone="error">{detail.message}</FeedbackMessage> : null}
+            {detail.status === 'ready' && detailRisk && tripHasRisk(detailRisk) ? (
+              <section className="board-risk-summary" aria-label="Resumo de risco da viagem">
+                <p className="board-risk-summary__title">
+                  <span className="board-risk__badge">Alerta de risco</span>
+                  <span>{tripRiskSummary(detailRisk) ?? 'Há despesas para revisar.'}</span>
+                </p>
+                <p>
+                  <span>{detailRisk.requiresReview && canDecide ? 'Decida cada despesa na revisão completa antes de aprovar a viagem' : 'Veja os sinais de risco de cada despesa na revisão completa'}</span>.{' '}
+                  <Link to={tripReviewPath(openTrip.id, { pending: detailRisk.requiresReview })}>Revisar despesas</Link>
+                </p>
+              </section>
+            ) : null}
             {detail.status === 'ready' ? <TripExpensesTable detail={detail.detail} readReceiptUrl={readReceiptUrl} /> : null}
             {detail.status === 'ready' && detail.detail.expenses.length > 0 ? (
               <p className="approval-dialog__receipts">
@@ -339,6 +474,8 @@ export function ApprovalBoardPage({ service = approvalService, storage = browser
                 status={openTrip.status}
                 availability={decisionAvailability(openTrip, currentUser)}
                 sending={deciding.has(openTrip.id)}
+                approveBlock={approveBlock}
+                payment={paymentIndex.get(openTrip.id) ?? null}
                 onApprove={() => void decide(openTrip, 'approve')}
                 onReject={(reason) => void decide(openTrip, 'reject', reason)}
                 onBackToWaiting={() => backToWaiting(openTrip)}

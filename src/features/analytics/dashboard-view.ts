@@ -1,3 +1,4 @@
+import { parseInstant } from '../../lib/datetime'
 import { sumMoney } from './money'
 import type {
   CategoryForecastSummary,
@@ -89,8 +90,8 @@ function monthRows(data: ManagerDashboardResponse): MonthRow[] {
 
 function waitingSince(isoInstant: string | null, now: number): number | null {
   if (!isoInstant) return null
-  const sent = Date.parse(isoInstant)
-  return Number.isNaN(sent) ? null : Math.max(0, Math.floor((now - sent) / 1000))
+  const sent = parseInstant(isoInstant)
+  return sent ? Math.max(0, Math.floor((now - sent.getTime()) / 1000)) : null
 }
 
 // Mais antigas primeiro; viagem sem data de envio vai na frente (mesma ordem do servidor).

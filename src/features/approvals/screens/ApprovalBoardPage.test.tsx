@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import type { ReactNode } from 'react'
@@ -6,10 +6,12 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { AuthContext, type AuthContextValue } from '../../auth/auth-context-definition'
 import { ApiError, InvalidCredentialsError } from '../../auth/services/auth-errors'
+import type { PaymentService } from '../../payments/payment-service'
+import type { TripPayment } from '../../payments/types'
 import type { AnalysisStorage } from '../analysis-store'
 import { BOARD_STATUS_LIMIT } from '../approval-board'
 import type { ApprovalBoardService } from '../services/approval-service'
-import type { Trip, TripDetail } from '../types'
+import type { Trip, TripDetail, TripExpense, TripRisk } from '../types'
 import { ApprovalBoardPage } from './ApprovalBoardPage'
 
 const ADMIN_ID = 'admin-1'
@@ -65,8 +67,15 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-function renderPage(service: ApprovalBoardService, storage: AnalysisStorage = memoryStorage()) {
-  const ui: ReactNode = <AuthContext.Provider value={authValue()}><MemoryRouter><ApprovalBoardPage service={service} storage={storage} /></MemoryRouter></AuthContext.Provider>
+type PaymentsFake = Pick<PaymentService, 'loadPaymentIndex'>
+
+// Índice de pagamentos falso: os testes não dependem da API real de /payments.
+function makePayments(index: ReadonlyMap<string, TripPayment> = new Map()): PaymentsFake {
+  return { loadPaymentIndex: vi.fn().mockResolvedValue(index) }
+}
+
+function renderPage(service: ApprovalBoardService, storage: AnalysisStorage = memoryStorage(), payments: PaymentsFake = makePayments()) {
+  const ui: ReactNode = <AuthContext.Provider value={authValue()}><MemoryRouter><ApprovalBoardPage service={service} storage={storage} payments={payments} /></MemoryRouter></AuthContext.Provider>
   return render(ui)
 }
 
@@ -630,6 +639,395 @@ describe('S5-09 · comprovantes e auditoria na tabela de despesas', () => {
   })
 })
 
+describe('antifraude no quadro e no detalhe da viagem', () => {
+  const pendingRisk: TripRisk = { requiresReview: true, expensesToReview: 1, correctedExpenses: 1, alertCount: 1 }
+  const decidedRisk: TripRisk = { requiresReview: false, expensesToReview: 0, correctedExpenses: 1, alertCount: 1 }
+  const cleanExpense: TripExpense = { id: 'e-ok', date: '2026-10-20', categoryName: 'Hospedagem', amount: '120.00', status: 'validado', policyStatus: 'conforme', policyReasons: [], risk: { requiresReview: false, alerts: [], ocr: null, corrections: [] } }
+  const correctedExpense: TripExpense = {
+    id: 'e-risk',
+    date: '2026-10-21',
+    categoryName: 'Alimentação',
+    amount: '1500.00',
+    status: 'revisao_aprovador',
+    policyStatus: 'conforme',
+    policyReasons: [],
+    risk: {
+      requiresReview: true,
+      alerts: [{ code: 'divergencia_valor', message: 'Valor difere', details: { declared: '1500.00', read: '139.75' } }],
+      ocr: { source: 'ocr', amount: '139.75', categoryName: 'Alimentação', date: '2026-10-21', issuerCnpj: '12345678000190', confidence: 0.61, nfceAccessKey: null },
+      corrections: [{
+        correctedBy: { id: 'carlos', name: 'Carlos Souza' },
+        correctedAt: '2026-10-22T15:30:00Z',
+        before: { amount: '139.75', categoryName: 'Alimentação', date: '2026-10-21' },
+        after: { amount: '1500.00', categoryName: 'Alimentação', date: '2026-10-21' },
+      }],
+    },
+  }
+  const riskyDetail = (risk: TripRisk | null = pendingRisk): TripDetail => ({ trip: brasilia, total: '1620.00', expenses: [cleanExpense, correctedExpense], risk })
+  const summaries = (entries: [string, TripRisk][] = [['t-brasilia', pendingRisk]]) => vi.fn().mockResolvedValue(new Map(entries))
+  const conflict = new ApiError('Há despesa com correção manual ou alerta antifraude sem decisão do gestor; aprove ou rejeite cada uma antes de decidir a viagem', 409)
+
+  async function openBrasilia(service: ApprovalBoardService) {
+    const user = userEvent.setup()
+    renderPage(service)
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    await within(dialog()).findByText('Hospedagem')
+    return user
+  }
+
+  it('cartão com risco mostra o selo "Alerta de risco" em texto, com o resumo, e o nome do botão o inclui', async () => {
+    renderPage(makeService({ listRiskSummaries: summaries([['t-brasilia', pendingRisk], ['t-recife', pendingRisk]]) }))
+    await screen.findByRole('region', { name: 'Aguardando' })
+
+    const flagged = await within(column('Aguardando')).findByRole('button', { name: /Saída de Brasília.*Alerta de risco/ })
+    expect(within(flagged).getByText('Alerta de risco')).toBeInTheDocument()
+    expect(within(flagged).getByText('1 alerta de risco · 1 despesa corrigida')).toBeInTheDocument()
+    expect(flagged).toHaveAttribute('data-trip-id', 't-brasilia')
+    // sem risco, sem selo; e viagem já decidida não leva o aviso
+    expect(within(column('Aguardando')).getAllByText('Alerta de risco')).toHaveLength(1)
+    expect(within(column('Aprovado')).queryByText('Alerta de risco')).not.toBeInTheDocument()
+  })
+
+  it('o selo acompanha o cartão para Em análise', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService({ listRiskSummaries: summaries() }))
+    await screen.findByRole('region', { name: 'Aguardando' })
+    await user.click(await within(column('Aguardando')).findByRole('button', { name: /Saída de Brasília.*Alerta de risco/ }))
+    await within(dialog()).findByText('Hospedagem')
+
+    expect(within(column('Em análise')).getByRole('button', { name: /Saída de Brasília.*Alerta de risco/ })).toBeInTheDocument()
+  })
+
+  it('resumo sem sinais não marca o cartão', async () => {
+    renderPage(makeService({ listRiskSummaries: summaries([['t-brasilia', { requiresReview: false, expensesToReview: 0, correctedExpenses: 0, alertCount: 0 }]]) }))
+    await screen.findByRole('region', { name: 'Aguardando' })
+    await waitFor(() => expect(screen.queryByText('Alerta de risco')).not.toBeInTheDocument())
+    expect(card('Aguardando', 'Brasília')).toBeInTheDocument()
+  })
+
+  it('o quadro funciona quando os indicadores de risco falham, com uma nota discreta', async () => {
+    const service = makeService({ listRiskSummaries: vi.fn().mockRejectedValue(new ApiError('Você não tem permissão para realizar esta ação.', 403)) })
+    renderPage(service)
+
+    expect(await screen.findByText(/Não foi possível carregar os indicadores de risco/)).toBeInTheDocument()
+    expect(service.listRiskSummaries).toHaveBeenCalledTimes(1)
+    expect(within(column('Aguardando')).getAllByRole('button')).toHaveLength(3)
+    expect(screen.queryByText('Alerta de risco')).not.toBeInTheDocument()
+    expect(screen.queryByText('Você não tem permissão para realizar esta ação.')).not.toBeInTheDocument()
+  })
+
+  it('o resumo é pedido de novo ao atualizar e depois de uma decisão', async () => {
+    const user = userEvent.setup()
+    const service = makeService({ listRiskSummaries: summaries() })
+    renderPage(service)
+    await screen.findByRole('region', { name: 'Aguardando' })
+    expect(service.listRiskSummaries).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: 'Atualizar' }))
+    await waitFor(() => expect(service.listRiskSummaries).toHaveBeenCalledTimes(2))
+
+    await screen.findByRole('region', { name: 'Aguardando' })
+    await user.click(screen.getByRole('button', { name: /Saída de São Paulo/ }))
+    await user.click(await within(dialog()).findByRole('button', { name: 'Aprovar viagem' }))
+    await screen.findByText('Viagem aprovada.')
+    await waitFor(() => expect(service.listRiskSummaries).toHaveBeenCalledTimes(3))
+  })
+
+  it('o detalhe traz o risco mais recente e atualiza o cartão mesmo sem o resumo do quadro', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService({ getTripDetail: vi.fn().mockResolvedValue(riskyDetail()) }))
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    await within(dialog()).findByText('Hospedagem')
+    await user.keyboard('{Escape}')
+
+    expect(within(column('Em análise')).getByRole('button', { name: /Saída de Brasília.*Alerta de risco/ })).toBeInTheDocument()
+  })
+
+  it('o detalhe mostra os sinais da despesa: alertas, CNPJ lido, confiança e antes/depois da correção', async () => {
+    await openBrasilia(makeService({ getTripDetail: vi.fn().mockResolvedValue(riskyDetail()) }))
+    const signals = within(dialog()).getByRole('region', { name: 'Sinais de risco: Alimentação em 21/10/2026' })
+
+    expect(within(signals).getByText(/O valor informado difere do valor da nota/)).toBeInTheDocument()
+    expect(within(signals).getByText('12.345.678/0001-90')).toBeInTheDocument()
+    expect(within(signals).getByText('61%')).toBeInTheDocument()
+    expect(within(signals).getByText(/Corrigida por/)).toHaveTextContent('Corrigida por Carlos Souza em 22/10/2026')
+    const diff = within(signals).getByRole('table', { name: /antes e depois da correção feita por Carlos Souza/ })
+    expect(within(diff).getByText(/139,75/)).toBeInTheDocument()
+    expect(within(diff).getAllByText(/1\.500,00/).length).toBeGreaterThan(0)
+    // despesa sem sinais não ganha linha extra nem "Sem sinais de risco" repetido
+    expect(within(dialog()).queryByText('Sem sinais de risco')).not.toBeInTheDocument()
+    expect(within(dialog()).getAllByRole('region', { name: /^Sinais de risco/ })).toHaveLength(1)
+  })
+
+  it('a linha extra ocupa a largura toda da tabela', async () => {
+    await openBrasilia(makeService({ getTripDetail: vi.fn().mockResolvedValue(riskyDetail()) }))
+    const row = within(dialog()).getByRole('region', { name: /^Sinais de risco/ }).closest('td') as HTMLElement
+
+    expect(row).toHaveAttribute('colspan', '6')
+  })
+
+  it('rotula o status da despesa, incluindo a correção que espera decisão, e nunca deixa vazio', async () => {
+    const detail: TripDetail = {
+      trip: brasilia,
+      total: '400.00',
+      expenses: [
+        { ...cleanExpense, id: 'a', categoryName: 'Hospedagem', status: 'revisao_aprovador' },
+        { ...cleanExpense, id: 'b', categoryName: 'Transporte', status: 'aprovada' },
+        { ...cleanExpense, id: 'c', categoryName: 'Alimentação', status: 'rejeitada' },
+        { ...cleanExpense, id: 'd', categoryName: 'Outros', status: 'status_novo_da_api' },
+        { ...cleanExpense, id: 'e', categoryName: 'Pedágio', status: undefined },
+      ],
+    }
+    await openBrasilia(makeService({ getTripDetail: vi.fn().mockResolvedValue(detail) }))
+    const rows = within(within(dialog()).getByRole('table')).getAllByRole('row')
+    const statusOf = (category: string) => within(rows.find((row) => within(row).queryByText(category)) as HTMLElement).getAllByRole('cell')[3]
+
+    expect(statusOf('Hospedagem')).toHaveTextContent('Correção para decidir')
+    expect(statusOf('Transporte')).toHaveTextContent('Aprovada')
+    expect(statusOf('Alimentação')).toHaveTextContent('Rejeitada')
+    expect(statusOf('Outros')).toHaveTextContent('Registrada')
+    expect(statusOf('Pedágio')).toHaveTextContent('Não informada')
+    expect(within(dialog()).queryByText(/desconhecid/i)).not.toBeInTheDocument()
+  })
+
+  it('o topo do detalhe resume o risco e leva às despesas pendentes', async () => {
+    await openBrasilia(makeService({ getTripDetail: vi.fn().mockResolvedValue(riskyDetail()) }))
+    const summary = within(dialog()).getByRole('region', { name: 'Resumo de risco da viagem' })
+
+    expect(within(summary).getByText('Alerta de risco')).toBeInTheDocument()
+    expect(within(summary).getByText('1 alerta de risco · 1 despesa corrigida')).toBeInTheDocument()
+    expect(within(summary).getByText('Decida cada despesa na revisão completa antes de aprovar a viagem')).toBeInTheDocument()
+    expect(within(summary).getByRole('link', { name: 'Revisar despesas' })).toHaveAttribute('href', '/app/admin/aprovacoes/t-brasilia#despesas-pendentes')
+  })
+
+  it('sem pendência (tudo decidido) o resumo só convida a ver os sinais, sem exigir decisão', async () => {
+    await openBrasilia(makeService({ getTripDetail: vi.fn().mockResolvedValue(riskyDetail(decidedRisk)) }))
+    const summary = within(dialog()).getByRole('region', { name: 'Resumo de risco da viagem' })
+
+    expect(within(summary).queryByText(/Decida cada despesa/)).not.toBeInTheDocument()
+    expect(within(summary).getByRole('link', { name: 'Revisar despesas' })).toHaveAttribute('href', '/app/admin/aprovacoes/t-brasilia')
+    expect(within(dialog()).getByRole('button', { name: 'Aprovar viagem' })).toBeEnabled()
+  })
+
+  it('viagem sem sinais de risco não ganha resumo', async () => {
+    await openBrasilia(makeService({ getTripDetail: vi.fn().mockResolvedValue(riskyDetail({ requiresReview: false, expensesToReview: 0, correctedExpenses: 0, alertCount: 0 })) }))
+
+    expect(within(dialog()).queryByRole('region', { name: 'Resumo de risco da viagem' })).not.toBeInTheDocument()
+  })
+
+  it('com despesa pendente, "Aprovar viagem" fica desabilitado com explicação e atalho; rejeitar segue livre', async () => {
+    const service = makeService({ getTripDetail: vi.fn().mockResolvedValue(riskyDetail()) })
+    const user = await openBrasilia(service)
+    const approve = within(dialog()).getByRole('button', { name: 'Aprovar viagem' })
+
+    expect(approve).toBeDisabled()
+    const explanation = within(dialog()).getByText(/Falta decidir 1 despesa com correção do colaborador ou alerta de risco/)
+    expect(approve).toHaveAccessibleDescription(/Falta decidir 1 despesa/)
+    expect(within(explanation).getByRole('link', { name: 'Ir para as despesas pendentes' })).toHaveAttribute('href', '/app/admin/aprovacoes/t-brasilia#despesas-pendentes')
+    expect(within(dialog()).getByRole('button', { name: 'Rejeitar viagem' })).toBeEnabled()
+
+    await user.click(approve)
+    expect(service.approveTrip).not.toHaveBeenCalled()
+
+    await user.click(within(dialog()).getByRole('button', { name: 'Rejeitar viagem' }))
+    await user.type(within(dialog()).getByLabelText('Motivo da rejeição'), 'Valor sem comprovação')
+    await user.click(within(dialog()).getByRole('button', { name: 'Confirmar rejeição' }))
+    await waitFor(() => expect(service.rejectTrip).toHaveBeenCalledWith('t-brasilia', 'Valor sem comprovação'))
+  })
+
+  it('a API recusa a aprovação por despesa pendente: o diálogo continua aberto, recarrega o detalhe e leva às pendentes', async () => {
+    const getTripDetail = vi.fn()
+      .mockResolvedValueOnce(detailOf(brasilia))
+      .mockResolvedValue(riskyDetail())
+    const service = makeService({ getTripDetail, approveTrip: vi.fn().mockRejectedValue(conflict) })
+    const user = await openBrasilia(service)
+    await user.click(within(dialog()).getByRole('button', { name: 'Aprovar viagem' }))
+
+    const notice = await within(dialog()).findByText('Esta viagem tem despesas com correção do colaborador ou alerta de risco sem decisão.')
+    expect(within(notice).getByRole('link', { name: 'Ir para as despesas pendentes' })).toHaveAttribute('href', '/app/admin/aprovacoes/t-brasilia#despesas-pendentes')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    // nada do erro genérico no topo da página, e o quadro não foi recarregado
+    expect(screen.queryByText(conflict.message)).not.toBeInTheDocument()
+    expect(service.listTrips).toHaveBeenCalledTimes(1)
+    // o detalhe foi recarregado e já mostra os sinais
+    expect(getTripDetail).toHaveBeenCalledTimes(2)
+    expect(await within(dialog()).findByRole('region', { name: 'Resumo de risco da viagem' })).toBeInTheDocument()
+    expect(within(dialog()).getByRole('region', { name: /^Sinais de risco: Alimentação/ })).toBeInTheDocument()
+    // continua sem aprovar, e o foco vai ao aviso em vez de se perder no botão desabilitado
+    expect(within(dialog()).getByRole('button', { name: 'Aprovar viagem' })).toBeDisabled()
+    expect(notice).toHaveFocus()
+    expect(notice).toHaveAttribute('role', 'alert')
+    expect(within(dialog()).getAllByRole('link', { name: 'Ir para as despesas pendentes' })).toHaveLength(1)
+  })
+
+  it('a recarga do detalhe após a recusa pode falhar sem derrubar o aviso', async () => {
+    const getTripDetail = vi.fn().mockResolvedValueOnce(detailOf(brasilia)).mockRejectedValue(new ApiError('A API respondeu com erro.', 500))
+    const user = await openBrasilia(makeService({ getTripDetail, approveTrip: vi.fn().mockRejectedValue(conflict) }))
+    await user.click(within(dialog()).getByRole('button', { name: 'Aprovar viagem' }))
+
+    expect(await within(dialog()).findByText('Esta viagem tem despesas com correção do colaborador ou alerta de risco sem decisão.')).toBeInTheDocument()
+    expect(within(dialog()).getByText('Hospedagem')).toBeInTheDocument()
+    expect(screen.queryByText('A API respondeu com erro.')).not.toBeInTheDocument()
+  })
+
+  it('o código estável decisao_despesa_pendente decide, mesmo que o texto do detail mude', async () => {
+    const getTripDetail = vi.fn()
+      .mockResolvedValueOnce(detailOf(brasilia))
+      .mockResolvedValue(riskyDetail())
+    const coded = new ApiError('Texto reescrito pelo servidor, sem as palavras de antes', 409, undefined, 'decisao_despesa_pendente')
+    const service = makeService({ getTripDetail, approveTrip: vi.fn().mockRejectedValue(coded) })
+    const user = await openBrasilia(service)
+    await user.click(within(dialog()).getByRole('button', { name: 'Aprovar viagem' }))
+
+    const notice = await within(dialog()).findByText('Esta viagem tem despesas com correção do colaborador ou alerta de risco sem decisão.')
+    expect(within(notice).getByRole('link', { name: 'Ir para as despesas pendentes' })).toHaveAttribute('href', '/app/admin/aprovacoes/t-brasilia#despesas-pendentes')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByText(coded.message)).not.toBeInTheDocument()
+    expect(service.listTrips).toHaveBeenCalledTimes(1)
+  })
+
+  it('409 de outro gestor (código diferente) continua fechando o diálogo, avisando e recarregando o quadro', async () => {
+    const other = new ApiError('Viagem não está aguardando aprovação', 409, undefined, 'viagem_fora_da_fila')
+    const service = makeService({ approveTrip: vi.fn().mockRejectedValue(other) })
+    const user = await openBrasilia(service)
+    await user.click(within(dialog()).getByRole('button', { name: 'Aprovar viagem' }))
+
+    expect(await screen.findByText('Viagem não está aguardando aprovação')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(service.listTrips).toHaveBeenCalledTimes(2))
+  })
+
+  it('409 de despesa rejeitada (por código ou pelo texto) mantém o diálogo aberto com a mensagem, sem fingir que outro gestor decidiu', async () => {
+    for (const rejected of [
+      new ApiError('Há despesa rejeitada; rejeite a viagem para o colaborador corrigir', 409, undefined, 'decisao_despesa_rejeitada'),
+      new ApiError('Há despesa rejeitada', 409),
+    ]) {
+      const service = makeService({ approveTrip: vi.fn().mockRejectedValue(rejected) })
+      const user = await openBrasilia(service)
+      await user.click(within(dialog()).getByRole('button', { name: 'Aprovar viagem' }))
+
+      expect(await within(dialog()).findByText(rejected.message)).toBeInTheDocument()
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(service.listTrips).toHaveBeenCalledTimes(1)
+      cleanup()
+    }
+  })
+
+  it('o aviso de pendência some ao fechar e abrir outra viagem', async () => {
+    const getTripDetail = vi.fn(async (id: string) => detailOf(id === 't-brasilia' ? brasilia : saoPaulo))
+    const user = await openBrasilia(makeService({ getTripDetail, approveTrip: vi.fn().mockRejectedValue(conflict) }))
+    await user.click(within(dialog()).getByRole('button', { name: 'Aprovar viagem' }))
+    await within(dialog()).findByText(/sem decisão\./)
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: /Saída de São Paulo/ }))
+
+    expect(await within(dialog()).findByRole('button', { name: 'Aprovar viagem' })).toBeEnabled()
+    expect(within(dialog()).queryByText(/sem decisão\./)).not.toBeInTheDocument()
+  })
+})
+
+describe('situação de pagamento das viagens aprovadas', () => {
+  const index = (...items: TripPayment[]) => new Map(items.map((item) => [item.tripId, item]))
+  const payment = (tripId: string, overrides: Partial<TripPayment> = {}): TripPayment => ({
+    tripId, ownerId: 'carlos', ownerName: 'Carlos Souza', originCity: 'Recife', total: '1370.00', approvedAt: '2026-10-25T12:00:00Z', approvedByName: 'Ana Gestora',
+    paymentStatus: 'pendente', batchId: null, batchStatus: null, paidAt: null, paymentReference: null, paidByName: null, failureReason: null, ...overrides,
+  })
+
+  it('o cartão aprovado mostra a situação do pagamento em texto', async () => {
+    renderPage(makeService(), memoryStorage(), makePayments(index(payment('t-recife', { paymentStatus: 'em_lote' }))))
+    await screen.findByRole('region', { name: 'Aprovado' })
+
+    const approved = await within(column('Aprovado')).findByRole('button', { name: /Saída de Recife.*Pagamento:\s*Em lote/ })
+    expect(within(approved).getByText('Em lote')).toBeInTheDocument()
+    expect(within(column('Aguardando')).queryByText('Em lote')).not.toBeInTheDocument()
+    expect(within(column('Rejeitado')).queryByText(/Pagamento/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['pendente', 'Pendente'],
+    ['em_lote', 'Em lote'],
+    ['paga', 'Paga'],
+    ['falhou', 'Falhou'],
+  ] as const)('rotula a situação "%s" como "%s"', async (status, label) => {
+    renderPage(makeService(), memoryStorage(), makePayments(index(payment('t-recife', { paymentStatus: status }))))
+    await screen.findByRole('region', { name: 'Aprovado' })
+
+    expect(await within(column('Aprovado')).findByText(label)).toBeInTheDocument()
+  })
+
+  it('viagem aprovada fora do índice fica sem selo, e a falha do índice não atrapalha o quadro', async () => {
+    const failing: PaymentsFake = { loadPaymentIndex: vi.fn().mockRejectedValue(new ApiError('Você não tem permissão para realizar esta ação.', 403)) }
+    renderPage(makeService(), memoryStorage(), failing)
+
+    await screen.findByRole('region', { name: 'Aguardando' })
+    expect(failing.loadPaymentIndex).toHaveBeenCalledTimes(1)
+    expect(card('Aprovado', 'Recife')).toBeInTheDocument()
+    expect(within(column('Aprovado')).queryByText(/Pagamento/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Você não tem permissão para realizar esta ação.')).not.toBeInTheDocument()
+  })
+
+  it('só consulta pagamentos quando há viagem aprovada no quadro', async () => {
+    const payments = makePayments()
+    renderPage(makeService({ listTrips: vi.fn().mockResolvedValue([brasilia, belo]) }), memoryStorage(), payments)
+    await screen.findByRole('region', { name: 'Aguardando' })
+
+    expect(payments.loadPaymentIndex).not.toHaveBeenCalled()
+  })
+
+  it('trocar o objeto do serviço de pagamentos não recarrega o quadro', async () => {
+    const service = makeService()
+    const view = renderPage(service)
+    await screen.findByRole('region', { name: 'Aguardando' })
+
+    view.rerender(<AuthContext.Provider value={authValue()}><MemoryRouter><ApprovalBoardPage service={service} storage={memoryStorage()} payments={makePayments()} /></MemoryRouter></AuthContext.Provider>)
+    await act(async () => { await Promise.resolve() })
+
+    expect(service.listTrips).toHaveBeenCalledTimes(1)
+  })
+
+  it('o detalhe de uma viagem paga mostra a referência e a data', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService(), memoryStorage(), makePayments(index(payment('t-recife', { paymentStatus: 'paga', paymentReference: 'PIX-2026-0042', paidAt: '2026-10-27T15:30:00Z' }))))
+    await screen.findByRole('region', { name: 'Aprovado' })
+    await user.click(await within(column('Aprovado')).findByRole('button', { name: /Saída de Recife/ }))
+    const status = await within(dialog()).findByRole('region', { name: 'Situação do pagamento' })
+
+    expect(within(status).getByText('Paga')).toBeInTheDocument()
+    expect(within(status).getByText('Referência PIX-2026-0042')).toBeInTheDocument()
+    expect(within(status).getByText('Paga em 27/10/2026, 12:30')).toBeInTheDocument()
+  })
+
+  it('o detalhe de um pagamento que falhou mostra o motivo', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService(), memoryStorage(), makePayments(index(payment('t-recife', { paymentStatus: 'falhou', failureReason: 'Conta bancária recusada' }))))
+    await screen.findByRole('region', { name: 'Aprovado' })
+    await user.click(await within(column('Aprovado')).findByRole('button', { name: /Saída de Recife/ }))
+    const status = await within(dialog()).findByRole('region', { name: 'Situação do pagamento' })
+
+    expect(within(status).getByText('Falhou')).toBeInTheDocument()
+    expect(within(status).getByText('Motivo da falha: Conta bancária recusada')).toBeInTheDocument()
+  })
+
+  it('o detalhe de viagem aprovada sem registro de pagamento só diz que foi aprovada', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService())
+    await screen.findByRole('region', { name: 'Aprovado' })
+    await user.click(await within(column('Aprovado')).findByRole('button', { name: /Saída de Recife/ }))
+
+    expect(await within(dialog()).findByText('Viagem aprovada.')).toBeInTheDocument()
+    expect(within(dialog()).queryByRole('region', { name: 'Situação do pagamento' })).not.toBeInTheDocument()
+  })
+
+  it('viagem aguardando não mostra pagamento no detalhe', async () => {
+    const user = userEvent.setup()
+    renderPage(makeService(), memoryStorage(), makePayments(index(payment('t-brasilia', { paymentStatus: 'paga' }))))
+    await user.click(await screen.findByRole('button', { name: /Saída de Brasília/ }))
+    await within(dialog()).findByText('Hospedagem')
+
+    expect(within(dialog()).queryByRole('region', { name: 'Situação do pagamento' })).not.toBeInTheDocument()
+  })
+})
+
 describe('S6-14 · acessibilidade do Kanban de aprovação', () => {
   async function audit() {
     // jsdom não calcula layout/contraste; as cores são conferidas em accessibility.test.tsx.
@@ -648,6 +1046,38 @@ describe('S6-14 · acessibilidade do Kanban de aprovação', () => {
 
     await user.click(screen.getByRole('button', { name: /Saída de Brasília/ }))
     await within(dialog()).findByRole('link', { name: /Ver fotos das notas e dados lidos/ })
+    await audit()
+  })
+
+  it('quadro com selos de risco e pagamento, e detalhe com sinais de risco e aprovação bloqueada, não têm violações', async () => {
+    const user = userEvent.setup()
+    const risk: TripRisk = { requiresReview: true, expensesToReview: 1, correctedExpenses: 1, alertCount: 1 }
+    const detail: TripDetail = {
+      trip: brasilia,
+      total: '1620.00',
+      risk,
+      expenses: [
+        { id: 'e-ok', date: '2026-10-20', categoryName: 'Hospedagem', amount: '120.00', status: 'validado', policyStatus: 'conforme', policyReasons: [] },
+        {
+          id: 'e-risk', date: '2026-10-21', categoryName: 'Alimentação', amount: '1500.00', status: 'revisao_aprovador', policyStatus: 'conforme', policyReasons: [], hasReceipt: true, ocrStatus: 'concluido', objectKey: 'k/nota.jpg',
+          risk: {
+            requiresReview: true,
+            alerts: [{ code: 'divergencia_valor', message: 'x', details: { declared: '1500.00', read: '139.75' } }],
+            ocr: { source: 'ocr', amount: '139.75', categoryName: 'Alimentação', date: '2026-10-21', issuerCnpj: '12345678000190', confidence: 0.61, nfceAccessKey: null },
+            corrections: [{ correctedBy: { id: 'carlos', name: 'Carlos Souza' }, correctedAt: '2026-10-22T15:30:00Z', before: { amount: '139.75', categoryName: 'Alimentação', date: '2026-10-21' }, after: { amount: '1500.00', categoryName: 'Alimentação', date: '2026-10-21' } }],
+          },
+        },
+      ],
+    }
+    const payments: PaymentsFake = { loadPaymentIndex: vi.fn().mockResolvedValue(new Map([['t-recife', { tripId: 't-recife', paymentStatus: 'paga' } as TripPayment]])) }
+    renderPage(makeService({ getTripDetail: vi.fn().mockResolvedValue(detail), listRiskSummaries: vi.fn().mockResolvedValue(new Map([['t-brasilia', risk]])) }), memoryStorage(), payments)
+    await screen.findByRole('region', { name: 'Aguardando' })
+    await within(column('Aguardando')).findByRole('button', { name: /Saída de Brasília.*Alerta de risco/ })
+    await within(column('Aprovado')).findByText('Paga')
+    await audit()
+
+    await user.click(screen.getByRole('button', { name: /Saída de Brasília/ }))
+    await within(dialog()).findByRole('region', { name: /^Sinais de risco: Alimentação/ })
     await audit()
   })
 })

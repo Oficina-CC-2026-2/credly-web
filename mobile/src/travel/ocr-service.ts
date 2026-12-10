@@ -2,6 +2,7 @@ import {
   enumValues, type ApiExpenseOcr, type ApiOcrCorrected, type ApiOcrCorrection, type ApiOcrExtraction, type ApiOcrStatus,
 } from '../api/contract'
 import { MobileApiClient, mobileApiClient } from '../auth/api-client'
+import { classifyExpenseError } from '../auth/errors'
 import { isPolicyStatus, type PolicyStatus } from './expense-service'
 
 /** Estados da nota publicados pelo servidor (ReceiptOcrStatus): `receipt.ocr_status`. */
@@ -99,10 +100,15 @@ export class HttpOcrService implements OcrService {
       category_id: input.categoryId,
       expense_date: input.expenseDate,
     }
-    const response = await this.api.request<ApiOcrCorrected>(
-      `/expenses/${encodeURIComponent(expenseId)}/ocr`,
-      { method: 'PATCH', authenticated: true, body: JSON.stringify(body) },
-    )
+    let response: ApiOcrCorrected
+    try {
+      response = await this.api.request<ApiOcrCorrected>(
+        `/expenses/${encodeURIComponent(expenseId)}/ocr`,
+        { method: 'PATCH', authenticated: true, body: JSON.stringify(body) },
+      )
+    } catch (error) {
+      throw classifyExpenseError(error)
+    }
     if (
       !response ||
       !response.id ||

@@ -1,0 +1,85 @@
+/* Quadro de aprovação: sinais de risco, bloqueio de "Aprovar viagem" e situação de pagamento.
+   Pares de cor com contraste >= 4,5:1: 825000 sobre fff4de, a92a20 sobre fff0ee, 15653f sobre edf8f1,
+   536079 sobre f1f3f8. O risco nunca aparece só por cor: o selo sempre traz o texto "Alerta de risco". */
+
+.board-risk {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  margin-top: var(--space-1);
+}
+
+.board-risk__badge {
+  display: inline-flex;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #fff4de;
+  color: #825000;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.board-risk__summary {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.approval-card--risk { border-color: #825000; }
+
+.board-risk-note {
+  margin: 0 0 var(--space-4);
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+/* Resumo de risco no topo do detalhe da viagem. */
+.confirm-dialog .board-risk-summary {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 12px 14px;
+  border-left: 4px solid #825000;
+  border-radius: 8px;
+  background: #fff4de;
+  color: #3d2700;
+}
+
+.confirm-dialog .board-risk-summary p { margin: 0; }
+.board-risk-summary__title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-weight: 700; }
+.board-risk-summary .board-risk__badge { background: #825000; color: #fff; }
+.board-risk-summary a { color: #3d2700; font-weight: 700; text-underline-offset: 3px; }
+
+/* Despesa com sinais de risco: a linha extra com os alertas fica colada à da despesa. */
+.approval-expenses .approval-expenses__row--flagged td { border-bottom: 0; }
+.approval-expenses .approval-expenses__risk-row td { padding-top: 0; }
+.approval-expenses .approval-expenses__risk-row .risk-signals { margin: 0; }
+
+/* "Aprovar viagem" indisponível enquanto há despesa pendente de decisão. */
+.confirm-dialog .board-blocked {
+  margin: 0 0 var(--space-4);
+  padding: 12px 14px;
+  border-left: 4px solid #825000;
+  border-radius: 8px;
+  background: #fff4de;
+  color: #3d2700;
+}
+
+.board-blocked a { color: #3d2700; font-weight: 700; text-underline-offset: 3px; }
+.board-blocked:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Situação do pagamento da viagem aprovada. */
+.board-payment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-4);
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.board-payment__title { color: var(--brand-ink); font-weight: 700; }
+
+/* Selo de risco na coluna "Situação" da tabela de despesas. */
+.approval-expenses .approval-expenses__risk-flag { display: block; width: fit-content; margin-top: 6px; }

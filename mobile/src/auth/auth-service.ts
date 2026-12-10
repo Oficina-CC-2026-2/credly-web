@@ -3,7 +3,8 @@ import { InvalidSessionError, isTransientError } from './errors'
 import { mobileApiClient } from './api-client'
 import { hasValidTenantInvariant } from './access-control'
 import { secureTokenStore } from './secure-token-store'
-import type { AuthUser, BackendRole, LoginCredentials, MobileAuthService, TokenStorage } from './types'
+import type { AuthUser, BackendRole, LoginCredentials, MobileAuthService, TokenStorage, UserProfileCache } from './types'
+import { asyncUserCache } from './user-cache'
 
 /**
  * `GET /auth/me` não publica `permissions` no contrato atual: o app cai nas permissões
@@ -30,31 +31,45 @@ export class HttpMobileAuthService implements MobileAuthService {
   constructor(
     private readonly api = mobileApiClient,
     private readonly storage: TokenStorage = secureTokenStore,
+    private readonly profile: UserProfileCache = asyncUserCache,
   ) {}
 
   /**
-   * Devolve o usuário, `null` sem sessão salva ou com sessão recusada pelo servidor, e
-   * rejeita quando só não foi possível validar (rede, timeout, 5xx): os tokens ficam no
-   * SecureStore e o app oferece tentar de novo, inclusive no primeiro uso sem conexão.
+   * Devolve o usuário, `null` sem sessão salva ou com sessão recusada pelo servidor.
+   * Quando só não foi possível validar (rede, timeout, 5xx) os tokens ficam no SecureStore e:
+   * com a identidade da última validação guardada no aparelho, o app abre offline com ela
+   * (a fila de pendências sincroniza quando a rede volta); sem ela, rejeita e o app
+   * oferece tentar de novo.
    */
   async restoreSession() {
     try {
       await this.storage.hydrate()
-      if (!await this.storage.hasSession()) return null
-      return await this.getCurrentUser()
+      if (!await this.storage.hasSession()) {
+        await this.profile.clear().catch(() => undefined)
+        return null
+      }
+      const user = await this.getCurrentUser()
+      await this.profile.save(user).catch(() => undefined)
+      return user
     } catch (error) {
-      if (isTransientError(error)) throw error
+      if (isTransientError(error)) {
+        const cached = await this.profile.load().catch(() => null)
+        if (cached && hasValidTenantInvariant(cached) && await this.storage.hasSession()) return cached
+        throw error
+      }
       try {
         await this.storage.clear()
       } catch {
         // A memória local já foi limpa; falhas nativas não devem travar o app.
       }
+      await this.profile.clear().catch(() => undefined)
       return null
     }
   }
 
   async login(credentials: LoginCredentials) {
     await this.storage.clear()
+    await this.profile.clear().catch(() => undefined)
     const body: ApiLoginRequest = {
       email: credentials.email.trim().toLowerCase(),
       password: credentials.password,
@@ -70,7 +85,9 @@ export class HttpMobileAuthService implements MobileAuthService {
       refreshToken: response.refresh_token,
     }, credentials.rememberMe)
     try {
-      return await this.getCurrentUser()
+      const user = await this.getCurrentUser()
+      await this.profile.save(user).catch(() => undefined)
+      return user
     } catch (error) {
       await this.storage.clear()
       throw error
@@ -100,6 +117,7 @@ export class HttpMobileAuthService implements MobileAuthService {
   async logout() {
     const refreshToken = await this.storage.getRefreshToken()
     await this.storage.clear()
+    await this.profile.clear().catch(() => undefined)
     if (!refreshToken) return
     try {
       const body: ApiLogoutRequest = { refresh_token: refreshToken }

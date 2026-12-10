@@ -53,6 +53,8 @@ export type ApiReceiptUploadRequest = RequestBody<'/uploads/receipts', 'post'>
 export type ApiReceiptUploadTicket = ResponseBody<'/uploads/receipts', 'post', 201>
 export type ApiReceiptReadRequest = RequestBody<'/uploads/receipts/read', 'post'>
 export type ApiReceiptReadTicket = ResponseBody<'/uploads/receipts/read', 'post'>
+export type ApiReceiptConfirmRequest = RequestBody<'/uploads/receipts/confirm', 'post'>
+export type ApiReceiptConfirmResponse = ResponseBody<'/uploads/receipts/confirm', 'post'>
 
 // OCR
 export type ApiOcrStatus = Schemas['ReceiptOcrStatus']
@@ -82,7 +84,8 @@ export type ContractGuards = [
   Assert<Resolved<ApiTripClosed>>, Assert<Resolved<ApiTripReopened>>, Assert<Resolved<ApiExpense>>,
   Assert<Resolved<ApiExpenseCreate>>, Assert<Resolved<ApiExpenseUpdate>>, Assert<Resolved<ApiExpenseUpdated>>,
   Assert<Resolved<ApiReceiptUploadRequest>>, Assert<Resolved<ApiReceiptUploadTicket>>,
-  Assert<Resolved<ApiReceiptReadRequest>>, Assert<Resolved<ApiReceiptReadTicket>>, Assert<Resolved<ApiExpenseOcr>>,
+  Assert<Resolved<ApiReceiptReadRequest>>, Assert<Resolved<ApiReceiptReadTicket>>,
+  Assert<Resolved<ApiReceiptConfirmRequest>>, Assert<Resolved<ApiReceiptConfirmResponse>>, Assert<Resolved<ApiExpenseOcr>>,
   Assert<Resolved<ApiOcrCorrection>>, Assert<Resolved<ApiOcrCorrected>>, Assert<Resolved<ApiNotificationList>>,
   Assert<Resolved<ApiMarkAllRead>>,
 ]

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiUnavailableError, InvalidCredentialsError, SessionExpiredError } from './auth-errors'
+import { ApiError, ApiUnavailableError, InvalidCredentialsError, SessionExpiredError } from './auth-errors'
 import { ApiClient } from './api-client'
 import { HttpAuthService } from './auth-service'
 import { tokenStore } from './token-store'
@@ -19,7 +19,7 @@ describe('integração HTTP de autenticação', () => {
   it('faz login, mantém tokens em memória e carrega /auth/me', async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(jsonResponse({
-        access_token: 'access-1', refresh_token: 'refresh-1', token_type: 'bearer', expires_in: 1800,
+        access_token: 'access-1', token_type: 'bearer', expires_in: 1800,
       }))
       .mockResolvedValueOnce(jsonResponse({
         id: 'user-1', name: 'Admin A', email: 'admin@empresaa.com', role: 'admin',
@@ -31,10 +31,10 @@ describe('integração HTTP de autenticação', () => {
       email: 'ADMIN@EMPRESAA.COM', password: '123456', tenantCnpj: '00000000000000',
     })
 
-    expect(fetcher).toHaveBeenNthCalledWith(1, '/api/auth/login', expect.objectContaining({ method: 'POST' }))
+    expect(fetcher).toHaveBeenNthCalledWith(1, '/api/auth/browser/login', expect.objectContaining({ method: 'POST' }))
     const loginBody = JSON.parse(String(fetcher.mock.calls[0][1]?.body))
     expect(loginBody).toEqual({
-      email: 'admin@empresaa.com', password: '123456', tenant_cnpj: '00000000000000',
+      email: 'admin@empresaa.com', password: '123456', tenant_cnpj: '00000000000000', remember_me: false,
     })
     const meHeaders = fetcher.mock.calls[1][1]?.headers as Headers
     expect(meHeaders.get('Authorization')).toBe('Bearer access-1')
@@ -43,13 +43,11 @@ describe('integração HTTP de autenticação', () => {
     expect(localStorage.getItem('credly:auth:tokens:v1')).toBeNull()
   })
 
-  it.each([
-    ['localStorage', true],
-    ['sessionStorage', false],
-  ])('login guarda o refresh token no %s conforme "Manter-me conectado"', async (name, rememberMe) => {
+  it.each([true, false])('login envia remember_me=%s e não guarda token nenhum no Web Storage', async (rememberMe) => {
+    localStorage.clear()
     sessionStorage.clear()
     const fetcher = vi.fn()
-      .mockResolvedValueOnce(jsonResponse({ access_token: 'access-1', refresh_token: 'refresh-1', token_type: 'bearer', expires_in: 300 }))
+      .mockResolvedValueOnce(jsonResponse({ access_token: 'access-1', token_type: 'bearer', expires_in: 300 }))
       .mockResolvedValueOnce(jsonResponse({
         id: 'user-1', name: 'Admin A', email: 'admin@empresaa.com', role: 'admin',
         tenant_id: 'tenant-a', tenant_name: 'Empresa A',
@@ -58,13 +56,27 @@ describe('integração HTTP de autenticação', () => {
 
     await service.login('adminFinance', { email: 'admin@empresaa.com', password: '123456', rememberMe })
 
-    const [kept, other] = name === 'localStorage' ? [localStorage, sessionStorage] : [sessionStorage, localStorage]
-    expect(kept.getItem('credly:auth:refresh:v1')).toBe('refresh-1')
-    expect(other.getItem('credly:auth:refresh:v1')).toBeNull()
+    // Quem decide entre cookie persistente e de sessão é o servidor, a partir deste campo.
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({ remember_me: rememberMe })
+    expect(localStorage.length + sessionStorage.length).toBe(0)
+  })
+
+  it('o login ignora um refresh_token que venha no corpo: nunca vai para o Web Storage', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ access_token: 'access-1', refresh_token: 'nao-deveria-vir', token_type: 'bearer', expires_in: 300 }))
+      .mockResolvedValueOnce(jsonResponse({
+        id: 'user-1', name: 'Admin A', email: 'admin@empresaa.com', role: 'admin',
+        tenant_id: 'tenant-a', tenant_name: 'Empresa A',
+      }))
+    const service = new HttpAuthService(new ApiClient('/api', fetcher as typeof fetch))
+
+    await service.login('adminFinance', { email: 'admin@empresaa.com', password: '123456', rememberMe: true })
+
+    expect(localStorage.length + sessionStorage.length).toBe(0)
   })
 
   it('renova o token após 401 e repete a requisição uma única vez', async () => {
-    tokenStore.set({ accessToken: 'expired', refreshToken: 'refresh-1' })
+    tokenStore.set({ accessToken: 'expired' })
     const fetcher = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ detail: 'Token inválido' }, 401))
       .mockResolvedValueOnce(jsonResponse({ access_token: 'renewed', token_type: 'bearer', expires_in: 1800 }))
@@ -74,16 +86,16 @@ describe('integração HTTP de autenticação', () => {
     await expect(client.request('/private', { authenticated: true })).resolves.toEqual({ ok: true })
 
     expect(fetcher).toHaveBeenCalledTimes(3)
-    expect(fetcher.mock.calls[1][0]).toBe('/api/auth/refresh')
+    expect(fetcher.mock.calls[1][0]).toBe('/api/auth/browser/refresh')
     expect((fetcher.mock.calls[2][1]?.headers as Headers).get('Authorization')).toBe('Bearer renewed')
   })
 
   it('compartilha um único refresh entre requisições simultâneas', async () => {
-    tokenStore.set({ accessToken: 'expired', refreshToken: 'refresh-1' })
+    tokenStore.set({ accessToken: 'expired' })
     let refreshCalls = 0
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
-      if (url.endsWith('/auth/refresh')) {
+      if (url.endsWith('/auth/browser/refresh')) {
         refreshCalls += 1
         await Promise.resolve()
         return jsonResponse({ access_token: 'renewed' })
@@ -105,7 +117,7 @@ describe('integração HTTP de autenticação', () => {
   })
 
   it('limpa a sessão quando o refresh é rejeitado', async () => {
-    tokenStore.set({ accessToken: 'expired', refreshToken: 'invalid-refresh' })
+    tokenStore.set({ accessToken: 'expired' })
     const onSessionCleared = vi.fn()
     const unsubscribe = tokenStore.subscribeToClear(onSessionCleared)
     const fetcher = vi.fn()
@@ -120,7 +132,7 @@ describe('integração HTTP de autenticação', () => {
   })
 
   it.each([400, 401, 403])('limpa a sessão quando o refresh responde %i', async (status) => {
-    tokenStore.set({ accessToken: 'expired', refreshToken: 'refresh-1' })
+    tokenStore.set({ accessToken: 'expired' })
     const fetcher = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ detail: 'expired' }, 401))
       .mockResolvedValueOnce(jsonResponse({ detail: 'recusado' }, status))
@@ -129,15 +141,12 @@ describe('integração HTTP de autenticação', () => {
     await expect(client.request('/private', { authenticated: true })).rejects.toBeTruthy()
 
     expect(tokenStore.hasSession()).toBe(false)
-    expect(localStorage.getItem('credly:auth:refresh:v1')).toBeNull()
   })
 
   // Regressão (revisão M1): uma falha transitória no refresh apagava o refresh token de 7 dias.
   describe('falha transitória no refresh', () => {
-    const REFRESH_KEY = 'credly:auth:refresh:v1'
-
     it('mantém a sessão quando a rede cai durante o refresh', async () => {
-      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1', rememberMe: true })
+      tokenStore.set({ accessToken: 'a1' })
       const onSessionCleared = vi.fn()
       const unsubscribe = tokenStore.subscribeToClear(onSessionCleared)
       const fetcher = vi.fn()
@@ -148,15 +157,14 @@ describe('integração HTTP de autenticação', () => {
       await expect(client.request('/trips', { authenticated: true })).rejects.toBeInstanceOf(ApiUnavailableError)
 
       expect(tokenStore.hasSession()).toBe(true)
-      expect(localStorage.getItem(REFRESH_KEY)).toBe('r1')
       expect(onSessionCleared).not.toHaveBeenCalled()
       unsubscribe()
     })
 
     it('mantém a sessão quando o refresh estoura o timeout', async () => {
-      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1', rememberMe: true })
+      tokenStore.set({ accessToken: 'a1' })
       const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-        if (!String(input).endsWith('/auth/refresh')) return Promise.resolve(jsonResponse({ detail: 'x' }, 401))
+        if (!String(input).endsWith('/auth/browser/refresh')) return Promise.resolve(jsonResponse({ detail: 'x' }, 401))
         return new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
         })
@@ -166,11 +174,10 @@ describe('integração HTTP de autenticação', () => {
       await expect(client.request('/trips', { authenticated: true })).rejects.toBeInstanceOf(ApiUnavailableError)
 
       expect(tokenStore.hasSession()).toBe(true)
-      expect(localStorage.getItem(REFRESH_KEY)).toBe('r1')
     })
 
     it.each([500, 502, 503, 429])('mantém a sessão quando o refresh responde %i', async (status) => {
-      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1', rememberMe: true })
+      tokenStore.set({ accessToken: 'a1' })
       const fetcher = vi.fn()
         .mockResolvedValueOnce(jsonResponse({ detail: 'x' }, 401))
         .mockResolvedValueOnce(jsonResponse({ detail: 'Autenticação indisponível' }, status))
@@ -179,11 +186,10 @@ describe('integração HTTP de autenticação', () => {
       await expect(client.request('/trips', { authenticated: true })).rejects.toMatchObject({ status })
 
       expect(tokenStore.hasSession()).toBe(true)
-      expect(localStorage.getItem(REFRESH_KEY)).toBe('r1')
     })
 
-    it('a chamada seguinte renova com o mesmo refresh token quando a rede volta', async () => {
-      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1', rememberMe: true })
+    it('a chamada seguinte renova de novo quando a rede volta (o cookie segue válido)', async () => {
+      tokenStore.set({ accessToken: 'a1' })
       const fetcher = vi.fn()
         .mockResolvedValueOnce(jsonResponse({ detail: 'x' }, 401))
         .mockRejectedValueOnce(new TypeError('offline'))
@@ -195,7 +201,8 @@ describe('integração HTTP de autenticação', () => {
       await expect(client.request('/trips', { authenticated: true })).rejects.toBeInstanceOf(ApiUnavailableError)
       await expect(client.request('/trips', { authenticated: true })).resolves.toEqual({ ok: true })
 
-      expect(JSON.parse(String(fetcher.mock.calls[3][1]?.body))).toEqual({ refresh_token: 'r1' })
+      expect(fetcher.mock.calls[3][0]).toBe('/api/auth/browser/refresh')
+      expect(fetcher.mock.calls[3][1]?.body).toBeUndefined()
       expect(tokenStore.getAccessToken()).toBe('a2')
     })
   })
@@ -204,7 +211,7 @@ describe('integração HTTP de autenticação', () => {
   // inválidos." e deixava a sessão morta aberta.
   describe('401 autenticado que sobrevive ao refresh', () => {
     it('encerra a sessão e diz que ela expirou, sem a mensagem do login', async () => {
-      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1' })
+      tokenStore.set({ accessToken: 'a1' })
       const onSessionCleared = vi.fn()
       const unsubscribe = tokenStore.subscribeToClear(onSessionCleared)
       const fetcher = vi.fn()
@@ -226,7 +233,7 @@ describe('integração HTTP de autenticação', () => {
     })
 
     it('refresh recusado também termina em "sessão expirou" e avisa o motivo', async () => {
-      tokenStore.set({ accessToken: 'a1', refreshToken: 'r1' })
+      tokenStore.set({ accessToken: 'a1' })
       const onSessionCleared = vi.fn()
       const unsubscribe = tokenStore.subscribeToClear(onSessionCleared)
       const fetcher = vi.fn()
@@ -365,7 +372,7 @@ describe('integração HTTP de autenticação', () => {
 
   it('recusa uma role desconhecida e descarta os tokens', async () => {
     const fetcher = vi.fn()
-      .mockResolvedValueOnce(jsonResponse({ access_token: 'access', refresh_token: 'refresh' }))
+      .mockResolvedValueOnce(jsonResponse({ access_token: 'access', token_type: 'bearer', expires_in: 300 }))
       .mockResolvedValueOnce(jsonResponse({
         id: 'user-1', name: 'Pessoa', email: 'pessoa@empresa.com.br', role: 'root',
         tenant_id: null, tenant_name: null,
@@ -378,16 +385,97 @@ describe('integração HTTP de autenticação', () => {
     expect(tokenStore.hasSession()).toBe(false)
   })
 
-  it('encerra primeiro a sessão local e revoga o refresh token no servidor', async () => {
-    tokenStore.set({ accessToken: 'access-1', refreshToken: 'refresh-1' })
+  it('encerra primeiro a sessão local e revoga a sessão no servidor pelo cookie, com o token CSRF', async () => {
+    document.cookie = 'credly_csrf=csrf-1; Path=/'
+    tokenStore.set({ accessToken: 'access-1' })
     const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
     const service = new HttpAuthService(new ApiClient('/api', fetcher as typeof fetch))
 
     await service.logout()
 
     expect(tokenStore.hasSession()).toBe(false)
-    expect(fetcher).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({
-      method: 'POST', body: JSON.stringify({ refresh_token: 'refresh-1' }),
-    }))
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(fetcher.mock.calls[0][0]).toBe('/api/auth/browser/refresh')
+    expect(fetcher.mock.calls[0][1]).toMatchObject({ method: 'DELETE' })
+    expect(fetcher.mock.calls[0][1]?.body).toBeUndefined()
+    expect((fetcher.mock.calls[0][1]?.headers as Headers).get('X-CSRF-Token')).toBe('csrf-1')
+    document.cookie = 'credly_csrf=; Max-Age=0; Path=/'
+  })
+
+  it('sair de uma sessão de demonstração não chama a API', async () => {
+    tokenStore.set({ accessToken: 'demo-access-token', demoUser: '{}' })
+    const fetcher = vi.fn()
+    const service = new HttpAuthService(new ApiClient('/api', fetcher as unknown as typeof fetch))
+
+    await service.logout()
+
+    expect(fetcher).not.toHaveBeenCalled()
+    expect(tokenStore.hasSession()).toBe(false)
+  })
+})
+
+describe('erros novos da API chegam ao usuário com texto útil', () => {
+  const client = (response: Response) => new ApiClient('/api', vi.fn().mockResolvedValue(response) as unknown as typeof fetch)
+
+  it('429 com Retry-After diz quanto esperar', async () => {
+    const error = await client(jsonResponse({ detail: 'Muitas tentativas. Tente novamente mais tarde.' }, 429, { 'Retry-After': '90' }))
+      .request('/auth/browser/login', { method: 'POST', retryAfterRefresh: false })
+      .catch((reason: unknown) => reason)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ status: 429, retryAfter: 90, message: 'Muitas tentativas. Aguarde 2 minutos e tente novamente.' })
+  })
+
+  it('429 sem Retry-After não inventa um tempo', async () => {
+    await expect(client(jsonResponse({ detail: 'x' }, 429)).request('/x')).rejects.toThrow('Aguarde um pouco')
+  })
+
+  it.each([
+    [409, 'Comprovante duplicado'],
+    [409, 'Comprovante já vinculado a outra despesa'],
+    [422, 'Data da despesa não pode estar no futuro'],
+    [422, 'Nota não encontrada no armazenamento'],
+    [422, 'Arquivo inválido: o conteúdo não é uma imagem ou PDF'],
+  ])('%s repassa o detail da API: %s', async (status, detail) => {
+    await expect(client(jsonResponse({ detail }, status)).request('/x', { authenticated: false })).rejects.toThrow(detail)
+  })
+
+  it('expõe o código estável do erro de negócio, do corpo ou do cabeçalho X-Error-Code', async () => {
+    const body = { detail: 'Há despesa com correção manual ou alerta antifraude sem decisão do gestor', code: 'decisao_despesa_pendente' }
+    const fromBody = await client(jsonResponse(body, 409)).request('/x', { authenticated: false }).catch((error: unknown) => error)
+    expect(fromBody).toMatchObject({ status: 409, code: 'decisao_despesa_pendente' })
+
+    const headerOnly = new Response(JSON.stringify({ detail: 'Comprovante duplicado' }), {
+      status: 409, headers: { 'Content-Type': 'application/json', 'X-Error-Code': 'comprovante_duplicado' },
+    })
+    const fromHeader = await client(headerOnly).request('/x', { authenticated: false }).catch((error: unknown) => error)
+    expect(fromHeader).toMatchObject({ status: 409, code: 'comprovante_duplicado', message: 'Comprovante duplicado' })
+
+    // Servidor antigo: sem código, o erro continua como era.
+    const legacy = await client(jsonResponse({ detail: 'Há despesa rejeitada' }, 409)).request('/x', { authenticated: false }).catch((error: unknown) => error)
+    expect((legacy as { code?: string }).code).toBeUndefined()
+    expect((legacy as Error).message).toBe('Há despesa rejeitada')
+  })
+
+  it('download devolve o arquivo com o nome do Content-Disposition', async () => {
+    const response = new Response('a;b\n1;2\n', {
+      status: 200,
+      headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="despesas-aprovadas-2026-11-01-2026-11-30.csv"' },
+    })
+    tokenStore.set({ accessToken: 'access-1' })
+    const fetcher = vi.fn().mockResolvedValue(response)
+
+    const file = await new ApiClient('/api', fetcher as unknown as typeof fetch)
+      .download('/payments/accounting-export?start_date=2026-11-01', { authenticated: true })
+
+    expect(file.filename).toBe('despesas-aprovadas-2026-11-01-2026-11-30.csv')
+    expect(file.contentType).toContain('text/csv')
+    expect(await file.blob.text()).toBe('a;b\n1;2\n')
+    expect((fetcher.mock.calls[0][1]?.headers as Headers).get('Authorization')).toBe('Bearer access-1')
+  })
+
+  it('download repassa o erro da API em vez de entregar um arquivo', async () => {
+    tokenStore.set({ accessToken: 'access-1' })
+    await expect(client(jsonResponse({ detail: 'Período inválido' }, 422)).download('/payments/accounting-export', { authenticated: true }))
+      .rejects.toMatchObject({ status: 422, message: 'Período inválido' })
   })
 })

@@ -1,11 +1,46 @@
 // Contratos de credly-server usados pelo painel de aprovação (S5-09):
 // GET /trips e GET /trips/{id} (S4-02), GET /users (S3-04) e
-// POST /trips/{id}/approve|reject (S5-08).
+// POST /trips/{id}/approve|reject (S5-08). Os sinais de risco (`antifraud`) vêm de GET /trips/{id}
+// e de GET /approvals/trips, só para admin e financeiro (o colaborador recebe null).
 
 export type TripStatus = 'aberta' | 'encerrada' | 'aguardando_aprovacao' | 'aprovada' | 'rejeitada'
 export type PolicyStatus = 'conforme' | 'alerta' | 'violacao'
 
 export type TripDecisionMaker = { id: string; name: string }
+
+// Bloco antifraud de uma despesa (ExpenseAntifraudResponse).
+export type RiskAlertDto = { code: string; message: string; details?: Record<string, unknown> | null }
+export type ExpenseValuesDto = { amount: string; category_id: string | null; category_name?: string | null; expense_date: string }
+export type ExpenseCorrectionDto = {
+  corrected_by: { id: string; name: string }
+  corrected_at: string
+  before: ExpenseValuesDto
+  after: ExpenseValuesDto
+}
+export type ExpenseOcrEvidenceDto = {
+  source?: 'ocr' | 'sefaz' | null
+  amount?: string | null
+  category_id?: string | null
+  category_name?: string | null
+  expense_date?: string | null
+  issuer_cnpj?: string | null
+  // Decimal como texto: "0.6100".
+  confidence?: string | null
+  nfce_access_key?: string | null
+}
+export type ExpenseAntifraudDto = {
+  requires_approver_review: boolean
+  risk_alerts: RiskAlertDto[]
+  ocr: ExpenseOcrEvidenceDto | null
+  corrections: ExpenseCorrectionDto[]
+}
+// Resumo da viagem (TripAntifraudSummary).
+export type TripAntifraudSummaryDto = {
+  requires_approver_review: boolean
+  expenses_to_review: number
+  corrected_expenses: number
+  risk_alert_count: number
+}
 
 export type TripDto = {
   id: string
@@ -33,12 +68,15 @@ export type ExpenseDto = {
   ocr_status?: string | null
   has_receipt?: boolean
   receipt?: { object_key: string; ocr_status?: string | null } | null
+  // null para o colaborador; ausente em respostas de servidores antigos.
+  antifraud?: ExpenseAntifraudDto | null
 }
 export type CategoryTotalDto = { category_id: string; category_name: string; total: string }
 export type TripDetailDto = TripDto & {
   expenses: ExpenseDto[]
   totals_by_category: CategoryTotalDto[]
   total: string
+  antifraud?: TripAntifraudSummaryDto | null
 }
 export type TeamMemberDto = { id: string; name: string }
 
@@ -53,6 +91,7 @@ export type TripReviewDto = TripDto & {
   total: string
   expenses: ReviewExpenseDto[]
   totals_by_category: (CategoryTotalDto & { expense_count: number })[]
+  antifraud?: TripAntifraudSummaryDto | null
 }
 export type OcrResultDto = {
   amount: string
@@ -88,8 +127,32 @@ export type TripExpense = {
   ocrStatus?: string | null
   hasReceipt?: boolean
   objectKey?: string | null
+  // Sinais de risco para o aprovador; null/ausente quando a API não os envia.
+  risk?: ExpenseRisk | null
 }
-export type TripDetail = { trip: Trip; expenses: TripExpense[]; total: string }
+export type TripDetail = { trip: Trip; expenses: TripExpense[]; total: string; risk?: TripRisk | null }
+
+// Sinais de risco no formato do painel (camelCase).
+export type RiskAlert = { code: string; message: string; details: Record<string, unknown> }
+export type ExpenseValues = { amount: string; categoryName: string | null; date: string }
+export type ExpenseCorrection = { correctedBy: { id: string; name: string }; correctedAt: string; before: ExpenseValues; after: ExpenseValues }
+export type OcrEvidence = {
+  source: 'ocr' | 'sefaz' | null
+  amount: string | null
+  categoryName: string | null
+  date: string | null
+  issuerCnpj: string | null
+  // Fração de 0 a 1; null quando a API não informa.
+  confidence: number | null
+  nfceAccessKey: string | null
+}
+export type ExpenseRisk = {
+  requiresReview: boolean
+  alerts: RiskAlert[]
+  ocr: OcrEvidence | null
+  corrections: ExpenseCorrection[]
+}
+export type TripRisk = { requiresReview: boolean; expensesToReview: number; correctedExpenses: number; alertCount: number }
 export type TeamMember = { id: string; name: string }
 
 export function tripFromDto(dto: TripDto): Trip {
@@ -108,6 +171,50 @@ export function tripFromDto(dto: TripDto): Trip {
   }
 }
 
+const confidenceOf = (value: string | number | null | undefined) => {
+  if (value === null || value === undefined || value === '') return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
+export function expenseRiskFromDto(dto: ExpenseAntifraudDto | null | undefined): ExpenseRisk | null {
+  if (!dto) return null
+  const values = (item: ExpenseValuesDto): ExpenseValues => ({
+    amount: item.amount,
+    categoryName: item.category_name ?? null,
+    date: item.expense_date,
+  })
+  return {
+    requiresReview: dto.requires_approver_review,
+    alerts: (dto.risk_alerts ?? []).map((alert) => ({ code: alert.code, message: alert.message, details: alert.details ?? {} })),
+    ocr: dto.ocr ? {
+      source: dto.ocr.source ?? null,
+      amount: dto.ocr.amount ?? null,
+      categoryName: dto.ocr.category_name ?? null,
+      date: dto.ocr.expense_date ?? null,
+      issuerCnpj: dto.ocr.issuer_cnpj ?? null,
+      confidence: confidenceOf(dto.ocr.confidence),
+      nfceAccessKey: dto.ocr.nfce_access_key ?? null,
+    } : null,
+    corrections: (dto.corrections ?? []).map((item) => ({
+      correctedBy: item.corrected_by,
+      correctedAt: item.corrected_at,
+      before: values(item.before),
+      after: values(item.after),
+    })),
+  }
+}
+
+export function tripRiskFromDto(dto: TripAntifraudSummaryDto | null | undefined): TripRisk | null {
+  if (!dto) return null
+  return {
+    requiresReview: dto.requires_approver_review,
+    expensesToReview: dto.expenses_to_review,
+    correctedExpenses: dto.corrected_expenses,
+    alertCount: dto.risk_alert_count,
+  }
+}
+
 export function tripDetailFromDto(dto: TripDetailDto): TripDetail {
   const categories = new Map(dto.totals_by_category.map((item) => [item.category_id, item.category_name]))
   return {
@@ -123,8 +230,10 @@ export function tripDetailFromDto(dto: TripDetailDto): TripDetail {
       ocrStatus: expense.ocr_status ?? expense.receipt?.ocr_status ?? null,
       hasReceipt: expense.has_receipt ?? Boolean(expense.receipt),
       objectKey: expense.receipt?.object_key ?? null,
+      risk: expenseRiskFromDto(expense.antifraud),
     })),
     total: dto.total,
+    risk: tripRiskFromDto(dto.antifraud),
   }
 }
 

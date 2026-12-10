@@ -21,6 +21,8 @@ Aplicativo móvel oficial do **Credly** desenvolvido em React Native e Expo, pro
   - Ajuste simplificado com 1 toque para manter ou corrigir valores antes do encerramento da viagem.
 - **Avaliação Instantânea de Políticas:**
   - Validação imediata de regras de teto, categoria e necessidade de comprovante após o registro de cada despesa, fornecendo feedback instantâneo ao colaborador.
+- **Modo offline com fila de envio:** veja a seção abaixo.
+- **Seletor de data:** datas de viagem e despesa vêm do seletor nativo (calendário no Expo web); a despesa não aceita data futura.
 
 ---
 
@@ -53,6 +55,10 @@ Edite o arquivo `.env` para apontar `EXPO_PUBLIC_API_BASE_URL` para o endereço 
 - **No Simulador iOS:** `http://127.0.0.1:8000`
 - **Em Aparelho Físico (via Wi-Fi):** Utilize o IP local da sua máquina de desenvolvimento (ex.: `http://192.168.1.100:8000`).
 
+`http://` vale só em desenvolvimento (`expo start`). Fora dele o app exige HTTPS: `expo export`, `expo prebuild` com
+`NODE_ENV=production` e o EAS Build falham em `app.config.ts` se `EXPO_PUBLIC_API_BASE_URL` faltar ou não for `https://`,
+e o próprio app recusa uma URL `http://` em build de release (não existe URL padrão fora do desenvolvimento).
+
 ### Upload de notas e endereço do Object Storage
 
 O app não envia a imagem para a API. `POST /uploads/receipts` devolve uma URL pré-assinada (`PUT`, expira em 5 min)
@@ -76,6 +82,27 @@ bloqueiam HTTP sem TLS: fora do desenvolvimento (Expo Go/dev client), use um end
 
 Sintoma de endpoint errado: o registro da despesa funciona, mas o envio da nota falha com "Não foi possível enviar
 a nota. Confira a conexão e tente novamente." ou a pré-visualização não abre.
+
+---
+
+## Modo offline
+
+Viagens e despesas criadas sem rede ficam numa fila persistente no aparelho (AsyncStorage; a foto da nota é copiada
+para a pasta de documentos do app) e são enviadas sozinhas quando a conexão volta, e a cada minuto enquanto houver pendência.
+
+- **O que entra na fila:** abrir viagem, registrar despesa (com ou sem nota) e despesas de uma viagem ainda não enviada.
+  Só a falta de conexão (rede, timeout, 5xx, 429) vai para a fila; recusa do servidor (validação, permissão) aparece na tela.
+- **Idempotência:** cada despesa leva o `idempotency_key` gerado na primeira tentativa, então um reenvio depois de uma resposta
+  perdida devolve a despesa já gravada em vez de duplicá-la. `POST /trips` ainda não tem chave: uma viagem enviada cujo
+  retorno se perdeu pode ser criada duas vezes.
+- **Pendências na tela:** "Pendências de envio" (lista de viagens e detalhe da viagem) mostra o que aguarda conexão e o que o
+  servidor recusou (conflito 409, validação 422, foto ausente). Itens recusados não somem: a pessoa escolhe "Tentar novamente"
+  ou "Descartar" (com confirmação; descartar uma viagem apaga as despesas ligadas a ela e as fotos guardadas).
+- **Abrir o app sem rede:** a última identidade validada pela API fica no aparelho (sem credenciais) e permite abrir a sessão
+  que já existia. Viagens e categorias vistas pela última vez online são exibidas com aviso; detalhe de viagem, edição e exclusão
+  continuam exigindo rede.
+- **Limites:** a fila é por pessoa e tenant e não é apagada no logout (o envio recomeça no próximo login da mesma pessoa).
+  No Expo web a foto vai como data URL no `localStorage` (cerca de 5 MB): serve para desenvolvimento, não para muitas notas.
 
 ---
 
@@ -109,9 +136,16 @@ npm run typecheck                                                    # aponta se
 
 A geração de pacotes de homologação pode ser realizada configurando `APP_VARIANT=homolog`:
 ```bash
-# Gerar pacote de teste
-APP_VARIANT=homolog npx expo export --platform android --output-dir dist
+# Gerar pacote de teste (release: exige HTTPS)
+APP_VARIANT=homolog EXPO_PUBLIC_API_BASE_URL=https://homolog.<dominio>/api \
+  npx expo export --platform android --output-dir dist
 ```
+
+O APK do workflow `.github/workflows/homolog.yml` é assinado com uma keystore de release que vem de secrets do GitHub
+(nenhuma keystore é versionada). O job falha, com a lista do que falta, se um destes secrets não estiver cadastrado:
+`ANDROID_KEYSTORE_BASE64` (`base64 -w0 credly-release.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` e
+`ANDROID_KEY_PASSWORD`. O passo `node scripts/configure-android-signing.mjs` aponta o `release` do projeto gerado pelo
+`expo prebuild` para essa keystore.
 Para mais detalhes sobre o pipeline de homologação e empacotamento, consulte a [Documentação de Homologação](../docs/homologacao-web.md).
 
 ---

@@ -72,7 +72,7 @@ docker run -p 8080:80 -e API_UPSTREAM=http://api:8000 credly-web
 
 #### CSP e imagens dos comprovantes
 
-O nginx envia `Content-Security-Policy: default-src 'self'; img-src 'self' ${CSP_EXTRA_ORIGINS}; connect-src 'self' ${CSP_EXTRA_ORIGINS}; style-src 'self' 'unsafe-inline'`. Os comprovantes são servidos por URLs pré-assinadas do MinIO/S3, que ficam em outra origem; se ela não estiver em `CSP_EXTRA_ORIGINS`, o navegador bloqueia as imagens.
+O nginx envia `Content-Security-Policy: default-src 'self'; img-src 'self' ${CSP_EXTRA_ORIGINS}; connect-src 'self' ${CSP_EXTRA_ORIGINS}; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`. Os comprovantes são servidos por URLs pré-assinadas do MinIO/S3, que ficam em outra origem; se ela não estiver em `CSP_EXTRA_ORIGINS`, o navegador bloqueia as imagens.
 
 - **Local:** o padrão da imagem (`http://localhost:9000 http://127.0.0.1:9000`) cobre o MinIO do `docker compose` do `credly-server`. Não precisa configurar nada.
 - **Homologação e produção:** defina `CSP_EXTRA_ORIGINS` no container com a origem pública do S3/MinIO, a mesma de `CREDLY_OBJECT_STORAGE_ENDPOINT` no `credly-server` (esquema, host e porta, sem caminho). O valor substitui o padrão, então não inclua `localhost` aqui. Mais de uma origem: separe por espaço.
@@ -85,6 +85,10 @@ O nginx envia `Content-Security-Policy: default-src 'self'; img-src 'self' ${CSP
   ```
 
   No Compose, use `environment: { CSP_EXTRA_ORIGINS: "https://${S3_DOMAIN}" }` no serviço do painel.
+
+#### Cabeçalhos de segurança
+
+Além da CSP (com `frame-ancestors 'none'`), toda resposta do nginx leva `X-Frame-Options: DENY`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` e `Cross-Origin-Opener-Policy`, inclusive as do proxy `/api/` (que substituem os da API, sem duplicar) e as de erro. Eles ficam em `deploy/security-headers.conf`, incluído pelo `server` e por cada `location` (o nginx não herda `add_header` do `server` num `location` que define o seu). Um `location` novo precisa do mesmo `include`; `src/infra/nginx-headers.test.ts` barra o esquecimento. O HSTS só vale em HTTPS (o TLS termina no Caddy).
 
 Para conferir o cabeçalho gerado: `docker run --rm -e API_UPSTREAM=http://127.0.0.1:8000 credly-web nginx -T | grep -i content-security`.
 
@@ -105,8 +109,8 @@ Rotas públicas: `/` (landing), `/login/colaborador`, `/login/admin-financeiro`,
 
 ## Como o painel usa a API
 
-- **Autenticação:** `POST /auth/login`, `/auth/refresh`, `/auth/logout` e `GET /auth/me`. O cliente cancela chamadas após 10 s e converte erros em mensagens seguras. Recuperação de senha usa `POST /auth/password/forgot` e `/auth/password/reset`.
-- **Sessão:** o access token fica só em memória; o refresh token (`credly:auth:refresh:v1`) fica em `localStorage` quando "Manter-me conectado" está marcado e em `sessionStorage` (vale só enquanto a aba estiver aberta) quando não está; a leitura procura nos dois, o logout apaga dos dois, e ele restaura a sessão ao recarregar. Um 401 dispara no máximo um refresh compartilhado e a chamada é repetida uma vez. O refresh token só é apagado quando `/auth/refresh` o recusa (400, 401 ou 403); falha de rede, timeout ou 5xx mantém a sessão e o painel mostra "Sem conexão" com "Tentar novamente". A sessão de demonstração nunca é persistida.
+- **Autenticação:** `POST /auth/browser/login`, `POST` e `DELETE /auth/browser/refresh` (renovar e sair) e `GET /auth/me`; o app mobile segue em `/auth/login`, `/auth/refresh` e `/auth/logout`. O cliente cancela chamadas após 10 s e converte erros em mensagens seguras. Recuperação de senha usa `POST /auth/password/forgot` e `/auth/password/reset`.
+- **Sessão:** o access token fica só em memória. O refresh token **não passa pelo JavaScript**: o servidor o grava num cookie `httpOnly`, `Secure`, `SameSite=Strict`, com path restrito a `/api/auth/browser/refresh`; com "Manter-me conectado" o cookie dura o TTL do refresh token (7 dias), sem ele é cookie de sessão (some ao fechar o navegador). Nada é gravado em `localStorage` nem `sessionStorage` (itens de versões antigas são apagados ao carregar). O cookie legível `credly_csrf` serve de indício de sessão após recarregar e é devolvido em `X-CSRF-Token` no refresh e no logout; o painel e a API precisam ser same-origin (`/api`). Ao recarregar, o `ApiClient` renova o access token pelo cookie antes da primeira chamada autenticada. Um 401 dispara no máximo um refresh compartilhado (e, entre abas, serializado pelo Web Locks, porque cada refresh token vale uma vez) e a chamada é repetida uma vez. A sessão só é encerrada quando o refresh é recusado (400, 401 ou 403); falha de rede, timeout ou 5xx mantém a sessão e o painel mostra "Sem conexão" com "Tentar novamente". A sessão de demonstração nunca é persistida. Em desenvolvimento por HTTP puro, o `Secure` do cookie exige navegador que o aceite em `localhost` (Chrome e Firefox aceitam; Safari não) ou `CREDLY_AUTH_COOKIE_SECURE=false` na API.
 - **Kanban de aprovação:** cada coluna vem de `GET /trips?status=...&limit=200&offset=0` (aguardando, aprovada e rejeitada, em paralelo), sem varrer o histórico. O filtro de período envia `from` e `to` (data de início da viagem). Se uma coluna chega com 200 viagens, a tela avisa e o período refina.
 - **Financeiro:** `GET /trips` (todas as viagens da empresa, com os mesmos filtros) e `GET /analytics/dashboard`.
 - **Simulador de política:** `POST /policies/{id}/simulate` com `has_receipt` (caixa "Despesa com comprovante anexado"). O resultado mostra violações, alertas e o veredito de cada regra da categoria (`Aprovada`, `Alerta` ou `Violada`).
@@ -131,6 +135,8 @@ npm test -- --run
 npm run build
 npm run mobile:typecheck && npm run mobile:test
 ```
+
+Datas e horas do painel saem de `src/lib/datetime.ts`, sempre no fuso `America/Sao_Paulo` (data pura `AAAA-MM-DD` é lida como texto, sem passar por `Date`). Os testes dessa parte rodam também com `TZ=UTC`, `Pacific/Kiritimati` e `Pacific/Pago_Pago` (projetos `fuso ...` do `vite.config.ts`), para pegar código que dependa do fuso do navegador.
 
 ## Documentação
 

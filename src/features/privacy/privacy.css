@@ -1,0 +1,70 @@
+/* Tela "Meus dados" (LGPD). Reaproveita settings-card, section-eyebrow e form-actions de sprint3.css. */
+
+.privacy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+
+.privacy-grid .settings-card {
+  margin-bottom: 0;
+}
+
+.privacy-grid + .settings-card {
+  margin-top: var(--space-6);
+}
+
+.privacy-list {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding-left: 20px;
+  line-height: 1.55;
+}
+
+.privacy-hint {
+  margin: 0 0 16px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.privacy-hint code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #eef0ff;
+  font-size: 0.86em;
+}
+
+.privacy-notice {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid #f0d493;
+  border-radius: 12px;
+  background: #fff4de;
+  color: #825000;
+  line-height: 1.55;
+}
+
+.privacy-notice p {
+  margin: 4px 0 0;
+}
+
+.privacy-download .button {
+  width: auto;
+  margin-top: 0;
+}
+
+/* As regiões de aviso ficam no DOM (leitores de tela só anunciam o que muda em uma região que já
+   existia), mas vazias não ocupam espaço. */
+.privacy-download .feedback:not(.feedback--visible) {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+@media (max-width: 800px) {
+  .privacy-grid {
+    grid-template-columns: 1fr;
+  }
+}

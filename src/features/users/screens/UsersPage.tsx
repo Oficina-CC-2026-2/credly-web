@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
+import { saveFile } from '../../../lib/download-file'
 import { useAuth } from '../../auth/use-auth'
+import { privacyService, type PrivacyService } from '../../privacy/privacy-service'
 import { AppPageLayout } from '../../sprint3/components/AppPageLayout'
 import { userFacingError } from '../../sprint3/error-message'
 import { CsvImportCard } from '../components/CsvImportCard'
 import { InviteUserForm } from '../components/InviteUserForm'
 import { InvitesList } from '../components/InvitesList'
-import { AnonymizeUserDialog, DeactivateUserDialog, EditUserDialog } from '../components/UserDialogs'
+import { AnonymizeUserDialog, DeactivateUserDialog, EditUserDialog, ExportUserDataDialog } from '../components/UserDialogs'
 import { userAdminService, type UserAdminService } from '../services/user-admin-service'
 import { managedRoleLabels, type ManagedUser, type UserUpdate } from '../types'
 import '../users.css'
@@ -16,9 +18,17 @@ type DialogState =
   | { kind: 'edit'; user: ManagedUser }
   | { kind: 'deactivate'; user: ManagedUser }
   | { kind: 'anonymize'; user: ManagedUser }
+  | { kind: 'export'; user: ManagedUser }
   | null
 
-export function UsersPage({ service = userAdminService }: { service?: UserAdminService }) {
+type UsersPageProps = {
+  service?: UserAdminService
+  // Exportação dos dados do titular (LGPD). Fica fora de UserAdminService para não ampliar a interface
+  // que os testes de gestão de usuários já simulam.
+  privacy?: Pick<PrivacyService, 'exportUserData'>
+}
+
+export function UsersPage({ service = userAdminService, privacy = privacyService }: UsersPageProps) {
   const { user: currentUser } = useAuth()
   const [users, setUsers] = useState<ManagedUser[] | null>(null)
   const [loading, setLoading] = useState(true)
@@ -76,11 +86,17 @@ export function UsersPage({ service = userAdminService }: { service?: UserAdminS
     setSuccess('Dados pessoais anonimizados.')
   }
 
+  async function exportData(target: ManagedUser, motivo: string | undefined) {
+    const filename = saveFile(await privacy.exportUserData(target.id, motivo), `credly-dados-${target.id}.json`)
+    setDialog(null)
+    setSuccess(`Dados de ${target.name} exportados no arquivo ${filename}. Entregue-o só ao titular, por um canal seguro.`)
+  }
+
   return (
     <AppPageLayout
       eyebrow="Equipe"
       title="Usuários"
-      description="Convide pessoas, ajuste perfis, desative quem saiu e atenda pedidos de anonimização (LGPD)."
+      description="Convide pessoas, ajuste perfis, desative quem saiu e atenda pedidos de exportação e anonimização de dados (LGPD)."
     >
       <FeedbackMessage tone="success">{success}</FeedbackMessage>
 
@@ -145,6 +161,7 @@ export function UsersPage({ service = userAdminService }: { service?: UserAdminS
                           ) : (
                             <Button type="button" variant="secondary" aria-label={`Anonimizar ${item.name}`} onClick={() => setDialog({ kind: 'anonymize', user: item })}>Anonimizar</Button>
                           )}
+                          <Button type="button" variant="secondary" aria-label={`Exportar dados de ${item.name}`} onClick={() => setDialog({ kind: 'export', user: item })}>Exportar dados</Button>
                         </div>
                       </td>
                     </tr>
@@ -171,6 +188,9 @@ export function UsersPage({ service = userAdminService }: { service?: UserAdminS
       ) : null}
       {dialog?.kind === 'anonymize' ? (
         <AnonymizeUserDialog user={dialog.user} onConfirm={(reason) => anonymize(dialog.user, reason)} onClose={() => setDialog(null)} />
+      ) : null}
+      {dialog?.kind === 'export' ? (
+        <ExportUserDataDialog user={dialog.user} onExport={(motivo) => exportData(dialog.user, motivo)} onClose={() => setDialog(null)} />
       ) : null}
     </AppPageLayout>
   )

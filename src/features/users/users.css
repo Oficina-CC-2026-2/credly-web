@@ -28,9 +28,22 @@
   color: var(--text-secondary);
 }
 
+.table-actions {
+  flex-wrap: wrap;
+}
+
 .table-actions .button {
   width: auto;
   margin-top: 0;
+}
+
+.export-user-dialog p {
+  margin: 0 0 12px;
+  line-height: 1.55;
+}
+
+.export-user-dialog textarea {
+  min-height: 80px;
 }
 
 @media (max-width: 800px) {

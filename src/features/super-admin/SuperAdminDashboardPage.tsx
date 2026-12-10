@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, ApiUnavailableError, InvalidCredentialsError } from '../auth/services/auth-errors'
 import { Button } from '../../components/auth/Button'
+import { formatInstant, formatMonth } from '../../lib/datetime'
 import { AppPageLayout } from '../sprint3/components/AppPageLayout'
 import { dashboardService, type DashboardMetrics, type DashboardService } from './dashboard-service'
 import './dashboard.css'
@@ -68,11 +69,11 @@ export function SuperAdminDashboardPage({ service = dashboardService }: { servic
               <caption>Quantidade de viagens por competência</caption>
               <thead><tr><th scope="col">Mês</th><th scope="col">Viagens</th></tr></thead>
               <tbody>{metrics.trips_by_month.map((item) => (
-                <tr key={item.month}><th scope="row">{item.month.slice(5)}/{item.month.slice(0, 4)}</th><td>{item.count}</td></tr>
+                <tr key={item.month}><th scope="row">{formatMonth(item.month)}</th><td>{item.count}</td></tr>
               ))}</tbody>
             </table>
           </section>
-          <p>Atualizado em {new Date(metrics.generated_at).toLocaleString('pt-BR')}.</p>
+          <p>Atualizado em {formatInstant(metrics.generated_at)}.</p>
           <Button type="button" variant="secondary" onClick={reload}>Atualizar métricas</Button>
         </>
       )}

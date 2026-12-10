@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../../../components/auth/Button'
+import { formatDate } from '../../../lib/datetime'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
 import { AppPageLayout } from '../../sprint3/components/AppPageLayout'
 import { FeatureContractNotice } from '../../sprint3/components/FeatureContractNotice'
@@ -15,11 +16,6 @@ import type { ExpenseCategory } from '../../onboarding/categories/types'
 type PoliciesPageProps = {
   service?: PolicyService
   categoryService?: CategoryService
-}
-
-function formatDate(value: string) {
-  const [year, month, day] = value.split('-')
-  return year && month && day ? `${day}/${month}/${year}` : value
 }
 
 export function PoliciesPage({ service = policyService, categoryService = defaultCategoryService }: PoliciesPageProps) {

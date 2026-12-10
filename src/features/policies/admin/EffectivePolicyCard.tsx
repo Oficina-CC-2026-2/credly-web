@@ -1,18 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { Button } from '../../../components/auth/Button'
 import { FeedbackMessage } from '../../../components/auth/FeedbackMessage'
-import { formatDate } from '../../approvals/format'
+import { formatDate, todayIsoDate } from '../../../lib/datetime'
 import { userFacingError } from '../../sprint3/error-message'
 import type { ReimbursementPolicy } from '../types'
 import type { PolicyAdminService } from './policy-admin-service'
 
-function today() {
-  return new Date().toLocaleDateString('sv-SE')
-}
-
 // GET /policies/effective?expense_date=: qual política vale para uma despesa naquela data.
 export function EffectivePolicyCard({ service }: { service: PolicyAdminService }) {
-  const [date, setDate] = useState(today)
+  const [date, setDate] = useState(() => todayIsoDate())
   const [policy, setPolicy] = useState<ReimbursementPolicy | null>(null)
   const [error, setError] = useState('')
   const [dateError, setDateError] = useState('')

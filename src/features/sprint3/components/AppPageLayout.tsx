@@ -20,12 +20,30 @@ const adminLinks: NavItem[] = [
   { to: '/app/admin/dashboard', label: 'Dashboard' },
   { to: '/app/admin/aprovacoes', label: 'Aprovações', end: true },
   { to: '/app/admin/aprovacoes/fila', label: 'Fila de aprovação' },
+  { to: '/app/admin/pagamentos', label: 'Pagamentos' },
+  { to: '/app/admin/lotes', label: 'Lotes' },
+  { to: '/app/admin/exportacao', label: 'Exportação contábil' },
   { to: '/app/admin/usuarios', label: 'Usuários' },
   { to: '/app/admin/empresa', label: 'Empresa' },
   { to: '/app/admin/policies', label: 'Políticas', end: true },
   { to: '/app/admin/policies/gestao', label: 'Gestão de políticas' },
   { to: '/app/admin/onboarding', label: 'Onboarding' },
   { to: '/app/admin/policies/simulador', label: 'Simulador' },
+  { to: '/app/privacidade', label: 'Meus dados' },
+]
+
+const financeLinks: NavItem[] = [
+  { to: '/app/financeiro/dashboard', label: 'Dashboard' },
+  { to: '/app/financeiro/viagens', label: 'Viagens' },
+  { to: '/app/financeiro/pagamentos', label: 'Pagamentos' },
+  { to: '/app/financeiro/lotes', label: 'Lotes' },
+  { to: '/app/financeiro/exportacao', label: 'Exportação contábil' },
+  { to: '/app/privacidade', label: 'Meus dados' },
+]
+
+const collaboratorLinks: NavItem[] = [
+  { to: '/app/notificacoes', label: 'Notificações' },
+  { to: '/app/privacidade', label: 'Meus dados' },
 ]
 
 export function AppPageLayout({
@@ -44,10 +62,10 @@ export function AppPageLayout({
   const links: NavItem[] = user.role === 'admin'
     ? adminLinks
     : user.role === 'financeiro'
-      ? [{ to: '/app/financeiro/dashboard', label: 'Dashboard' }, { to: '/app/financeiro/viagens', label: 'Viagens' }]
+      ? financeLinks
       : user.role === 'super_admin'
         ? [{ to: '/app/super-admin/empresas', label: 'Empresas' }, { to: '/app/super-admin/tenants', label: 'Tenants' }, { to: '/app/super-admin/dashboard', label: 'Dashboard' }]
-        : []
+        : collaboratorLinks
 
   async function handleLogout() {
     await logout()

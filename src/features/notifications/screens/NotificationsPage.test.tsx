@@ -156,7 +156,7 @@ describe('NotificationBell', () => {
   }
 
   it('mostra a contagem de não lidas e consulta de novo a cada ciclo', async () => {
-    tokenStore.set({ accessToken: 'a', refreshToken: 'r' })
+    tokenStore.set({ accessToken: 'a' })
     const list = vi.fn()
       .mockResolvedValueOnce(pageOf([], { unreadCount: 3 }))
       .mockResolvedValue(pageOf([], { unreadCount: 5 }))
@@ -169,14 +169,14 @@ describe('NotificationBell', () => {
   })
 
   it('sinaliza a falha da consulta em vez de esconder o erro', async () => {
-    tokenStore.set({ accessToken: 'a', refreshToken: 'r' })
+    tokenStore.set({ accessToken: 'a' })
     renderBell(makeService({ list: vi.fn().mockRejectedValue(new ApiError('indisponível', 503)) }))
 
     expect(await screen.findByRole('link', { name: /não foi possível atualizar/ })).toBeInTheDocument()
   })
 
   it('não aparece para o super admin nem sem sessão', async () => {
-    tokenStore.set({ accessToken: 'a', refreshToken: 'r' })
+    tokenStore.set({ accessToken: 'a' })
     const service = makeService()
     const { unmount } = renderBell(service, 'super_admin')
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)) })
